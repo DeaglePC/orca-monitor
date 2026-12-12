@@ -1,0 +1,175 @@
+{
+  "manifestVersion": 2,
+  "id": "pulse-monitor",
+  "name": "Orca Monitor",
+  "version": "1.3.0",
+  "description": "Real-time per-bot and per-project token consumption, generation speed (tok/s), and multi-machine CPU, memory, network, and disk monitoring dashboard for Orca.",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.jpg",
+    "alt": "Orca Monitor dashboard showing per-bot token analytics, smooth Bezier curves, provider logos, and multi-machine resource telemetry"
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshots/01-dashboard-dark-en.jpg",
+      "alt": "Dark Token Dashboard with hero strip, smooth trend curve, live active streams, distribution bar, and per-bot leaderboard",
+      "caption": "Per-bot & project token analytics, smooth trend curves, live tok/s streams, and provider brand logos",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshots/02-machines-dark-en.jpg",
+      "alt": "Multi-Machine Monitor with fleet KPIs and CPU, memory, network, and disk ring gauges across macOS, Linux SSH, and Windows LAN nodes",
+      "caption": "Real-time CPU, Memory, Network, Disk, and Orca App RAM across macOS, Linux SSH, and Windows LAN nodes",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshots/03-dashboard-bento-zh.jpg",
+      "alt": "Simplified Chinese UI auto-following Orca locale with Bento avatar card grid view for large bot fleets",
+      "caption": "Auto-follows Orca UI language (8 locales) with Table and Bento Avatar Grid layouts",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshots/04-dashboard-light-en.jpg",
+      "alt": "Token Dashboard in light theme synced automatically with Orca's light appearance",
+      "caption": "Automatic light and dark theme synchronization with Orca Desktop",
+      "theme": "light"
+    }
+  ],
+  "author": {
+    "name": "DeaglePC",
+    "url": "https://github.com/DeaglePC"
+  },
+  "repository": "https://github.com/DeaglePC/orca-monitor",
+  "homepage": "https://github.com/DeaglePC/orca-monitor",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.291"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "agent:read" },
+    { "kind": "history:read" },
+    { "kind": "storage:own" },
+    { "kind": "settings:own" },
+    { "kind": "notifications:show" }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "monitor-dashboard",
+        "title": "Orca Monitor",
+        "icon": "activity",
+        "entry": "src/panel.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "monitor-live",
+        "text": "Monitor",
+        "icon": "activity",
+        "tone": "neutral",
+        "tooltip": "Orca Monitor — Live Token Speed & Machine Health (click to open Wide Dashboard)",
+        "command": "pulse-monitor.openWide"
+      }
+    ],
+    "commands": [
+      {
+        "id": "pulse-monitor.openWide",
+        "title": "Orca Monitor: Open Wide Dashboard"
+      },
+      {
+        "id": "pulse-monitor.refresh",
+        "title": "Orca Monitor: Refresh Telemetry Now"
+      }
+    ],
+    "events": [
+      { "on": "agent.status.changed" },
+      { "on": "workspace.changed" }
+    ],
+    "settings": [
+      {
+        "key": "language",
+        "title": "Language / 界面语言",
+        "description": "Dashboard UI language. Defaults to Auto, automatically following Orca's UI locale.",
+        "type": "string",
+        "default": "auto",
+        "enum": ["auto", "en", "zh-CN", "zh-TW", "ja", "ko", "de", "fr", "es"],
+        "enumLabels": [
+          "Auto (Follow Orca)",
+          "English",
+          "简体中文",
+          "繁體中文",
+          "日本語",
+          "한국어",
+          "Deutsch",
+          "Français",
+          "Español"
+        ]
+      },
+      {
+        "key": "refreshIntervalSec",
+        "title": "Live Poll Interval (seconds)",
+        "description": "How often to sample live token speed and local machine CPU/Memory/Network/Disk.",
+        "type": "integer",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 30
+      },
+      {
+        "key": "currency",
+        "title": "Cost Currency / 费用币种",
+        "description": "Currency used for estimated token cost display.",
+        "type": "string",
+        "default": "USD",
+        "enum": ["USD", "CNY"],
+        "enumLabels": ["USD ($)", "CNY (¥)"]
+      },
+      {
+        "key": "remoteProbeEnabled",
+        "title": "Probe Remote Machines",
+        "description": "Automatically collect CPU, memory, network, and disk from SSH, WSL, remote Orca environments, and configured HTTP peers.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "remoteProbeTimeoutSec",
+        "title": "Remote Probe Timeout (seconds)",
+        "description": "Maximum seconds to wait for a single remote machine telemetry probe.",
+        "type": "integer",
+        "default": 4,
+        "minimum": 2,
+        "maximum": 15
+      },
+      {
+        "key": "orcaCliPath",
+        "title": "Custom Orca CLI Path",
+        "description": "Optional path to the orca executable. Leave empty to auto-detect.",
+        "type": "string",
+        "default": "",
+        "placeholder": "/usr/local/bin/orca"
+      },
+      {
+        "key": "enablePeerTelemetryServer",
+        "title": "Expose LAN Telemetry Endpoint (Opt-in)",
+        "description": "Allow other Orca Monitor instances on your LAN to read this machine's CPU/Memory/Network/Disk with a bearer token.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "peerTelemetryPort",
+        "title": "LAN Telemetry Port",
+        "description": "TCP port used when LAN Telemetry Endpoint is enabled.",
+        "type": "integer",
+        "default": 19680,
+        "minimum": 1024,
+        "maximum": 65535
+      }
+    ]
+  }
+}

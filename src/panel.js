@@ -1,0 +1,3056 @@
+// Orca Monitor Dashboard UI (CC Switch v7 × T3 Code aesthetic).
+// Features: real Orca bot avatars, Fritsch-Carlson monotone smooth Bezier spline charts,
+// interactive hover tooltips, 53-week heatmap, and multi-machine CPU/Memory/Network/Disk telemetry.
+
+(function () {
+  'use strict';
+
+  const USD_TO_CNY = 7.2;
+
+  // ---------------------------------------------------------------------------
+  // 1. Transport Bridge (Orca Frame API vs Wide Dashboard HTTP/SSE)
+  // ---------------------------------------------------------------------------
+  const urlParams = new URLSearchParams(window.location.search);
+  const wideToken = urlParams.get('token') || '';
+  const isWideMode = urlParams.get('mode') === 'wide';
+
+  if (isWideMode) {
+    document.body.classList.add('is-wide');
+  }
+
+  const bridge = {
+    async request(name, input) {
+      if (window.orca && window.orca.plugin) {
+        return window.orca.plugin.request(name, input);
+      }
+      const res = await fetch('/api/request', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Orca-Monitor-Token': wideToken
+        },
+        body: JSON.stringify({ name, input })
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || 'Request failed');
+      return json.output;
+    },
+    onTick(handler) {
+      if (window.orca && window.orca.plugin) {
+        return window.orca.plugin.on('monitor.tick', handler);
+      }
+      if (urlParams.get('nosse') === '1') {
+        return { dispose: () => {} };
+      }
+      const es = new EventSource(`/api/events?token=${encodeURIComponent(wideToken)}`);
+      es.addEventListener('tick', (ev) => {
+        try {
+          handler(JSON.parse(ev.data));
+        } catch {
+          // ignore
+        }
+      });
+      return { dispose: () => es.close() };
+    },
+    onSnapshot(handler) {
+      if (window.orca && window.orca.plugin) {
+        return window.orca.plugin.on('monitor.snapshot', handler);
+      }
+      return { dispose: () => {} };
+    },
+    async saveCsv(filename, csv) {
+      if (window.orca && window.orca.files && window.orca.files.saveAs) {
+        await window.orca.files.saveAs({
+          suggestedName: filename,
+          mimeType: 'text/csv;charset=utf-8',
+          data: '\uFEFF' + csv
+        });
+        return;
+      }
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  function applyTheme(scheme) {
+    if (scheme === 'dark') {
+      document.documentElement.classList.add('dark');
+      document.documentElement.classList.remove('light');
+    } else {
+      document.documentElement.classList.remove('dark');
+      document.documentElement.classList.add('light');
+    }
+  }
+
+  if (window.orca && window.orca.on) {
+    if (!document.documentElement.classList.contains('light') && !document.documentElement.classList.contains('dark')) {
+      applyTheme(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    }
+    window.orca.on('theme', (t) => {
+      if (t && t.colorScheme) applyTheme(t.colorScheme);
+      renderChart();
+      renderMachines();
+    });
+  } else {
+    const paramTheme = urlParams.get('theme');
+    const storedTheme = localStorage.getItem('orca-monitor-theme');
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(paramTheme || storedTheme || (prefersDark ? 'dark' : 'light'));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. Localization (8 languages — automatically follows Orca's UI locale)
+  // ---------------------------------------------------------------------------
+  const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const MONTHS_DE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+  const MONTHS_FR = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+  const MONTHS_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+  const I18N = {
+    en: {
+      wideBtn: 'Wide',
+      navTokens: 'Tokens',
+      navMachines: 'Machines',
+      rangeToday: 'Today',
+      range7d: '7d',
+      range30d: '30d',
+      rangeAll: 'All',
+      allAgents: 'All Agents',
+      probeNow: 'Probe Now',
+      addMachine: 'Add Machine',
+      metricTotalTokens: 'Total Tokens',
+      metricLiveSpeed: 'Live Speed',
+      metricEstCost: 'Est. Cost',
+      metricCacheHit: 'Cache Hit Rate',
+      subFreshInput: 'Fresh Input',
+      subOutput: 'Output Tokens',
+      subCacheWrite: 'Cache Write',
+      subCacheRead: 'Cache Read',
+      chartTrend: 'Trend',
+      chartLive: 'Live Speed',
+      chartHeatmap: 'Heatmap',
+      tabBots: 'Bots',
+      tabProjects: 'Projects',
+      tabModels: 'Models',
+      searchPlaceholder: 'Search name / model...',
+      sortTokens: 'By Tokens',
+      sortSpeed: 'By Live Speed',
+      sortCost: 'By Cost',
+      sortRecent: 'By Recent',
+      fleetMachines: 'Machines Online',
+      fleetCpu: 'Fleet CPU',
+      fleetMem: 'Fleet Memory',
+      fleetNet: 'Fleet Net I/O',
+      formAddTitle: 'Add Remote Machine',
+      formBindTitle: 'Bind Remote Probe',
+      fieldName: 'Machine Name',
+      fieldMode: 'Probe Mode',
+      modeSsh: 'SSH (Linux / macOS)',
+      modeHttp: 'LAN Telemetry HTTP (Cross-platform / Windows)',
+      fieldTargetSsh: 'SSH Target (alias or user@host)',
+      fieldTargetHttp: 'LAN Telemetry URL (http://ip:port/telemetry)',
+      fieldToken: 'Bearer Token (Peer LAN Token)',
+      placeholderName: 'e.g. prod-gpu-01 / studio-mac',
+      placeholderToken: "Paste the peer's LAN Telemetry Token",
+      cancel: 'Cancel',
+      saveProbe: 'Save & Probe',
+      openInOrca: 'Open in Orca',
+      bindProbe: 'Bind Probe',
+      editProbe: 'Edit',
+      remove: 'Remove',
+      noData: 'No records in this range',
+      justNow: 'Just now',
+      minsAgo: (m) => `${m}m ago`,
+      hoursAgo: (h) => `${h}h ago`,
+      daysAgo: (d) => `${d}d ago`,
+      statusOnline: 'Online',
+      statusDegraded: 'Orca Only',
+      statusPaired: 'Paired',
+      statusOffline: 'Offline',
+      syncing: 'Syncing...',
+      syncedAt: (t) => `Synced · ${t}`,
+      retrying: (m) => `Retrying… (${m})`,
+      loadFailed: (m) => `Load failed: ${m}`,
+      peak: 'Peak',
+      avg: 'Avg',
+      sessions: 'sessions',
+      requests: 'reqs',
+      requestsLabel: 'Requests',
+      estNote: 'incl. est. output',
+      less: 'Less',
+      more: 'More',
+      orcaMem: 'Orca App RAM',
+      pairedHint: 'Paired Orca peer — bind an SSH target or LAN Telemetry endpoint to stream live CPU, Memory, Network & Disk.',
+      pairedStep1: '• Linux / macOS: pick SSH mode and enter an SSH alias or user@host',
+      pairedStep2: "• Windows / cross-platform: enable LAN Telemetry in the peer's Orca Monitor settings and paste URL + token",
+      liveNow: 'Live',
+      colBot: 'Bot / Model',
+      colProject: 'Project / Agent',
+      colModel: 'Model / Provider',
+      colTokens: 'Tokens',
+      colSpeed: 'Speed',
+      colCache: 'Cache / Reqs',
+      colCost: 'Cost / Active',
+      otherGroup: 'Other',
+      showMore: (n, total) => `Show ${n} more (${total} total)`,
+      showLess: 'Collapse to Top 8',
+      cacheReadShort: 'read',
+      ttTokens: 'Tokens',
+      ttInOut: 'In / Out',
+      ttCacheHit: 'Cache Hit',
+      ttAvgSpeed: 'Avg Speed',
+      ttCost: 'Cost',
+      liveTotalLabel: 'Total',
+      liveOutLabel: 'Out',
+      nowLabel: 'NOW',
+      monthLabel: (idx) => MONTHS_EN[idx] || String(idx + 1),
+      weekdays: ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'],
+      fleetCoresSub: (c, p) => `${c} cores · ${p} paired`,
+      fleetOnlineSub: (n) => `${n} online`,
+      weightedAvg: 'weighted avg',
+      peerBannerPrefix: 'LAN Telemetry enabled:',
+      kindLocal: 'Local',
+      kindOrcaEnv: 'Orca Env',
+      kindPaired: 'Paired',
+      kindLanPeer: 'LAN Peer',
+      resCpu: 'CPU',
+      resMemory: 'MEMORY',
+      resNetwork: 'NETWORK',
+      resDisk: 'DISK',
+      resLoad: 'Load',
+      resFree: 'free',
+      resSwap: 'swap',
+      footerStats: (b, p, m) => `${b} bots · ${p} projects · ${m} machines`,
+      toastExported: (f) => `Exported ${f}`,
+      toastMachinesRefreshed: 'All machine telemetry refreshed',
+      toastMachineSaved: 'Saved remote machine & triggered probe',
+      toastWideOpened: 'Opened Wide Dashboard',
+      toastOpenWorkspaceFailed: 'Unable to open workspace',
+      titleToggleTheme: 'Toggle light / dark theme',
+      titleExportCsv: 'Export CSV',
+      titleRefresh: 'Refresh data',
+      titleOpenWide: 'Open full-width dashboard in an Orca tab',
+      titleHeroExpand: 'Expand / collapse token breakdown',
+      titleCurveStyle: 'Smooth curve',
+      titleBarStyle: 'Bar chart',
+      titleLayoutTable: 'Table view',
+      titleLayoutGrid: 'Avatar card grid'
+    },
+    'zh-CN': {
+      wideBtn: '大屏',
+      navTokens: 'Token 看板',
+      navMachines: '机器监控',
+      rangeToday: '今日',
+      range7d: '7天',
+      range30d: '30天',
+      rangeAll: '全部',
+      allAgents: '全部引擎',
+      probeNow: '立即探测',
+      addMachine: '添加机器',
+      metricTotalTokens: '总 Token 消耗',
+      metricLiveSpeed: '实时速度',
+      metricEstCost: '预估费用',
+      metricCacheHit: '缓存命中率',
+      subFreshInput: '新增输入',
+      subOutput: '输出 Token',
+      subCacheWrite: '缓存写入',
+      subCacheRead: '缓存读取',
+      chartTrend: '消耗趋势',
+      chartLive: '实时速率',
+      chartHeatmap: '活跃热力图',
+      tabBots: '按 Bot',
+      tabProjects: '按项目',
+      tabModels: '按模型',
+      searchPlaceholder: '搜索名称 / 模型...',
+      sortTokens: '按 Token 消耗',
+      sortSpeed: '按实时速度',
+      sortCost: '按预估费用',
+      sortRecent: '按最近活跃',
+      fleetMachines: '在线机器',
+      fleetCpu: '集群 CPU',
+      fleetMem: '集群内存',
+      fleetNet: '实时网络吞吐',
+      formAddTitle: '添加远程机器监控',
+      formBindTitle: '绑定远程采集探针',
+      fieldName: '机器名称',
+      fieldMode: '采集方式',
+      modeSsh: 'SSH (Linux / macOS)',
+      modeHttp: 'LAN Telemetry HTTP (跨平台 / Windows)',
+      fieldTargetSsh: 'SSH 目标 (alias 或 user@host)',
+      fieldTargetHttp: 'LAN Telemetry 地址 (http://ip:port/telemetry)',
+      fieldToken: 'Bearer Token (对端设置中的 LAN Token)',
+      placeholderName: '例如: prod-gpu-01 / studio-mac',
+      placeholderToken: '粘贴对端 Orca Monitor 提供的 Token',
+      cancel: '取消',
+      saveProbe: '保存并立即采集',
+      openInOrca: '在 Orca 中打开',
+      bindProbe: '绑定探针',
+      editProbe: '编辑',
+      remove: '移除',
+      noData: '当前筛选条件下暂无记录',
+      justNow: '刚刚',
+      minsAgo: (m) => `${m} 分钟前`,
+      hoursAgo: (h) => `${h} 小时前`,
+      daysAgo: (d) => `${d} 天前`,
+      statusOnline: '在线',
+      statusDegraded: '仅 Orca',
+      statusPaired: '已配对',
+      statusOffline: '离线',
+      syncing: '同步中...',
+      syncedAt: (t) => `已同步 · ${t}`,
+      retrying: (m) => `重试中… (${m})`,
+      loadFailed: (m) => `加载失败: ${m}`,
+      peak: '峰值',
+      avg: '均速',
+      sessions: '会话',
+      requests: '次请求',
+      requestsLabel: '请求数',
+      estNote: '含估算输出',
+      less: '少',
+      more: '多',
+      orcaMem: 'Orca 进程占用',
+      pairedHint: '已配对的 Orca 设备 — 绑定 SSH 或局域网探针即可实时采集该机器的 CPU、内存、网络和磁盘监控。',
+      pairedStep1: '• Linux / macOS 机器：选择 SSH 模式，填写 SSH 别名或 user@ip',
+      pairedStep2: '• Windows / 跨平台机器：在对端 Orca Monitor 设置开启 LAN 探针并粘贴地址与 Token',
+      liveNow: '实时',
+      colBot: 'Bot / 模型',
+      colProject: '项目 / 引擎',
+      colModel: '模型 / 引擎',
+      colTokens: 'Token 消耗',
+      colSpeed: '速率',
+      colCache: '缓存 / 请求',
+      colCost: '费用 / 活跃',
+      otherGroup: '其他',
+      showMore: (n, total) => `展开其余 ${n} 项（共 ${total} 项）`,
+      showLess: '收起至 Top 8',
+      cacheReadShort: '缓存读取',
+      ttTokens: 'Token 总量',
+      ttInOut: '输入 / 输出',
+      ttCacheHit: '缓存命中',
+      ttAvgSpeed: '平均速率',
+      ttCost: '预估费用',
+      liveTotalLabel: '总速率',
+      liveOutLabel: '输出',
+      nowLabel: '当前',
+      monthLabel: (idx) => `${idx + 1}月`,
+      weekdays: ['一', '', '三', '', '五', '', '日'],
+      fleetCoresSub: (c, p) => `${c} 核 · ${p} 已配对`,
+      fleetOnlineSub: (n) => `${n} 台在线`,
+      weightedAvg: '加权均值',
+      peerBannerPrefix: 'LAN 探针已开启:',
+      kindLocal: '本机',
+      kindOrcaEnv: 'Orca 环境',
+      kindPaired: '已配对',
+      kindLanPeer: 'LAN 节点',
+      resCpu: 'CPU',
+      resMemory: '内存',
+      resNetwork: '网络',
+      resDisk: '磁盘',
+      resLoad: '负载',
+      resFree: '可用',
+      resSwap: '交换',
+      footerStats: (b, p, m) => `${b} 个 Bot · ${p} 个项目 · ${m} 台机器`,
+      toastExported: (f) => `已导出 ${f}`,
+      toastMachinesRefreshed: '全部机器状态已刷新',
+      toastMachineSaved: '已保存远程机器并触发探测',
+      toastWideOpened: '已打开全宽大屏',
+      toastOpenWorkspaceFailed: '无法打开工作区',
+      titleToggleTheme: '切换深浅主题',
+      titleExportCsv: '导出 CSV',
+      titleRefresh: '刷新数据',
+      titleOpenWide: '在 Orca 标签页打开全宽大屏',
+      titleHeroExpand: '展开 / 收起 Token 明细',
+      titleCurveStyle: '平滑曲线',
+      titleBarStyle: '柱状图',
+      titleLayoutTable: '清爽表格视图',
+      titleLayoutGrid: '头像卡片网格'
+    },
+    'zh-TW': {
+      wideBtn: '大螢幕',
+      navTokens: 'Token 看板',
+      navMachines: '機器監控',
+      rangeToday: '今日',
+      range7d: '7天',
+      range30d: '30天',
+      rangeAll: '全部',
+      allAgents: '全部引擎',
+      probeNow: '立即探測',
+      addMachine: '新增機器',
+      metricTotalTokens: '總 Token 消耗',
+      metricLiveSpeed: '即時速度',
+      metricEstCost: '預估費用',
+      metricCacheHit: '快取命中率',
+      subFreshInput: '新增輸入',
+      subOutput: '輸出 Token',
+      subCacheWrite: '快取寫入',
+      subCacheRead: '快取讀取',
+      chartTrend: '消耗趨勢',
+      chartLive: '即時速率',
+      chartHeatmap: '活躍熱力圖',
+      tabBots: '按 Bot',
+      tabProjects: '按專案',
+      tabModels: '按模型',
+      searchPlaceholder: '搜尋名稱 / 模型...',
+      sortTokens: '依 Token 消耗',
+      sortSpeed: '依即時速度',
+      sortCost: '依預估費用',
+      sortRecent: '依最近活躍',
+      fleetMachines: '在線機器',
+      fleetCpu: '叢集 CPU',
+      fleetMem: '叢集記憶體',
+      fleetNet: '即時網路吞吐',
+      formAddTitle: '新增遠端機器監控',
+      formBindTitle: '綁定遠端採集探針',
+      fieldName: '機器名稱',
+      fieldMode: '採集方式',
+      modeSsh: 'SSH (Linux / macOS)',
+      modeHttp: 'LAN Telemetry HTTP (跨平台 / Windows)',
+      fieldTargetSsh: 'SSH 目標 (alias 或 user@host)',
+      fieldTargetHttp: 'LAN Telemetry 位址 (http://ip:port/telemetry)',
+      fieldToken: 'Bearer Token (對端設定中的 LAN Token)',
+      placeholderName: '例如: prod-gpu-01 / studio-mac',
+      placeholderToken: '貼上對端 Orca Monitor 提供的 Token',
+      cancel: '取消',
+      saveProbe: '儲存並立即採集',
+      openInOrca: '在 Orca 中開啟',
+      bindProbe: '綁定探針',
+      editProbe: '編輯',
+      remove: '移除',
+      noData: '目前篩選條件下無紀錄',
+      justNow: '剛剛',
+      minsAgo: (m) => `${m} 分鐘前`,
+      hoursAgo: (h) => `${h} 小時前`,
+      daysAgo: (d) => `${d} 天前`,
+      statusOnline: '在線',
+      statusDegraded: '僅 Orca',
+      statusPaired: '已配對',
+      statusOffline: '離線',
+      syncing: '同步中...',
+      syncedAt: (t) => `已同步 · ${t}`,
+      retrying: (m) => `重試中… (${m})`,
+      loadFailed: (m) => `載入失敗: ${m}`,
+      peak: '峰值',
+      avg: '均速',
+      sessions: '工作階段',
+      requests: '次請求',
+      requestsLabel: '請求數',
+      estNote: '含估算輸出',
+      less: '少',
+      more: '多',
+      orcaMem: 'Orca 行程佔用',
+      pairedHint: '已配對的 Orca 裝置 — 綁定 SSH 或區域網路探針即可即時採集 CPU、記憶體、網路與磁碟監控。',
+      pairedStep1: '• Linux / macOS 機器：選擇 SSH 模式，填寫 SSH 別名或 user@ip',
+      pairedStep2: '• Windows / 跨平台機器：在對端 Orca Monitor 設定開啟 LAN 探針並貼上位址與 Token',
+      liveNow: '即時',
+      colBot: 'Bot / 模型',
+      colProject: '專案 / 引擎',
+      colModel: '模型 / 引擎',
+      colTokens: 'Token 消耗',
+      colSpeed: '速率',
+      colCache: '快取 / 請求',
+      colCost: '費用 / 活躍',
+      otherGroup: '其他',
+      showMore: (n, total) => `展開其餘 ${n} 項（共 ${total} 項）`,
+      showLess: '收起至 Top 8',
+      cacheReadShort: '快取讀取',
+      ttTokens: 'Token 總量',
+      ttInOut: '輸入 / 輸出',
+      ttCacheHit: '快取命中',
+      ttAvgSpeed: '平均速率',
+      ttCost: '預估費用',
+      liveTotalLabel: '總速率',
+      liveOutLabel: '輸出',
+      nowLabel: '現在',
+      monthLabel: (idx) => `${idx + 1}月`,
+      weekdays: ['一', '', '三', '', '五', '', '日'],
+      fleetCoresSub: (c, p) => `${c} 核 · ${p} 已配對`,
+      fleetOnlineSub: (n) => `${n} 台在線`,
+      weightedAvg: '加權均值',
+      peerBannerPrefix: 'LAN 探針已開啟:',
+      kindLocal: '本機',
+      kindOrcaEnv: 'Orca 環境',
+      kindPaired: '已配對',
+      kindLanPeer: 'LAN 節點',
+      resCpu: 'CPU',
+      resMemory: '記憶體',
+      resNetwork: '網路',
+      resDisk: '磁碟',
+      resLoad: '負載',
+      resFree: '可用',
+      resSwap: '交換',
+      footerStats: (b, p, m) => `${b} 個 Bot · ${p} 個專案 · ${m} 台機器`,
+      toastExported: (f) => `已匯出 ${f}`,
+      toastMachinesRefreshed: '全部機器狀態已重新整理',
+      toastMachineSaved: '已儲存遠端機器並觸發探測',
+      toastWideOpened: '已開啟全寬大螢幕',
+      toastOpenWorkspaceFailed: '無法開啟工作區',
+      titleToggleTheme: '切換深淺主題',
+      titleExportCsv: '匯出 CSV',
+      titleRefresh: '重新整理資料',
+      titleOpenWide: '在 Orca 分頁開啟全寬大螢幕',
+      titleHeroExpand: '展開 / 收起 Token 明細',
+      titleCurveStyle: '平滑曲線',
+      titleBarStyle: '長條圖',
+      titleLayoutTable: '清爽表格檢視',
+      titleLayoutGrid: '頭像卡片網格'
+    },
+    ja: {
+      wideBtn: 'ワイド',
+      navTokens: 'トークン',
+      navMachines: 'マシン監視',
+      rangeToday: '今日',
+      range7d: '7日',
+      range30d: '30日',
+      rangeAll: '全期間',
+      allAgents: 'すべてのエンジン',
+      probeNow: '今すぐ計測',
+      addMachine: 'マシン追加',
+      metricTotalTokens: '総トークン数',
+      metricLiveSpeed: 'リアルタイム速度',
+      metricEstCost: '推定コスト',
+      metricCacheHit: 'キャッシュヒット率',
+      subFreshInput: '新規入力',
+      subOutput: '出力トークン',
+      subCacheWrite: 'キャッシュ書込',
+      subCacheRead: 'キャッシュ読込',
+      chartTrend: '推移',
+      chartLive: 'リアルタイム',
+      chartHeatmap: 'ヒートマップ',
+      tabBots: 'Bot別',
+      tabProjects: 'プロジェクト別',
+      tabModels: 'モデル別',
+      searchPlaceholder: '名前 / モデルで検索...',
+      sortTokens: 'トークン順',
+      sortSpeed: 'リアルタイム速度順',
+      sortCost: 'コスト順',
+      sortRecent: '最近のアクティブ順',
+      fleetMachines: 'オンラインマシン',
+      fleetCpu: 'フリート CPU',
+      fleetMem: 'フリートメモリ',
+      fleetNet: 'ネットワーク I/O',
+      formAddTitle: 'リモートマシンを追加',
+      formBindTitle: 'リモートプローブを紐付け',
+      fieldName: 'マシン名',
+      fieldMode: '収集方式',
+      modeSsh: 'SSH (Linux / macOS)',
+      modeHttp: 'LAN Telemetry HTTP (クロスプラットフォーム / Windows)',
+      fieldTargetSsh: 'SSH 接続先 (alias または user@host)',
+      fieldTargetHttp: 'LAN Telemetry URL (http://ip:port/telemetry)',
+      fieldToken: 'Bearer Token (相手側 LAN Token)',
+      placeholderName: '例: prod-gpu-01 / studio-mac',
+      placeholderToken: '相手側 Orca Monitor の Token を貼り付け',
+      cancel: 'キャンセル',
+      saveProbe: '保存して計測',
+      openInOrca: 'Orca で開く',
+      bindProbe: 'プローブ設定',
+      editProbe: '編集',
+      remove: '削除',
+      noData: '該当するデータがありません',
+      justNow: 'たった今',
+      minsAgo: (m) => `${m}分前`,
+      hoursAgo: (h) => `${h}時間前`,
+      daysAgo: (d) => `${d}日前`,
+      statusOnline: 'オンライン',
+      statusDegraded: 'Orca のみ',
+      statusPaired: 'ペア済',
+      statusOffline: 'オフライン',
+      syncing: '同期中...',
+      syncedAt: (t) => `同期済 · ${t}`,
+      retrying: (m) => `再試行中… (${m})`,
+      loadFailed: (m) => `読み込み失敗: ${m}`,
+      peak: 'ピーク',
+      avg: '平均',
+      sessions: 'セッション',
+      requests: '件',
+      requestsLabel: 'リクエスト',
+      estNote: '推定出力を含む',
+      less: '少',
+      more: '多',
+      orcaMem: 'Orca アプリメモリ',
+      pairedHint: 'ペア済みの Orca デバイス — SSH または LAN Telemetry を設定すると CPU・メモリ・ネットワーク・ディスクをリアルタイム監視できます。',
+      pairedStep1: '• Linux / macOS: SSH モードを選び、SSH エイリアスまたは user@host を入力',
+      pairedStep2: '• Windows / クロスプラットフォーム: 相手側の Orca Monitor 設定で LAN Telemetry を有効化し URL と Token を入力',
+      liveNow: 'ライブ',
+      colBot: 'Bot / モデル',
+      colProject: 'プロジェクト / エンジン',
+      colModel: 'モデル / プロバイダ',
+      colTokens: 'トークン',
+      colSpeed: '速度',
+      colCache: 'キャッシュ / 件数',
+      colCost: 'コスト / 更新',
+      otherGroup: 'その他',
+      showMore: (n, total) => `残り ${n} 件を表示（全 ${total} 件）`,
+      showLess: 'Top 8 に折りたたむ',
+      cacheReadShort: '読込',
+      ttTokens: 'トークン',
+      ttInOut: '入力 / 出力',
+      ttCacheHit: 'キャッシュ率',
+      ttAvgSpeed: '平均速度',
+      ttCost: 'コスト',
+      liveTotalLabel: '合計',
+      liveOutLabel: '出力',
+      nowLabel: '現在',
+      monthLabel: (idx) => `${idx + 1}月`,
+      weekdays: ['月', '', '水', '', '金', '', '日'],
+      fleetCoresSub: (c, p) => `${c} コア · ${p} ペア済`,
+      fleetOnlineSub: (n) => `${n} 台オンライン`,
+      weightedAvg: '加重平均',
+      peerBannerPrefix: 'LAN Telemetry 有効:',
+      kindLocal: 'ローカル',
+      kindOrcaEnv: 'Orca 環境',
+      kindPaired: 'ペア済',
+      kindLanPeer: 'LAN ピア',
+      resCpu: 'CPU',
+      resMemory: 'メモリ',
+      resNetwork: 'ネットワーク',
+      resDisk: 'ディスク',
+      resLoad: 'Load',
+      resFree: '空き',
+      resSwap: 'Swap',
+      footerStats: (b, p, m) => `${b} Bot · ${p} プロジェクト · ${m} マシン`,
+      toastExported: (f) => `${f} をエクスポートしました`,
+      toastMachinesRefreshed: 'すべてのマシン情報を更新しました',
+      toastMachineSaved: 'リモートマシンを保存し計測を開始しました',
+      toastWideOpened: 'ワイドダッシュボードを開きました',
+      toastOpenWorkspaceFailed: 'ワークスペースを開けませんでした',
+      titleToggleTheme: 'ライト / ダーク切替',
+      titleExportCsv: 'CSV エクスポート',
+      titleRefresh: '更新',
+      titleOpenWide: 'Orca タブでワイド画面を開く',
+      titleHeroExpand: 'トークン内訳を開閉',
+      titleCurveStyle: 'スムーズ曲線',
+      titleBarStyle: '棒グラフ',
+      titleLayoutTable: 'テーブル表示',
+      titleLayoutGrid: 'アバターグリッド'
+    },
+    ko: {
+      wideBtn: '와이드',
+      navTokens: '토큰',
+      navMachines: '머신 모니터',
+      rangeToday: '오늘',
+      range7d: '7일',
+      range30d: '30일',
+      rangeAll: '전체',
+      allAgents: '전체 엔진',
+      probeNow: '지금 측정',
+      addMachine: '머신 추가',
+      metricTotalTokens: '총 토큰 사용량',
+      metricLiveSpeed: '실시간 속도',
+      metricEstCost: '예상 비용',
+      metricCacheHit: '캐시 적중률',
+      subFreshInput: '신규 입력',
+      subOutput: '출력 토큰',
+      subCacheWrite: '캐시 쓰기',
+      subCacheRead: '캐시 읽기',
+      chartTrend: '추세',
+      chartLive: '실시간 속도',
+      chartHeatmap: '히트맵',
+      tabBots: 'Bot별',
+      tabProjects: '프로젝트별',
+      tabModels: '모델별',
+      searchPlaceholder: '이름 / 모델 검색...',
+      sortTokens: '토큰 순',
+      sortSpeed: '실시간 속도 순',
+      sortCost: '비용 순',
+      sortRecent: '최근 활동 순',
+      fleetMachines: '온라인 머신',
+      fleetCpu: '클러스터 CPU',
+      fleetMem: '클러스터 메모리',
+      fleetNet: '네트워크 I/O',
+      formAddTitle: '원격 머신 추가',
+      formBindTitle: '원격 프로브 연결',
+      fieldName: '머신 이름',
+      fieldMode: '수집 방식',
+      modeSsh: 'SSH (Linux / macOS)',
+      modeHttp: 'LAN Telemetry HTTP (크로스 플랫폼 / Windows)',
+      fieldTargetSsh: 'SSH 대상 (alias 또는 user@host)',
+      fieldTargetHttp: 'LAN Telemetry URL (http://ip:port/telemetry)',
+      fieldToken: 'Bearer Token (상대 LAN Token)',
+      placeholderName: '예: prod-gpu-01 / studio-mac',
+      placeholderToken: '상대 Orca Monitor의 LAN Token 붙여넣기',
+      cancel: '취소',
+      saveProbe: '저장 및 측정',
+      openInOrca: 'Orca에서 열기',
+      bindProbe: '프로브 연결',
+      editProbe: '편집',
+      remove: '삭제',
+      noData: '해당 기간에 기록이 없습니다',
+      justNow: '방금',
+      minsAgo: (m) => `${m}분 전`,
+      hoursAgo: (h) => `${h}시간 전`,
+      daysAgo: (d) => `${d}일 전`,
+      statusOnline: '온라인',
+      statusDegraded: 'Orca 전용',
+      statusPaired: '페어링됨',
+      statusOffline: '오프라인',
+      syncing: '동기화 중...',
+      syncedAt: (t) => `동기화 · ${t}`,
+      retrying: (m) => `재시도 중… (${m})`,
+      loadFailed: (m) => `불러오기 실패: ${m}`,
+      peak: '최고',
+      avg: '평균',
+      sessions: '세션',
+      requests: '회 요청',
+      requestsLabel: '요청 수',
+      estNote: '추정 출력 포함',
+      less: '적음',
+      more: '많음',
+      orcaMem: 'Orca 앱 메모리',
+      pairedHint: '페어링된 Orca 기기 — SSH 또는 LAN Telemetry를 연결하면 CPU, 메모리, 네트워크, 디스크를 실시간 모니터링할 수 있습니다.',
+      pairedStep1: '• Linux / macOS: SSH 모드를 선택하고 SSH 별칭 또는 user@host 입력',
+      pairedStep2: '• Windows / 크로스 플랫폼: 상대 Orca Monitor 설정에서 LAN Telemetry를 켜고 URL과 Token 입력',
+      liveNow: '실시간',
+      colBot: 'Bot / 모델',
+      colProject: '프로젝트 / 엔진',
+      colModel: '모델 / 제공자',
+      colTokens: '토큰',
+      colSpeed: '속도',
+      colCache: '캐시 / 요청',
+      colCost: '비용 / 활동',
+      otherGroup: '기타',
+      showMore: (n, total) => `나머지 ${n}개 더 보기 (총 ${total}개)`,
+      showLess: 'Top 8로 접기',
+      cacheReadShort: '읽기',
+      ttTokens: '토큰',
+      ttInOut: '입력 / 출력',
+      ttCacheHit: '캐시 적중',
+      ttAvgSpeed: '평균 속도',
+      ttCost: '비용',
+      liveTotalLabel: '합계',
+      liveOutLabel: '출력',
+      nowLabel: '현재',
+      monthLabel: (idx) => `${idx + 1}월`,
+      weekdays: ['월', '', '수', '', '금', '', '일'],
+      fleetCoresSub: (c, p) => `${c} 코어 · ${p} 페어링`,
+      fleetOnlineSub: (n) => `${n}대 온라인`,
+      weightedAvg: '가중 평균',
+      peerBannerPrefix: 'LAN Telemetry 활성화:',
+      kindLocal: '로컬',
+      kindOrcaEnv: 'Orca 환경',
+      kindPaired: '페어링됨',
+      kindLanPeer: 'LAN 피어',
+      resCpu: 'CPU',
+      resMemory: '메모리',
+      resNetwork: '네트워크',
+      resDisk: '디스크',
+      resLoad: 'Load',
+      resFree: '여유',
+      resSwap: '스왑',
+      footerStats: (b, p, m) => `${b} 봇 · ${p} 프로젝트 · ${m} 머신`,
+      toastExported: (f) => `${f} 내보내기 완료`,
+      toastMachinesRefreshed: '모든 머신 상태를 새로고침했습니다',
+      toastMachineSaved: '원격 머신을 저장하고 측정을 시작했습니다',
+      toastWideOpened: '와이드 대시보드를 열었습니다',
+      toastOpenWorkspaceFailed: '워크스페이스를 열 수 없습니다',
+      titleToggleTheme: '라이트 / 다크 테마 전환',
+      titleExportCsv: 'CSV 내보내기',
+      titleRefresh: '새로고침',
+      titleOpenWide: 'Orca 탭에서 와이드 대시보드 열기',
+      titleHeroExpand: '토큰 세부 내역 펼치기 / 접기',
+      titleCurveStyle: '부드러운 곡선',
+      titleBarStyle: '막대 차트',
+      titleLayoutTable: '테이블 보기',
+      titleLayoutGrid: '아바타 카드 그리드'
+    },
+    de: {
+      wideBtn: 'Vollbild',
+      navTokens: 'Tokens',
+      navMachines: 'Maschinen',
+      rangeToday: 'Heute',
+      range7d: '7T',
+      range30d: '30T',
+      rangeAll: 'Alle',
+      allAgents: 'Alle Engines',
+      probeNow: 'Jetzt prüfen',
+      addMachine: 'Maschine +',
+      metricTotalTokens: 'Gesamt-Tokens',
+      metricLiveSpeed: 'Live-Tempo',
+      metricEstCost: 'Gesch. Kosten',
+      metricCacheHit: 'Cache-Treffer',
+      subFreshInput: 'Neuer Input',
+      subOutput: 'Output-Tokens',
+      subCacheWrite: 'Cache-Write',
+      subCacheRead: 'Cache-Read',
+      chartTrend: 'Trend',
+      chartLive: 'Live-Tempo',
+      chartHeatmap: 'Heatmap',
+      tabBots: 'Bots',
+      tabProjects: 'Projekte',
+      tabModels: 'Modelle',
+      searchPlaceholder: 'Name / Modell suchen...',
+      sortTokens: 'Nach Tokens',
+      sortSpeed: 'Nach Live-Tempo',
+      sortCost: 'Nach Kosten',
+      sortRecent: 'Nach Aktivität',
+      fleetMachines: 'Maschinen Online',
+      fleetCpu: 'Flotten-CPU',
+      fleetMem: 'Flotten-RAM',
+      fleetNet: 'Netzwerk I/O',
+      formAddTitle: 'Remote-Maschine hinzufügen',
+      formBindTitle: 'Remote-Probe verbinden',
+      fieldName: 'Maschinenname',
+      fieldMode: 'Abfragemodus',
+      modeSsh: 'SSH (Linux / macOS)',
+      modeHttp: 'LAN Telemetry HTTP (Plattformübergreifend / Windows)',
+      fieldTargetSsh: 'SSH-Ziel (Alias oder user@host)',
+      fieldTargetHttp: 'LAN Telemetry URL (http://ip:port/telemetry)',
+      fieldToken: 'Bearer Token (Peer LAN Token)',
+      placeholderName: 'z.B. prod-gpu-01 / studio-mac',
+      placeholderToken: 'LAN Telemetry Token des Peers einfügen',
+      cancel: 'Abbrechen',
+      saveProbe: 'Speichern & prüfen',
+      openInOrca: 'In Orca öffnen',
+      bindProbe: 'Probe verbinden',
+      editProbe: 'Bearbeiten',
+      remove: 'Entfernen',
+      noData: 'Keine Einträge in diesem Zeitraum',
+      justNow: 'Gerade eben',
+      minsAgo: (m) => `vor ${m} Min.`,
+      hoursAgo: (h) => `vor ${h} Std.`,
+      daysAgo: (d) => `vor ${d} T.`,
+      statusOnline: 'Online',
+      statusDegraded: 'Nur Orca',
+      statusPaired: 'Gekoppelt',
+      statusOffline: 'Offline',
+      syncing: 'Synchronisiere...',
+      syncedAt: (t) => `Sync · ${t}`,
+      retrying: (m) => `Erneut versuchen… (${m})`,
+      loadFailed: (m) => `Ladefehler: ${m}`,
+      peak: 'Spitze',
+      avg: 'Ø',
+      sessions: 'Sitzungen',
+      requests: 'Anfr.',
+      requestsLabel: 'Anfragen',
+      estNote: 'inkl. gesch. Output',
+      less: 'Weniger',
+      more: 'Mehr',
+      orcaMem: 'Orca-App-RAM',
+      pairedHint: 'Gekoppeltes Orca-Gerät — SSH oder LAN Telemetry verbinden, um CPU, RAM, Netzwerk & Festplatte live anzuzeigen.',
+      pairedStep1: '• Linux / macOS: SSH-Modus wählen und Alias oder user@host eingeben',
+      pairedStep2: '• Windows / plattformübergreifend: LAN Telemetry in den Orca-Monitor-Einstellungen aktivieren und URL + Token einfügen',
+      liveNow: 'Live',
+      colBot: 'Bot / Modell',
+      colProject: 'Projekt / Engine',
+      colModel: 'Modell / Anbieter',
+      colTokens: 'Tokens',
+      colSpeed: 'Tempo',
+      colCache: 'Cache / Anfr.',
+      colCost: 'Kosten / Aktiv',
+      otherGroup: 'Andere',
+      showMore: (n, total) => `${n} weitere anzeigen (${total} gesamt)`,
+      showLess: 'Auf Top 8 reduzieren',
+      cacheReadShort: 'gelesen',
+      ttTokens: 'Tokens',
+      ttInOut: 'Ein / Aus',
+      ttCacheHit: 'Cache-Treffer',
+      ttAvgSpeed: 'Ø Tempo',
+      ttCost: 'Kosten',
+      liveTotalLabel: 'Gesamt',
+      liveOutLabel: 'Output',
+      nowLabel: 'JETZT',
+      monthLabel: (idx) => MONTHS_DE[idx] || String(idx + 1),
+      weekdays: ['Mo', '', 'Mi', '', 'Fr', '', 'So'],
+      fleetCoresSub: (c, p) => `${c} Kerne · ${p} gekoppelt`,
+      fleetOnlineSub: (n) => `${n} online`,
+      weightedAvg: 'gew. Mittel',
+      peerBannerPrefix: 'LAN Telemetry aktiv:',
+      kindLocal: 'Lokal',
+      kindOrcaEnv: 'Orca Env',
+      kindPaired: 'Gekoppelt',
+      kindLanPeer: 'LAN Peer',
+      resCpu: 'CPU',
+      resMemory: 'SPEICHER',
+      resNetwork: 'NETZWERK',
+      resDisk: 'FESTPLATTE',
+      resLoad: 'Last',
+      resFree: 'frei',
+      resSwap: 'Swap',
+      footerStats: (b, p, m) => `${b} Bots · ${p} Projekte · ${m} Maschinen`,
+      toastExported: (f) => `${f} exportiert`,
+      toastMachinesRefreshed: 'Alle Maschinendaten aktualisiert',
+      toastMachineSaved: 'Remote-Maschine gespeichert & geprüft',
+      toastWideOpened: 'Vollbild-Dashboard geöffnet',
+      toastOpenWorkspaceFailed: 'Workspace konnte nicht geöffnet werden',
+      titleToggleTheme: 'Hell / Dunkel wechseln',
+      titleExportCsv: 'CSV exportieren',
+      titleRefresh: 'Aktualisieren',
+      titleOpenWide: 'Vollbild-Dashboard im Orca-Tab öffnen',
+      titleHeroExpand: 'Token-Details ein-/ausklappen',
+      titleCurveStyle: 'Glatte Kurve',
+      titleBarStyle: 'Balkendiagramm',
+      titleLayoutTable: 'Tabellenansicht',
+      titleLayoutGrid: 'Avatar-Kartenraster'
+    },
+    fr: {
+      wideBtn: 'Plein écran',
+      navTokens: 'Tokens',
+      navMachines: 'Machines',
+      rangeToday: "Aujourd'hui",
+      range7d: '7j',
+      range30d: '30j',
+      rangeAll: 'Tout',
+      allAgents: 'Tous moteurs',
+      probeNow: 'Sonder',
+      addMachine: 'Ajouter',
+      metricTotalTokens: 'Total Tokens',
+      metricLiveSpeed: 'Vitesse live',
+      metricEstCost: 'Coût estimé',
+      metricCacheHit: 'Taux de cache',
+      subFreshInput: 'Entrée fraîche',
+      subOutput: 'Tokens sortie',
+      subCacheWrite: 'Écriture cache',
+      subCacheRead: 'Lecture cache',
+      chartTrend: 'Tendance',
+      chartLive: 'Temps réel',
+      chartHeatmap: 'Heatmap',
+      tabBots: 'Bots',
+      tabProjects: 'Projets',
+      tabModels: 'Modèles',
+      searchPlaceholder: 'Rechercher nom / modèle...',
+      sortTokens: 'Par tokens',
+      sortSpeed: 'Par vitesse live',
+      sortCost: 'Par coût',
+      sortRecent: 'Par activité',
+      fleetMachines: 'Machines en ligne',
+      fleetCpu: 'CPU Flotte',
+      fleetMem: 'RAM Flotte',
+      fleetNet: 'Réseau I/O',
+      formAddTitle: 'Ajouter une machine distante',
+      formBindTitle: 'Lier une sonde distante',
+      fieldName: 'Nom de la machine',
+      fieldMode: 'Mode de collecte',
+      modeSsh: 'SSH (Linux / macOS)',
+      modeHttp: 'LAN Telemetry HTTP (Multiplateforme / Windows)',
+      fieldTargetSsh: 'Cible SSH (alias ou user@host)',
+      fieldTargetHttp: 'URL LAN Telemetry (http://ip:port/telemetry)',
+      fieldToken: 'Bearer Token (Token LAN du pair)',
+      placeholderName: 'ex. prod-gpu-01 / studio-mac',
+      placeholderToken: 'Collez le Token LAN Telemetry du pair',
+      cancel: 'Annuler',
+      saveProbe: 'Enregistrer & sonder',
+      openInOrca: 'Ouvrir dans Orca',
+      bindProbe: 'Lier la sonde',
+      editProbe: 'Modifier',
+      remove: 'Supprimer',
+      noData: 'Aucune donnée sur cette période',
+      justNow: "À l'instant",
+      minsAgo: (m) => `il y a ${m} min`,
+      hoursAgo: (h) => `il y a ${h} h`,
+      daysAgo: (d) => `il y a ${d} j`,
+      statusOnline: 'En ligne',
+      statusDegraded: 'Orca seul',
+      statusPaired: 'Appairé',
+      statusOffline: 'Hors ligne',
+      syncing: 'Synchronisation...',
+      syncedAt: (t) => `Sync · ${t}`,
+      retrying: (m) => `Nouvelle tentative… (${m})`,
+      loadFailed: (m) => `Échec du chargement : ${m}`,
+      peak: 'Pic',
+      avg: 'Moy.',
+      sessions: 'sessions',
+      requests: 'req.',
+      requestsLabel: 'Requêtes',
+      estNote: 'sortie est. incl.',
+      less: 'Moins',
+      more: 'Plus',
+      orcaMem: 'RAM App Orca',
+      pairedHint: 'Pair Orca appairé — liez une cible SSH ou LAN Telemetry pour suivre CPU, RAM, réseau et disque en direct.',
+      pairedStep1: '• Linux / macOS : choisissez SSH et saisissez un alias ou user@host',
+      pairedStep2: "• Windows / multiplateforme : activez LAN Telemetry dans les réglages d'Orca Monitor du pair et collez l'URL + le token",
+      liveNow: 'Live',
+      colBot: 'Bot / Modèle',
+      colProject: 'Projet / Moteur',
+      colModel: 'Modèle / Fourn.',
+      colTokens: 'Tokens',
+      colSpeed: 'Vitesse',
+      colCache: 'Cache / Req.',
+      colCost: 'Coût / Actif',
+      otherGroup: 'Autres',
+      showMore: (n, total) => `Afficher ${n} de plus (${total} au total)`,
+      showLess: 'Réduire au Top 8',
+      cacheReadShort: 'lu',
+      ttTokens: 'Tokens',
+      ttInOut: 'Entrée / Sortie',
+      ttCacheHit: 'Cache',
+      ttAvgSpeed: 'Vitesse moy.',
+      ttCost: 'Coût',
+      liveTotalLabel: 'Total',
+      liveOutLabel: 'Sortie',
+      nowLabel: 'DIRECT',
+      monthLabel: (idx) => MONTHS_FR[idx] || String(idx + 1),
+      weekdays: ['Lun', '', 'Mer', '', 'Ven', '', 'Dim'],
+      fleetCoresSub: (c, p) => `${c} cœurs · ${p} appairés`,
+      fleetOnlineSub: (n) => `${n} en ligne`,
+      weightedAvg: 'moy. pondérée',
+      peerBannerPrefix: 'LAN Telemetry activé :',
+      kindLocal: 'Local',
+      kindOrcaEnv: 'Env Orca',
+      kindPaired: 'Appairé',
+      kindLanPeer: 'Pair LAN',
+      resCpu: 'CPU',
+      resMemory: 'MÉMOIRE',
+      resNetwork: 'RÉSEAU',
+      resDisk: 'DISQUE',
+      resLoad: 'Charge',
+      resFree: 'libre',
+      resSwap: 'swap',
+      footerStats: (b, p, m) => `${b} bots · ${p} projets · ${m} machines`,
+      toastExported: (f) => `${f} exporté`,
+      toastMachinesRefreshed: 'Toutes les machines ont été actualisées',
+      toastMachineSaved: 'Machine distante enregistrée et sondée',
+      toastWideOpened: 'Tableau de bord plein écran ouvert',
+      toastOpenWorkspaceFailed: "Impossible d'ouvrir l'espace de travail",
+      titleToggleTheme: 'Changer de thème',
+      titleExportCsv: 'Exporter en CSV',
+      titleRefresh: 'Actualiser',
+      titleOpenWide: 'Ouvrir le tableau plein écran dans un onglet Orca',
+      titleHeroExpand: 'Afficher / masquer le détail des tokens',
+      titleCurveStyle: 'Courbe lissée',
+      titleBarStyle: 'Histogramme',
+      titleLayoutTable: 'Vue tableau',
+      titleLayoutGrid: 'Grille avatars'
+    },
+    es: {
+      wideBtn: 'Amplia',
+      navTokens: 'Tokens',
+      navMachines: 'Máquinas',
+      rangeToday: 'Hoy',
+      range7d: '7d',
+      range30d: '30d',
+      rangeAll: 'Todo',
+      allAgents: 'Todos los motores',
+      probeNow: 'Sondear',
+      addMachine: 'Añadir',
+      metricTotalTokens: 'Tokens totales',
+      metricLiveSpeed: 'Velocidad real',
+      metricEstCost: 'Coste est.',
+      metricCacheHit: 'Aciertos caché',
+      subFreshInput: 'Entrada nueva',
+      subOutput: 'Tokens salida',
+      subCacheWrite: 'Escritura caché',
+      subCacheRead: 'Lectura caché',
+      chartTrend: 'Tendencia',
+      chartLive: 'Tiempo real',
+      chartHeatmap: 'Mapa de calor',
+      tabBots: 'Bots',
+      tabProjects: 'Proyectos',
+      tabModels: 'Modelos',
+      searchPlaceholder: 'Buscar nombre / modelo...',
+      sortTokens: 'Por tokens',
+      sortSpeed: 'Por velocidad real',
+      sortCost: 'Por coste',
+      sortRecent: 'Por actividad',
+      fleetMachines: 'Máquinas en línea',
+      fleetCpu: 'CPU Flota',
+      fleetMem: 'RAM Flota',
+      fleetNet: 'Red I/O',
+      formAddTitle: 'Añadir máquina remota',
+      formBindTitle: 'Vincular sonda remota',
+      fieldName: 'Nombre de máquina',
+      fieldMode: 'Modo de sonda',
+      modeSsh: 'SSH (Linux / macOS)',
+      modeHttp: 'LAN Telemetry HTTP (Multiplataforma / Windows)',
+      fieldTargetSsh: 'Destino SSH (alias o user@host)',
+      fieldTargetHttp: 'URL LAN Telemetry (http://ip:port/telemetry)',
+      fieldToken: 'Bearer Token (Token LAN del par)',
+      placeholderName: 'ej. prod-gpu-01 / studio-mac',
+      placeholderToken: 'Pega el Token LAN Telemetry del par',
+      cancel: 'Cancelar',
+      saveProbe: 'Guardar y sondear',
+      openInOrca: 'Abrir en Orca',
+      bindProbe: 'Vincular sonda',
+      editProbe: 'Editar',
+      remove: 'Eliminar',
+      noData: 'Sin registros en este periodo',
+      justNow: 'Ahora mismo',
+      minsAgo: (m) => `hace ${m} min`,
+      hoursAgo: (h) => `hace ${h} h`,
+      daysAgo: (d) => `hace ${d} d`,
+      statusOnline: 'En línea',
+      statusDegraded: 'Solo Orca',
+      statusPaired: 'Emparejado',
+      statusOffline: 'Sin conexión',
+      syncing: 'Sincronizando...',
+      syncedAt: (t) => `Sincr. · ${t}`,
+      retrying: (m) => `Reintentando… (${m})`,
+      loadFailed: (m) => `Error al cargar: ${m}`,
+      peak: 'Pico',
+      avg: 'Prom.',
+      sessions: 'sesiones',
+      requests: 'pet.',
+      requestsLabel: 'Peticiones',
+      estNote: 'incl. salida est.',
+      less: 'Menos',
+      more: 'Más',
+      orcaMem: 'RAM de Orca',
+      pairedHint: 'Dispositivo Orca emparejado — vincula SSH o LAN Telemetry para monitorizar CPU, memoria, red y disco en tiempo real.',
+      pairedStep1: '• Linux / macOS: elige SSH e introduce un alias o user@host',
+      pairedStep2: '• Windows / multiplataforma: activa LAN Telemetry en ajustes de Orca Monitor del par y pega URL + token',
+      liveNow: 'Live',
+      colBot: 'Bot / Modelo',
+      colProject: 'Proyecto / Motor',
+      colModel: 'Modelo / Prov.',
+      colTokens: 'Tokens',
+      colSpeed: 'Velocidad',
+      colCache: 'Caché / Pet.',
+      colCost: 'Coste / Activo',
+      otherGroup: 'Otros',
+      showMore: (n, total) => `Mostrar ${n} más (${total} en total)`,
+      showLess: 'Contraer a Top 8',
+      cacheReadShort: 'leído',
+      ttTokens: 'Tokens',
+      ttInOut: 'Entrada / Salida',
+      ttCacheHit: 'Caché',
+      ttAvgSpeed: 'Vel. prom.',
+      ttCost: 'Coste',
+      liveTotalLabel: 'Total',
+      liveOutLabel: 'Salida',
+      nowLabel: 'AHORA',
+      monthLabel: (idx) => MONTHS_ES[idx] || String(idx + 1),
+      weekdays: ['Lun', '', 'Mié', '', 'Vie', '', 'Dom'],
+      fleetCoresSub: (c, p) => `${c} núcleos · ${p} emparej.`,
+      fleetOnlineSub: (n) => `${n} en línea`,
+      weightedAvg: 'media pond.',
+      peerBannerPrefix: 'LAN Telemetry activo:',
+      kindLocal: 'Local',
+      kindOrcaEnv: 'Entorno Orca',
+      kindPaired: 'Emparejado',
+      kindLanPeer: 'Par LAN',
+      resCpu: 'CPU',
+      resMemory: 'MEMORIA',
+      resNetwork: 'RED',
+      resDisk: 'DISCO',
+      resLoad: 'Carga',
+      resFree: 'libre',
+      resSwap: 'swap',
+      footerStats: (b, p, m) => `${b} bots · ${p} proyectos · ${m} máquinas`,
+      toastExported: (f) => `${f} exportado`,
+      toastMachinesRefreshed: 'Estado de todas las máquinas actualizado',
+      toastMachineSaved: 'Máquina remota guardada y sondeada',
+      toastWideOpened: 'Panel amplio abierto',
+      toastOpenWorkspaceFailed: 'No se pudo abrir el espacio de trabajo',
+      titleToggleTheme: 'Cambiar tema claro / oscuro',
+      titleExportCsv: 'Exportar CSV',
+      titleRefresh: 'Actualizar',
+      titleOpenWide: 'Abrir panel amplio en pestaña de Orca',
+      titleHeroExpand: 'Expandir / contraer desglose de tokens',
+      titleCurveStyle: 'Curva suave',
+      titleBarStyle: 'Gráfico de barras',
+      titleLayoutTable: 'Vista de tabla',
+      titleLayoutGrid: 'Cuadrícula de avatares'
+    }
+  };
+
+  let activeResolvedLang = '';
+
+  function normalizeLocale(raw) {
+    const s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
+    if (!s) return 'en';
+    if (s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s.includes('hant')) return 'zh-TW';
+    if (s === 'zh' || s.startsWith('zh-')) return 'zh-CN';
+    if (s.startsWith('ja')) return 'ja';
+    if (s.startsWith('ko')) return 'ko';
+    if (s.startsWith('de')) return 'de';
+    if (s.startsWith('fr')) return 'fr';
+    if (s.startsWith('es')) return 'es';
+    return 'en';
+  }
+
+  function getLang() {
+    const urlLang = urlParams.get('lang');
+    if (urlLang && urlLang !== 'auto') return normalizeLocale(urlLang);
+    const pref = state.snapshot?.settings?.language || 'auto';
+    if (pref && pref !== 'auto') return normalizeLocale(pref);
+    const orcaLoc = (window.orca && typeof window.orca.locale === 'string' && window.orca.locale) || '';
+    if (orcaLoc) return normalizeLocale(orcaLoc);
+    return normalizeLocale(navigator.language || 'en');
+  }
+
+  function t(key) {
+    const lang = getLang();
+    const dict = I18N[lang] || I18N.en;
+    return dict[key] ?? I18N.en[key] ?? key;
+  }
+
+  function applyStaticI18n() {
+    const lang = getLang();
+    activeResolvedLang = lang;
+    document.documentElement.lang = lang;
+
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const k = el.getAttribute('data-i18n');
+      if (k && typeof t(k) === 'string') el.textContent = t(k);
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+      const k = el.getAttribute('data-i18n-title');
+      if (k && typeof t(k) === 'string') el.title = t(k);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      const k = el.getAttribute('data-i18n-placeholder');
+      if (k && typeof t(k) === 'string') el.placeholder = t(k);
+    });
+
+    const searchEl = $('searchInput');
+    if (searchEl) searchEl.placeholder = t('searchPlaceholder');
+    const sortEl = $('sortSelect');
+    if (sortEl && sortEl.options.length >= 4) {
+      sortEl.options[0].textContent = t('sortTokens');
+      sortEl.options[1].textContent = t('sortSpeed');
+      sortEl.options[2].textContent = t('sortCost');
+      sortEl.options[3].textContent = t('sortRecent');
+    }
+    const agentSel = $('agentSelect');
+    if (agentSel && agentSel.options.length > 0 && agentSel.options[0].value === 'all') {
+      agentSel.options[0].textContent = t('allAgents');
+    }
+    syncMachineFormMode();
+  }
+
+  function syncLocaleIfChanged() {
+    const next = getLang();
+    if (next !== activeResolvedLang) {
+      applyStaticI18n();
+      if (state.snapshot) renderAll();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. Formatting & Monotone Cubic Bezier Math (Fritsch-Carlson / Recharts monotone)
+  // ---------------------------------------------------------------------------
+  const $ = (id) => document.getElementById(id);
+
+  /**
+   * Builds a silky-smooth C1 Fritsch-Carlson Monotone Cubic Hermite Spline SVG path (`M ... C ...`).
+   * Zero overshoot below baseline, identical to Recharts `type="monotone"` & d3.curveMonotoneX.
+   */
+  function monotoneSplinePath(pts) {
+    const n = pts.length;
+    if (n === 0) return '';
+    if (n === 1) return `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
+    if (n === 2) {
+      return `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)} L ${pts[1].x.toFixed(2)} ${pts[1].y.toFixed(2)}`;
+    }
+
+    const dx = new Array(n - 1);
+    const dy = new Array(n - 1);
+    const s = new Array(n - 1);
+    for (let i = 0; i < n - 1; i++) {
+      dx[i] = pts[i + 1].x - pts[i].x;
+      dy[i] = pts[i + 1].y - pts[i].y;
+      s[i] = dx[i] !== 0 ? dy[i] / dx[i] : 0;
+    }
+
+    const m = new Array(n);
+    m[0] = s[0];
+    m[n - 1] = s[n - 2];
+    for (let i = 1; i < n - 1; i++) {
+      if (s[i - 1] * s[i] <= 0) {
+        m[i] = 0;
+      } else {
+        const w1 = 2 * dx[i] + dx[i - 1];
+        const w2 = dx[i] + 2 * dx[i - 1];
+        m[i] = (w1 + w2) / (w1 / s[i - 1] + w2 / s[i]);
+      }
+    }
+
+    // Clamp tangents to preserve strict monotonicity without overshoot
+    for (let i = 0; i < n - 1; i++) {
+      if (s[i] === 0) {
+        m[i] = 0;
+        m[i + 1] = 0;
+      } else {
+        const a = m[i] / s[i];
+        const b = m[i + 1] / s[i];
+        const h = Math.hypot(a, b);
+        if (h > 3) {
+          const scale = 3 / h;
+          m[i] = scale * a * s[i];
+          m[i + 1] = scale * b * s[i];
+        }
+      }
+    }
+
+    let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
+    for (let i = 0; i < n - 1; i++) {
+      const h = dx[i] / 3;
+      const cp1x = pts[i].x + h;
+      const cp1y = pts[i].y + m[i] * h;
+      const cp2x = pts[i + 1].x - h;
+      const cp2y = pts[i + 1].y - m[i + 1] * h;
+      d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${pts[i + 1].x.toFixed(2)} ${pts[i + 1].y.toFixed(2)}`;
+    }
+    return d;
+  }
+
+  function monotoneAreaPath(pts, baselineY) {
+    if (pts.length === 0) return '';
+    const line = monotoneSplinePath(pts);
+    const last = pts[pts.length - 1];
+    const first = pts[0];
+    return `${line} L ${last.x.toFixed(2)} ${baselineY.toFixed(2)} L ${first.x.toFixed(2)} ${baselineY.toFixed(2)} Z`;
+  }
+
+  function fmtTokens(n) {
+    const v = Number(n) || 0;
+    if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+    if (v >= 1e6) return (v / 1e6).toFixed(v >= 1e8 ? 1 : 2) + 'M';
+    if (v >= 1e3) return (v / 1e3).toFixed(v >= 1e5 ? 0 : 1) + 'K';
+    return String(Math.round(v));
+  }
+
+  function fmtInt(n) {
+    return Math.round(Number(n) || 0).toLocaleString();
+  }
+
+  function fmtSpeed(tps) {
+    const v = Number(tps) || 0;
+    if (v >= 10000) return `${(v / 1000).toFixed(1)}k tok/s`;
+    if (v >= 1000) return `${(v / 1000).toFixed(2)}k tok/s`;
+    if (v >= 10) return `${Math.round(v)} tok/s`;
+    if (v > 0) return `${v.toFixed(1)} tok/s`;
+    return '0 tok/s';
+  }
+
+  function fmtMoney(usd, decimals = 2) {
+    const cur = state.snapshot?.settings?.currency || 'USD';
+    const val = cur === 'CNY' ? (Number(usd) || 0) * USD_TO_CNY : Number(usd) || 0;
+    const sym = cur === 'CNY' ? '¥' : '$';
+    if (val > 0 && val < 0.01 && decimals === 2) return `${sym}${val.toFixed(4)}`;
+    return `${sym}${val.toFixed(decimals)}`;
+  }
+
+  function fmtPct(ratio) {
+    const v = (Number(ratio) || 0) * 100;
+    return `${v.toFixed(1)}%`;
+  }
+
+  function fmtBytes(bytes) {
+    const b = Math.max(0, Number(bytes) || 0);
+    if (b >= 1024 ** 4) return (b / 1024 ** 4).toFixed(2) + ' TB';
+    if (b >= 1024 ** 3) return (b / 1024 ** 3).toFixed(b >= 100 * 1024 ** 3 ? 0 : 1) + ' GB';
+    if (b >= 1024 ** 2) return (b / 1024 ** 2).toFixed(b >= 100 * 1024 ** 2 ? 0 : 1) + ' MB';
+    if (b >= 1024) return (b / 1024).toFixed(0) + ' KB';
+    return Math.round(b) + ' B';
+  }
+
+  function fmtBytesRate(bps) {
+    const b = Math.max(0, Number(bps) || 0);
+    if (b >= 1024 ** 3) return (b / 1024 ** 3).toFixed(2) + ' GB/s';
+    if (b >= 1024 ** 2) return (b / 1024 ** 2).toFixed(2) + ' MB/s';
+    if (b >= 1024) return (b / 1024).toFixed(1) + ' KB/s';
+    return Math.round(b) + ' B/s';
+  }
+
+  function fmtUptime(sec) {
+    if (!sec || sec <= 0) return '—';
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (d > 0) return `${d}d ${h}h`;
+    if (h > 0) return `${h}h ${m}m`;
+    return `${m}m`;
+  }
+
+  function fmtRelative(ms) {
+    if (!ms) return '—';
+    const diff = Math.max(0, Date.now() - ms);
+    if (diff < 60_000) return t('justNow');
+    if (diff < 3600_000) return t('minsAgo')(Math.floor(diff / 60_000));
+    if (diff < 86400_000) return t('hoursAgo')(Math.floor(diff / 3600_000));
+    return t('daysAgo')(Math.floor(diff / 86400_000));
+  }
+
+  function agentColor(agent) {
+    const a = String(agent || '').toLowerCase();
+    if (a.includes('claude')) return 'var(--agent-claude)';
+    if (a.includes('codex')) return 'var(--agent-codex)';
+    if (a.includes('antigravity')) return 'var(--agent-antigravity)';
+    if (a.includes('gemini')) return 'var(--agent-gemini)';
+    if (a.includes('opencode')) return 'var(--agent-opencode)';
+    if (a === 'pi') return 'var(--agent-pi)';
+    return 'var(--chart-usage)';
+  }
+
+  // Official brand vector logos for AI coding agents (pure inline SVG referencing shared <defs>
+  // gradients in panel.html so there is zero data-URI CSP risk and zero gradient ID collision).
+  const ANTIGRAVITY_SVG =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z" fill="url(#brandGradAntigravity)"/></svg>';
+
+  const GEMINI_SVG =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#brandGradGemini)"/></svg>';
+
+  const OPENAI_SVG =
+    '<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M21.55 10.004a5.416 5.416 0 00-.478-4.501c-1.217-2.09-3.662-3.166-6.05-2.66A5.59 5.59 0 0010.831 1C8.39.995 6.224 2.546 5.473 4.838A5.553 5.553 0 001.76 7.496a5.487 5.487 0 00.691 6.5 5.416 5.416 0 00.477 4.502c1.217 2.09 3.662 3.165 6.05 2.66A5.586 5.586 0 0013.168 23c2.443.006 4.61-1.546 5.361-3.84a5.553 5.553 0 003.715-2.66 5.488 5.488 0 00-.693-6.497v.001zm-8.381 11.558a4.199 4.199 0 01-2.675-.954c.034-.018.093-.05.132-.074l4.44-2.53a.71.71 0 00.364-.623v-6.176l1.877 1.069c.02.01.033.029.036.05v5.115c-.003 2.274-1.87 4.118-4.174 4.123zM4.192 17.78a4.059 4.059 0 01-.498-2.763c.032.02.09.055.131.078l4.44 2.53c.225.13.504.13.73 0l5.42-3.088v2.138a.068.068 0 01-.027.057L9.9 19.288c-1.999 1.136-4.552.46-5.707-1.51h-.001zM3.023 8.216A4.15 4.15 0 015.198 6.41l-.002.151v5.06a.711.711 0 00.364.624l5.42 3.087-1.876 1.07a.067.067 0 01-.063.005l-4.489-2.559c-1.995-1.14-2.679-3.658-1.53-5.63h.001zm15.417 3.54l-5.42-3.088L14.896 7.6a.067.067 0 01.063-.006l4.489 2.557c1.998 1.14 2.683 3.662 1.529 5.633a4.163 4.163 0 01-2.174 1.807V12.38a.71.71 0 00-.363-.623zm1.867-2.773a6.04 6.04 0 00-.132-.078l-4.44-2.53a.731.731 0 00-.729 0l-5.42 3.088V7.325a.068.068 0 01.027-.057L14.1 4.713c2-1.137 4.555-.46 5.707 1.513.487.833.664 1.809.499 2.757h.001zm-11.741 3.81l-1.877-1.068a.065.065 0 01-.036-.051V6.559c.001-2.277 1.873-4.122 4.181-4.12.976 0 1.92.338 2.671.954-.034.018-.092.05-.131.073l-4.44 2.53a.71.71 0 00-.365.623l-.003 6.173v.002zm1.02-2.168L12 9.25l2.414 1.375v2.75L12 14.75l-2.415-1.375v-2.75z"/></svg>';
+
+  const CLAUDE_SVG =
+    '<svg viewBox="0 0 24 24" fill="#D97757" aria-hidden="true"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"/></svg>';
+
+  const OPENCODE_SVG =
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3h14v18H5V3zm3.5 3.5v11h7v-11h-7z"/><rect x="8.5" y="12" width="7" height="5.5" opacity="0.45"/></svg>';
+
+  function renderProviderLogoHtml(provider, md = false) {
+    const p = String(provider || '').toLowerCase();
+    const cls = md ? 'provider-logo is-md' : 'provider-logo';
+    if (p.includes('antigravity') || p === 'agy') {
+      return `<span class="${cls}" title="Antigravity">${ANTIGRAVITY_SVG}</span>`;
+    }
+    if (p.includes('codex') || p.includes('openai')) {
+      return `<span class="${cls}" style="color:var(--agent-codex)" title="Codex (OpenAI)">${OPENAI_SVG}</span>`;
+    }
+    if (p.includes('claude')) {
+      return `<span class="${cls}" title="Claude">${CLAUDE_SVG}</span>`;
+    }
+    if (p.includes('gemini')) {
+      return `<span class="${cls}" title="Gemini">${GEMINI_SVG}</span>`;
+    }
+    if (p.includes('opencode')) {
+      return `<span class="${cls}" style="color:var(--agent-opencode)" title="OpenCode">${OPENCODE_SVG}</span>`;
+    }
+    return `<span class="agent-dot" style="background:${agentColor(provider)}" title="${escHtml(provider)}"></span>`;
+  }
+
+  function renderEntitySubtitleHtml(item, isBots, isModels) {
+    if (isBots) {
+      const logo = renderProviderLogoHtml(item.agent);
+      const label = item.model || item.agent || '';
+      return `${logo}<span class="rank-sub-text">${escHtml(label)}</span>`;
+    }
+    if (isModels) {
+      return `<span class="rank-sub-text">${escHtml(item.provider)}</span>`;
+    }
+    const agents = Array.isArray(item.agents) && item.agents.length ? item.agents : [];
+    const logos = agents.length
+      ? `<span class="provider-logo-row">${agents.slice(0, 4).map((a) => renderProviderLogoHtml(a)).join('')}</span>`
+      : '';
+    const extra = item.hostId && item.hostId !== 'local' ? item.hostId : item.kind === 'git' ? 'git' : 'folder';
+    return `${logos}<span class="rank-sub-text">${escHtml(extra)}</span>`;
+  }
+
+  function metricAccentColor(metric) {
+    if (metric === 'cost') return 'var(--action-text)';
+    if (metric === 'speed') return 'var(--success)';
+    if (metric === 'hitRate') return 'var(--chart-3)';
+    return 'var(--chart-usage)';
+  }
+
+  function thresholdColor(pct) {
+    if (pct >= 90) return 'var(--danger)';
+    if (pct >= 75) return 'var(--warning)';
+    return 'var(--chart-usage)';
+  }
+
+  function fallbackGradient(name) {
+    const palettes = [
+      'linear-gradient(135deg, #6366f1, #8b5cf6)',
+      'linear-gradient(135deg, #0ea5e9, #06b6d4)',
+      'linear-gradient(135deg, #f97316, #ec4899)',
+      'linear-gradient(135deg, #10b981, #14b8a6)',
+      'linear-gradient(135deg, #8b5cf6, #ec4899)',
+      'linear-gradient(135deg, #3b82f6, #6366f1)'
+    ];
+    let h = 0;
+    const s = String(name || 'B');
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return palettes[h % palettes.length];
+  }
+
+  function botInitials(name) {
+    const s = String(name || 'B').trim();
+    if (!s) return 'B';
+    // CJK first character or 1-2 uppercase ASCII letters
+    if (/[\u4e00-\u9fff]/.test(s[0])) return s[0];
+    const parts = s.split(/[-_\s]+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return s.slice(0, 2).toUpperCase();
+  }
+
+  function escHtml(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Application State
+  // ---------------------------------------------------------------------------
+  const state = {
+    view: urlParams.get('view') === 'machines' ? 'machines' : 'tokens',
+    range: urlParams.get('range') || '7d',
+    agent: 'all',
+    metric: urlParams.get('metric') || 'tokens', // 'tokens' | 'speed' | 'cost' | 'hitRate'
+    chartMode: urlParams.get('chart') || 'trend', // 'trend' | 'live' | 'heatmap'
+    trendStyle: urlParams.get('style') === 'bar' ? 'bar' : 'curve', // 'curve' | 'bar'
+    layout: urlParams.get('layout') === 'grid' ? 'grid' : 'table', // 'table' | 'grid'
+    tab: urlParams.get('tab') || 'bots', // 'bots' | 'projects' | 'models'
+    search: '',
+    sort: 'tokens',
+    showAllRows: false,
+    heroExpanded: urlParams.get('expand') === '1',
+    expandedEntityKey: null,
+    avatars: {}, // botId -> data:image/...;base64,...
+    avatarsLoaded: false,
+    snapshot: null,
+    loading: false
+  };
+
+  let toastTimer = null;
+  function showToast(msg, duration = 3500) {
+    const el = $('toastBanner');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('is-hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('is-hidden'), duration);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. Data Loading & Live Tick Merging
+  // ---------------------------------------------------------------------------
+  let bootRetryCount = 0;
+  let bootRetryTimer = null;
+  let lastAvatarAttempt = 0;
+
+  async function loadAvatarsOnce(force = false) {
+    if (state.avatarsLoaded && !force) return;
+    lastAvatarAttempt = Date.now();
+    try {
+      const res = await bridge.request('monitor.getBotAvatars', {});
+      if (res && res.avatars) {
+        state.avatars = res.avatars;
+        state.avatarsLoaded = true;
+        if (state.snapshot && state.view === 'tokens') {
+          renderActiveRibbon();
+          renderBreakdown();
+        }
+      }
+    } catch {
+      // Avatars are an enhancement; keep monogram fallback silently
+    }
+  }
+
+  async function loadSnapshot(forceRefresh = false) {
+    if (state.loading) return;
+    state.loading = true;
+    if (bootRetryTimer) {
+      clearTimeout(bootRetryTimer);
+      bootRetryTimer = null;
+    }
+    $('refreshBtn')?.classList.add('is-spinning');
+    try {
+      const [snap] = await Promise.all([
+        bridge.request('monitor.getSnapshot', {
+          range: state.range,
+          agent: state.agent,
+          forceRefresh
+        }),
+        loadAvatarsOnce(forceRefresh)
+      ]);
+      bootRetryCount = 0;
+      state.snapshot = snap;
+      applyStaticI18n();
+      syncAgentDropdown(snap.availableAgents || []);
+      renderAll();
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      showToast(t('loadFailed')(msg), 5000);
+      if (!state.snapshot) {
+        const syncEl = $('footerSync');
+        if (syncEl) syncEl.textContent = t('retrying')(msg.slice(0, 48));
+        if (bootRetryCount < 6) {
+          bootRetryCount += 1;
+          const delayMs = Math.min(5000, 1000 * bootRetryCount);
+          bootRetryTimer = setTimeout(() => {
+            void loadSnapshot(false);
+          }, delayMs);
+        }
+      }
+    } finally {
+      state.loading = false;
+      $('refreshBtn')?.classList.remove('is-spinning');
+    }
+  }
+
+  function applyLiveTick(tick) {
+    syncLocaleIfChanged();
+    if (!state.snapshot) {
+      if (!state.loading) void loadSnapshot(false);
+      return;
+    }
+    if (!state.avatarsLoaded && Date.now() - lastAvatarAttempt > 8000) {
+      void loadAvatarsOnce(false);
+    }
+    const snap = state.snapshot;
+    snap.generatedAt = tick.generatedAt;
+    Object.assign(snap.summary, tick.summary);
+    snap.activeStreams = tick.activeStreams || [];
+    snap.fleet = tick.fleet;
+    snap.machines = tick.machines || [];
+
+    if (tick.speedPoint) {
+      snap.speedSeries = snap.speedSeries || [];
+      snap.speedSeries.push(tick.speedPoint);
+      if (snap.speedSeries.length > 60) snap.speedSeries.shift();
+    }
+
+    const botLiveMap = new Map((tick.botLive || []).map((b) => [b.id, b]));
+    for (const b of snap.bots || []) {
+      const l = botLiveMap.get(b.id);
+      if (l) {
+        b.active = l.active;
+        b.liveSpeedTps = l.liveSpeedTps;
+        b.liveOutputSpeedTps = l.liveOutputSpeedTps;
+        b.totalTokens = Math.max(b.totalTokens, l.totalTokens);
+        b.sparkline = l.sparkline;
+      }
+    }
+
+    const projLiveMap = new Map((tick.projectLive || []).map((p) => [p.id, p]));
+    for (const p of snap.projects || []) {
+      const l = projLiveMap.get(p.id);
+      if (l) {
+        p.active = l.active;
+        p.liveSpeedTps = l.liveSpeedTps;
+        p.liveOutputSpeedTps = l.liveOutputSpeedTps;
+        p.totalTokens = Math.max(p.totalTokens, l.totalTokens);
+        p.sparkline = l.sparkline;
+      }
+    }
+
+    renderHeaderLive();
+    if (state.view === 'tokens') {
+      renderHero();
+      if (state.chartMode === 'live') renderChart();
+      renderActiveRibbon();
+      renderBreakdown();
+    } else {
+      renderMachines();
+    }
+    renderFooter();
+  }
+
+  function syncAgentDropdown(agents) {
+    const sel = $('agentSelect');
+    if (!sel) return;
+    const prev = state.agent;
+    const opts = ['all', ...agents];
+    const currentVals = Array.from(sel.options).map((o) => o.value);
+    if (currentVals.join(',') === opts.join(',')) {
+      if (sel.options[0]) sel.options[0].textContent = t('allAgents');
+      return;
+    }
+    sel.textContent = '';
+    for (const a of opts) {
+      const o = document.createElement('option');
+      o.value = a;
+      o.textContent = a === 'all' ? t('allAgents') : a;
+      sel.appendChild(o);
+    }
+    sel.value = opts.includes(prev) ? prev : 'all';
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. Rendering — Header, Hero, Smooth Spline Charts, Heatmap, Avatars, Machines
+  // ---------------------------------------------------------------------------
+  function renderAll() {
+    renderHeaderLive();
+    renderHero();
+    renderChart();
+    renderActiveRibbon();
+    renderBreakdown();
+    renderMachines();
+    renderFooter();
+  }
+
+  function renderHeaderLive() {
+    const snap = state.snapshot;
+    if (!snap) return;
+    const badge = $('liveBadge');
+    const txt = $('liveBadgeText');
+    const tps = snap.summary.liveSpeedTps || 0;
+    const active = snap.summary.activeStreams || 0;
+
+    if (tps >= 0.5 || active > 0) {
+      badge.classList.add('is-streaming');
+      badge.classList.remove('is-idle');
+      txt.textContent = tps >= 0.5 ? `${fmtSpeed(tps)}` : `ACTIVE · ${active}`;
+    } else {
+      badge.classList.remove('is-streaming');
+      badge.classList.add('is-idle');
+      txt.textContent = 'IDLE';
+    }
+
+    const mc = $('navMachineCount');
+    if (mc && snap.fleet) {
+      mc.textContent = `${snap.fleet.onlineMachines}/${snap.fleet.totalMachines}`;
+    }
+  }
+
+  function renderHero() {
+    const snap = state.snapshot;
+    if (!snap) return;
+    const s = snap.summary;
+
+    $('heroTokens').textContent = fmtTokens(s.totalTokens);
+    $('heroTokens').title = fmtInt(s.totalTokens);
+    $('heroTokensSub').textContent = `${fmtInt(s.sessions)} ${t('sessions')} · ${fmtInt(s.requests)} ${t('requests')}`;
+
+    const liveTps = s.liveSpeedTps || 0;
+    const speedEl = $('heroSpeed');
+    speedEl.textContent = liveTps > 0 ? fmtSpeed(liveTps) : '0 tok/s';
+    speedEl.style.color = liveTps > 0 ? 'var(--success-text)' : '';
+    $('heroSpeedSub').textContent =
+      liveTps > 0
+        ? `${t('liveNow')} · ${t('avg')} ${fmtSpeed(s.avgSpeedTps)}`
+        : `${t('avg')} ${fmtSpeed(s.avgSpeedTps)} · ${t('peak')} ${fmtSpeed(s.peakSpeedTps)}`;
+    const dot = $('heroSpeedDot');
+    if (dot) dot.classList.toggle('is-hidden', !(liveTps > 0 || s.activeStreams > 0));
+
+    $('heroCost').textContent = fmtMoney(s.costUsd, 2);
+    $('heroCost').title = fmtMoney(s.costUsd, 6);
+    $('heroCostSub').textContent = `${fmtInt(s.requests)} ${t('requests')}`;
+
+    $('heroHitRate').textContent = s.inputTokens > 0 ? fmtPct(s.cacheHitRate) : '—';
+    $('heroHitSub').textContent = `${t('cacheReadShort')} ${fmtTokens(s.cacheReadTokens)}`;
+
+    $('subFreshInput').textContent = fmtTokens(s.freshInputTokens);
+    $('subFreshInput').title = fmtInt(s.freshInputTokens);
+    $('subOutput').textContent = fmtTokens(s.outputTokens) + (s.outputHasEstimate ? ' *' : '');
+    $('subOutput').title = fmtInt(s.outputTokens) + (s.outputHasEstimate ? ` (${t('estNote')})` : '');
+    $('subCacheWrite').textContent = s.cacheWriteTokens > 0 ? fmtTokens(s.cacheWriteTokens) : '0';
+    $('subCacheWrite').title = fmtInt(s.cacheWriteTokens);
+    $('subCacheRead').textContent = fmtTokens(s.cacheReadTokens);
+    $('subCacheRead').title = fmtInt(s.cacheReadTokens);
+  }
+
+  function renderChart() {
+    const snap = state.snapshot;
+    const wrap = $('chartContainer');
+    const meta = $('chartMeta');
+    const tt = $('chartTooltip');
+    const styleSw = $('trendStyleSwitcher');
+    if (tt) tt.classList.add('is-hidden');
+    if (styleSw) styleSw.classList.toggle('is-hidden', state.chartMode !== 'trend');
+    if (!snap || !wrap) return;
+
+    if (state.chartMode === 'live') {
+      renderLiveSpeedChart(wrap, meta, snap.speedSeries || []);
+    } else if (state.chartMode === 'heatmap') {
+      renderHeatmap(wrap, meta, snap.heatmap || []);
+    } else {
+      renderTrendChart(wrap, meta, snap.trends || []);
+    }
+  }
+
+  /** CC Switch smart Y-axis floor for cache hit rate (0..100%) so high hit rates show clear contrast. */
+  function hitRateFloorPercent(vals) {
+    const positive = vals.filter((v) => v > 0);
+    if (!positive.length) return 0;
+    const min = Math.min(...positive);
+    const padded = min - Math.max((100 - min) / 2, 2);
+    const floor = Math.floor(padded / 5) * 5;
+    return floor < 50 ? 0 : Math.min(95, floor);
+  }
+
+  function renderTrendChart(wrap, meta, buckets) {
+    if (!buckets.length) {
+      wrap.innerHTML = `<div class="empty-state">${escHtml(t('noData'))}</div>`;
+      if (meta) meta.textContent = '';
+      return;
+    }
+
+    const metric = state.metric;
+    const getVal = (b) => {
+      if (metric === 'cost') return b.costUsd || 0;
+      if (metric === 'speed') return b.avgSpeedTps || 0;
+      if (metric === 'hitRate') return (b.hitRate || 0) * 100;
+      return b.tokens || 0;
+    };
+    const fmtVal = (v) => {
+      if (metric === 'cost') return fmtMoney(v, 2);
+      if (metric === 'speed') return fmtSpeed(v);
+      if (metric === 'hitRate') return `${v.toFixed(v % 1 === 0 ? 0 : 1)}%`;
+      return fmtTokens(v);
+    };
+
+    const vals = buckets.map(getVal);
+    const minDomain = metric === 'hitRate' ? hitRateFloorPercent(vals) : 0;
+    const rawMax = Math.max(metric === 'hitRate' ? 100 : 1, ...vals);
+    const maxDomain = metric === 'hitRate' ? 100 : rawMax * 1.08;
+    const span = Math.max(1e-6, maxDomain - minDomain);
+    const peakVal = Math.max(0, ...vals);
+    if (meta) {
+      meta.textContent = `${t('peak')} ${fmtVal(peakVal)}`;
+    }
+
+    const width = Math.max(260, Math.floor(wrap.clientWidth || 340));
+    const height = width >= 640 ? 204 : 168;
+    const padL = 48;
+    const padR = 14;
+    const padT = 14;
+    const padB = 26;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+    const baseY = padT + plotH;
+    const n = buckets.length;
+    const stepX = n > 1 ? plotW / (n - 1) : plotW;
+
+    const pts = buckets.map((b, i) => {
+      const x = n > 1 ? padL + i * stepX : padL + plotW / 2;
+      const clamped = Math.max(minDomain, vals[i]);
+      const y = baseY - ((clamped - minDomain) / span) * plotH;
+      return { x, y, b, v: vals[i] };
+    });
+
+    const accent = metricAccentColor(metric);
+
+    // Subtle horizontal dashed gridlines (4 levels)
+    let gridSvg = '';
+    for (let g = 0; g <= 3; g++) {
+      const ratio = g / 3;
+      const y = baseY - ratio * plotH;
+      const tickVal = minDomain + span * ratio;
+      gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${width - padR}" y2="${y.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="${g === 0 ? '' : '2 4'}" />`;
+      gridSvg += `<text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--text-3)" font-size="10" font-family="var(--font-mono)">${escHtml(fmtVal(tickVal))}</text>`;
+    }
+
+    // Collision-free X-axis labels (minimum 50px gap between tick centers)
+    let xLabelsSvg = '';
+    const maxLabels = Math.max(2, Math.floor(plotW / 54));
+    const stride = n > maxLabels ? Math.ceil((n - 1) / (maxLabels - 1)) : 1;
+    let lastLabelX = -999;
+    for (let i = 0; i < n; i++) {
+      const isLast = i === n - 1;
+      if (i % stride !== 0 && !isLast) continue;
+      const p = pts[i];
+      if (isLast && p.x - lastLabelX < 40 && i > 0) continue;
+      lastLabelX = p.x;
+      const anchor = i === 0 ? 'start' : isLast ? 'end' : 'middle';
+      xLabelsSvg += `<text x="${p.x.toFixed(1)}" y="${height - 6}" text-anchor="${anchor}" fill="var(--text-3)" font-size="10" font-family="var(--font-mono)">${escHtml(p.b.label)}</text>`;
+    }
+
+    let seriesSvg = '';
+    if (state.trendStyle === 'bar') {
+      const barW = Math.max(4, Math.min(28, (plotW / Math.max(1, n)) * 0.54));
+      seriesSvg = pts
+        .map((p) => {
+          const bh = Math.max(0, baseY - p.y);
+          if (bh < 0.5) return '';
+          return `<rect x="${(p.x - barW / 2).toFixed(1)}" y="${p.y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3.5" fill="url(#trendBarGrad)" />`;
+        })
+        .join('');
+    } else {
+      // Silky-smooth Fritsch-Carlson Monotone Cubic Bezier Curve + Soft Multi-Stop Area + Luminous Halo!
+      const smoothLine = monotoneSplinePath(pts);
+      const smoothArea = monotoneAreaPath(pts, baseY);
+      const singleDot = n === 1 ? `<circle cx="${pts[0].x.toFixed(1)}" cy="${pts[0].y.toFixed(1)}" r="4" fill="${accent}" />` : '';
+      seriesSvg = `
+        <path d="${smoothArea}" fill="url(#trendAreaGrad)" />
+        <path d="${smoothLine}" fill="none" stroke="${accent}" stroke-width="5.5" stroke-opacity="0.14" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="${smoothLine}" fill="none" stroke="${accent}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+        ${singleDot}
+      `;
+    }
+
+    wrap.innerHTML = `
+      <svg class="chart-svg" viewBox="0 0 ${width} ${height}">
+        <defs>
+          <linearGradient id="trendAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${accent}" stop-opacity="0.28" />
+            <stop offset="55%" stop-color="${accent}" stop-opacity="0.08" />
+            <stop offset="100%" stop-color="${accent}" stop-opacity="0.00" />
+          </linearGradient>
+          <linearGradient id="trendBarGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${accent}" stop-opacity="0.92" />
+            <stop offset="100%" stop-color="${accent}" stop-opacity="0.38" />
+          </linearGradient>
+        </defs>
+        ${gridSvg}
+        ${seriesSvg}
+        <line id="hoverGuide" x1="0" y1="${padT}" x2="0" y2="${baseY}" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="3 3" visibility="hidden" />
+        <circle id="hoverHalo" cx="0" cy="0" r="8" fill="${accent}" fill-opacity="0.22" visibility="hidden" />
+        <circle id="hoverDot" cx="0" cy="0" r="4" fill="${accent}" stroke="var(--bg-card)" stroke-width="2" visibility="hidden" />
+        ${xLabelsSvg}
+        <rect id="chartHit" x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="transparent" style="cursor:crosshair" />
+      </svg>
+    `;
+
+    const svg = wrap.querySelector('svg');
+    const hit = svg.querySelector('#chartHit');
+    const guide = svg.querySelector('#hoverGuide');
+    const halo = svg.querySelector('#hoverHalo');
+    const dot = svg.querySelector('#hoverDot');
+    const tt = $('chartTooltip');
+
+    hit.addEventListener('mousemove', (ev) => {
+      const rect = svg.getBoundingClientRect();
+      const relX = ((ev.clientX - rect.left) / rect.width) * width;
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const d = Math.abs(pts[i].x - relX);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      const p = pts[bestIdx];
+      guide.setAttribute('x1', p.x.toFixed(1));
+      guide.setAttribute('x2', p.x.toFixed(1));
+      guide.setAttribute('visibility', 'visible');
+      halo.setAttribute('cx', p.x.toFixed(1));
+      halo.setAttribute('cy', p.y.toFixed(1));
+      halo.setAttribute('visibility', 'visible');
+      dot.setAttribute('cx', p.x.toFixed(1));
+      dot.setAttribute('cy', p.y.toFixed(1));
+      dot.setAttribute('visibility', 'visible');
+
+      tt.innerHTML = `
+        <div class="tt-title mono"><span>${escHtml(p.b.label)}</span><span style="color:${accent}">${escHtml(fmtVal(p.v))}</span></div>
+        <div class="tt-row"><span class="tt-key">${escHtml(t('ttTokens'))}</span><span class="tt-val mono">${escHtml(fmtTokens(p.b.tokens))}</span></div>
+        <div class="tt-row"><span class="tt-key">${escHtml(t('ttInOut'))}</span><span class="tt-val mono">${escHtml(fmtTokens(p.b.inputTokens))} / ${escHtml(fmtTokens(p.b.outputTokens))}</span></div>
+        <div class="tt-row"><span class="tt-key">${escHtml(t('ttCacheHit'))}</span><span class="tt-val mono">${escHtml(fmtPct(p.b.hitRate))}</span></div>
+        <div class="tt-row"><span class="tt-key">${escHtml(t('ttAvgSpeed'))}</span><span class="tt-val mono">${escHtml(fmtSpeed(p.b.avgSpeedTps))}</span></div>
+        <div class="tt-row"><span class="tt-key">${escHtml(t('ttCost'))}</span><span class="tt-val mono">${escHtml(fmtMoney(p.b.costUsd, 2))}</span></div>
+      `;
+      tt.classList.remove('is-hidden');
+      const stageRect = $('chartStage').getBoundingClientRect();
+      const leftPx = ev.clientX - stageRect.left;
+      const ttW = tt.offsetWidth || 176;
+      const finalLeft = leftPx + ttW + 16 > stageRect.width ? Math.max(4, leftPx - ttW - 12) : leftPx + 12;
+      tt.style.left = `${finalLeft}px`;
+      tt.style.top = '10px';
+    });
+
+    hit.addEventListener('mouseleave', () => {
+      guide.setAttribute('visibility', 'hidden');
+      halo.setAttribute('visibility', 'hidden');
+      dot.setAttribute('visibility', 'hidden');
+      tt.classList.add('is-hidden');
+    });
+  }
+
+  function renderLiveSpeedChart(wrap, meta, series) {
+    const padded = series.length >= 2 ? series : [
+      { timestamp: Date.now() - 2000, totalTps: 0, outputTps: 0, activeStreams: 0 },
+      ...(series.length ? series : [{ timestamp: Date.now(), totalTps: 0, outputTps: 0, activeStreams: 0 }])
+    ];
+    const maxTps = Math.max(10, ...padded.map((p) => p.totalTps || 0)) * 1.1;
+    const latest = padded[padded.length - 1];
+    if (meta) {
+      meta.textContent = `${t('liveTotalLabel')} ${fmtSpeed(latest.totalTps)} · ${t('liveOutLabel')} ${fmtSpeed(latest.outputTps)}`;
+    }
+
+    const width = Math.max(260, Math.floor(wrap.clientWidth || 340));
+    const height = width >= 640 ? 204 : 168;
+    const padL = 48;
+    const padR = 14;
+    const padT = 14;
+    const padB = 24;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+    const baseY = padT + plotH;
+    const n = padded.length;
+
+    const toPts = (getter) =>
+      padded.map((s, i) => ({
+        x: padL + (n > 1 ? (i / (n - 1)) * plotW : plotW),
+        y: baseY - ((getter(s) || 0) / maxTps) * plotH
+      }));
+
+    const totPts = toPts((s) => s.totalTps);
+    const outPts = toPts((s) => s.outputTps);
+
+    let gridSvg = '';
+    for (let g = 0; g <= 3; g++) {
+      const r = g / 3;
+      const y = baseY - r * plotH;
+      gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${width - padR}" y2="${y.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="${g === 0 ? '' : '2 4'}" />`;
+      gridSvg += `<text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--text-3)" font-size="10" font-family="var(--font-mono)">${escHtml(fmtTokens(maxTps * r))}/s</text>`;
+    }
+
+    const spanSec = Math.max(2, Math.round((padded[n - 1].timestamp - padded[0].timestamp) / 1000));
+    const totLine = monotoneSplinePath(totPts);
+    const totArea = monotoneAreaPath(totPts, baseY);
+    const outLine = monotoneSplinePath(outPts);
+
+    wrap.innerHTML = `
+      <svg class="chart-svg" viewBox="0 0 ${width} ${height}">
+        <defs>
+          <linearGradient id="liveTotGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--success)" stop-opacity="0.28" />
+            <stop offset="100%" stop-color="var(--success)" stop-opacity="0.00" />
+          </linearGradient>
+        </defs>
+        ${gridSvg}
+        <path d="${totArea}" fill="url(#liveTotGrad)" />
+        <path d="${totLine}" fill="none" stroke="var(--success)" stroke-width="5" stroke-opacity="0.14" stroke-linecap="round" />
+        <path d="${totLine}" fill="none" stroke="var(--success)" stroke-width="2.1" stroke-linecap="round" />
+        <path d="${outLine}" fill="none" stroke="var(--chart-2)" stroke-width="1.6" stroke-dasharray="4 3" stroke-linecap="round" />
+        <text x="${padL}" y="${height - 6}" fill="var(--text-3)" font-size="10" font-family="var(--font-mono)">-${spanSec}s</text>
+        <text x="${width - padR}" y="${height - 6}" text-anchor="end" fill="var(--text-3)" font-size="10" font-family="var(--font-mono)">${escHtml(t('nowLabel'))}</text>
+      </svg>
+    `;
+  }
+
+  function renderHeatmap(wrap, meta, days) {
+    const byDate = new Map(days.map((d) => [d.date, d]));
+    const metric = state.metric;
+    const valOf = (d) => {
+      if (!d) return 0;
+      if (metric === 'cost') return d.costUsd || 0;
+      if (metric === 'hitRate') return d.hitRate || 0;
+      return d.tokens || 0;
+    };
+
+    const nonZero = days.map(valOf).filter((v) => v > 0).sort((a, b) => a - b);
+    const q = (p) => (nonZero.length ? nonZero[Math.min(nonZero.length - 1, Math.floor(nonZero.length * p))] : 0);
+    const t1 = q(0.25), t2 = q(0.5), t3 = q(0.75);
+    const levelOf = (v) => {
+      if (v <= 0) return 0;
+      if (v <= t1) return 1;
+      if (v <= t2) return 2;
+      if (v <= t3) return 3;
+      return 4;
+    };
+
+    const containerW = Math.max(260, Math.floor(wrap.clientWidth || 360));
+    const weeksCount = containerW >= 780 ? 53 : containerW >= 540 ? 34 : 22;
+    const today = new Date();
+    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const weekday = (todayStart.getDay() + 6) % 7;
+    const thisMonday = new Date(todayStart.getTime() - weekday * 86400000);
+    const startMonday = new Date(thisMonday.getTime() - (weeksCount - 1) * 7 * 86400000);
+
+    const gap = 3;
+    const padL = 22;
+    const padT = 18;
+    const cell = Math.max(10, Math.min(17, Math.floor((containerW - padL - 6) / weeksCount) - gap));
+    const svgW = padL + weeksCount * (cell + gap) + 4;
+    const svgH = padT + 7 * (cell + gap) + 4;
+
+    const heatColors = ['var(--heat-0)', 'var(--heat-1)', 'var(--heat-2)', 'var(--heat-3)', 'var(--heat-4)'];
+    let cellsSvg = '';
+    let monthLabels = '';
+    let prevMonth = -1;
+    let totalRangeTokens = 0;
+
+    for (let w = 0; w < weeksCount; w++) {
+      const weekDate = new Date(startMonday.getTime() + w * 7 * 86400000);
+      if (weekDate.getMonth() !== prevMonth) {
+        prevMonth = weekDate.getMonth();
+        const mLabel = t('monthLabel')(prevMonth);
+        monthLabels += `<text x="${padL + w * (cell + gap)}" y="11" fill="var(--text-3)" font-size="9.5" font-family="var(--font-mono)">${escHtml(mLabel)}</text>`;
+      }
+      for (let d = 0; d < 7; d++) {
+        const dt = new Date(startMonday.getTime() + (w * 7 + d) * 86400000);
+        if (dt > todayStart) continue;
+        const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const rec = byDate.get(key);
+        const val = valOf(rec);
+        const lvl = levelOf(val);
+        if (rec) totalRangeTokens += rec.tokens || 0;
+        const x = padL + w * (cell + gap);
+        const y = padT + d * (cell + gap);
+        cellsSvg += `<rect class="heat-cell" data-date="${key}" x="${x}" y="${y}" width="${cell}" height="${cell}" rx="2.5" fill="${heatColors[lvl]}" />`;
+      }
+    }
+
+    const dayLabels = t('weekdays');
+    let yLabels = '';
+    for (let d = 0; d < 7; d++) {
+      if (!dayLabels[d]) continue;
+      yLabels += `<text x="19" y="${padT + d * (cell + gap) + cell - 2}" text-anchor="end" fill="var(--text-3)" font-size="9">${escHtml(dayLabels[d])}</text>`;
+    }
+
+    if (meta) {
+      meta.textContent = `${weeksCount}w · ${fmtTokens(totalRangeTokens)}`;
+    }
+
+    wrap.innerHTML = `
+      <div class="heatmap-wrap">
+        <div class="heatmap-grid-scroll">
+          <svg width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" style="display:block;">
+            ${monthLabels}
+            ${yLabels}
+            ${cellsSvg}
+          </svg>
+        </div>
+        <div class="heatmap-legend">
+          <span class="mono">${weeksCount * 7}d activity</span>
+          <span class="heatmap-swatches">
+            <span>${escHtml(t('less'))}</span>
+            ${heatColors.map((c) => `<span class="heat-swatch" style="background:${c}"></span>`).join('')}
+            <span>${escHtml(t('more'))}</span>
+          </span>
+        </div>
+      </div>
+    `;
+
+    const tt = $('chartTooltip');
+    wrap.querySelectorAll('.heat-cell').forEach((cellEl) => {
+      cellEl.addEventListener('mouseenter', (ev) => {
+        const key = cellEl.getAttribute('data-date');
+        const rec = byDate.get(key);
+        tt.innerHTML = `
+          <div class="tt-title mono"><span>${escHtml(key)}</span></div>
+          <div class="tt-row"><span class="tt-key">${escHtml(t('ttTokens'))}</span><span class="tt-val mono">${escHtml(fmtTokens(rec?.tokens || 0))}</span></div>
+          <div class="tt-row"><span class="tt-key">${escHtml(t('requestsLabel'))}</span><span class="tt-val mono">${escHtml(fmtInt(rec?.requests || 0))}</span></div>
+          <div class="tt-row"><span class="tt-key">${escHtml(t('ttCacheHit'))}</span><span class="tt-val mono">${escHtml(rec ? fmtPct(rec.hitRate) : '—')}</span></div>
+          <div class="tt-row"><span class="tt-key">${escHtml(t('ttCost'))}</span><span class="tt-val mono">${escHtml(fmtMoney(rec?.costUsd || 0, 2))}</span></div>
+        `;
+        tt.classList.remove('is-hidden');
+        const stageRect = $('chartStage').getBoundingClientRect();
+        const leftPx = ev.clientX - stageRect.left;
+        const ttW = tt.offsetWidth || 160;
+        tt.style.left = `${leftPx + ttW + 14 > stageRect.width ? Math.max(4, leftPx - ttW - 10) : leftPx + 10}px`;
+        tt.style.top = '8px';
+      });
+      cellEl.addEventListener('mouseleave', () => tt.classList.add('is-hidden'));
+    });
+  }
+
+  function renderActiveRibbon() {
+    const el = $('activeStreamsRibbon');
+    const snap = state.snapshot;
+    if (!el || !snap) return;
+    const streams = snap.activeStreams || [];
+    if (!streams.length) {
+      el.classList.add('is-hidden');
+      return;
+    }
+    el.classList.remove('is-hidden');
+    el.innerHTML = streams
+      .slice(0, 8)
+      .map((s) => {
+        const running = s.state === 'running' || s.liveSpeedTps > 0;
+        const avSrc = s.entityKind === 'bot' ? state.avatars[s.entityId] : null;
+        const iconHtml = avSrc
+          ? `<img class="stream-avatar" src="${avSrc}" alt="" />`
+          : `<span style="margin-left:3px;display:inline-flex;">${renderProviderLogoHtml(s.agent)}</span>`;
+        return `
+          <span class="stream-chip ${running ? 'is-running' : ''}">
+            ${iconHtml}
+            <span>${escHtml(s.entityName)}</span>
+            <span class="stream-speed mono">${escHtml(s.liveSpeedTps > 0 ? fmtSpeed(s.liveSpeedTps) : fmtTokens(s.turnTokens))}</span>
+          </span>
+        `;
+      })
+      .join('');
+  }
+
+  function buildMiniSparkSvg(values, color) {
+    const arr = values && values.length >= 2 ? values : [0, 0];
+    const maxV = Math.max(1, ...arr);
+    const w = 52;
+    const h = 16;
+    const pts = arr.map((v, i) => ({
+      x: (i / (arr.length - 1)) * w,
+      y: h - 2 - (v / maxV) * (h - 4)
+    }));
+    const d = monotoneSplinePath(pts);
+    const area = monotoneAreaPath(pts, h);
+    return `
+      <svg class="mini-spark" viewBox="0 0 ${w} ${h}">
+        <path d="${area}" fill="${color}" fill-opacity="0.16" />
+        <path d="${d}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    `;
+  }
+
+  function renderBotAvatarHtml(bot, isLive) {
+    const src = state.avatars[bot.id];
+    const inner = src
+      ? `<img class="avatar-img" src="${src}" alt="${escHtml(bot.name)}" loading="lazy" />`
+      : `<div class="avatar-fallback" style="background:${fallbackGradient(bot.name)}">${escHtml(botInitials(bot.name))}</div>`;
+    return `
+      <div class="avatar-wrap">
+        ${inner}
+        ${isLive ? `<span class="avatar-status-dot is-live" title="${escHtml(t('liveNow'))}"></span>` : ''}
+      </div>
+    `;
+  }
+
+  function renderProjectGlyphHtml(proj, primaryAgent, isLive) {
+    const svg =
+      proj.kind === 'git'
+        ? `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>`
+        : `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
+    return `
+      <div class="avatar-wrap" style="width:30px;height:30px;">
+        <div class="avatar-glyph" style="color:${agentColor(primaryAgent)}">${svg}</div>
+        ${isLive ? `<span class="avatar-status-dot is-live"></span>` : ''}
+      </div>
+    `;
+  }
+
+  const DIST_COLORS = ['#38bdf8', '#a78bfa', '#fb923c', '#34d399', '#f472b6', '#64748b'];
+
+  function renderDistributionStrip(items) {
+    const total = items.reduce((sum, x) => sum + (x.totalTokens || 0), 0);
+    if (total <= 0 || items.length < 2) return '';
+    const byTok = items.slice().sort((a, b) => (b.totalTokens || 0) - (a.totalTokens || 0));
+    const top = byTok.slice(0, 5).filter((x) => (x.totalTokens || 0) > 0);
+    const topSum = top.reduce((s, x) => s + (x.totalTokens || 0), 0);
+    const rest = Math.max(0, total - topSum);
+
+    const segs = top.map((x, idx) => ({
+      name: x.name || x.model,
+      pct: (x.totalTokens / total) * 100,
+      color: DIST_COLORS[idx % (DIST_COLORS.length - 1)]
+    }));
+    if (rest > 0 && (rest / total) * 100 >= 0.5) {
+      segs.push({ name: t('otherGroup'), pct: (rest / total) * 100, color: DIST_COLORS[5] });
+    }
+
+    return `
+      <div class="dist-strip">
+        <div class="dist-bar">
+          ${segs.map((s) => `<div class="dist-seg" style="width:${s.pct.toFixed(2)}%;background:${s.color}" title="${escHtml(s.name)} · ${s.pct.toFixed(1)}%"></div>`).join('')}
+        </div>
+        <div class="dist-legend">
+          ${segs
+            .map(
+              (s) => `
+              <span class="dist-legend-item">
+                <span class="dist-legend-dot" style="background:${s.color}"></span>
+                <span class="dist-legend-name">${escHtml(s.name)}</span>
+                <span class="dist-legend-pct mono">${s.pct >= 10 ? s.pct.toFixed(0) : s.pct.toFixed(1)}%</span>
+              </span>`
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function fmtCompactSpeed(tps) {
+    const v = Number(tps) || 0;
+    if (v >= 10000) return `${(v / 1000).toFixed(1)}k/s`;
+    if (v >= 1000) return `${(v / 1000).toFixed(2)}k/s`;
+    if (v >= 10) return `${Math.round(v)}/s`;
+    if (v > 0) return `${v.toFixed(1)}/s`;
+    return '—';
+  }
+
+  function renderBreakdown() {
+    const snap = state.snapshot;
+    const body = $('breakdownBody');
+    if (!snap || !body) return;
+
+    $('tabBotsCount').textContent = String((snap.bots || []).length);
+    $('tabProjectsCount').textContent = String((snap.projects || []).length);
+    $('tabModelsCount').textContent = String((snap.models || []).length);
+
+    const q = state.search.trim().toLowerCase();
+    const sortBy = state.sort;
+
+    const sorter = (a, b) => {
+      if (sortBy === 'speed') {
+        return (b.liveSpeedTps || 0) - (a.liveSpeedTps || 0) || (b.avgSpeedTps || 0) - (a.avgSpeedTps || 0);
+      }
+      if (sortBy === 'cost') return (b.costUsd || 0) - (a.costUsd || 0);
+      if (sortBy === 'recent') return (b.lastActiveAt || 0) - (a.lastActiveAt || 0);
+      return (b.totalTokens || 0) - (a.totalTokens || 0);
+    };
+
+    const isBots = state.tab === 'bots';
+    const isModels = state.tab === 'models';
+    const rawList = isBots ? snap.bots || [] : isModels ? snap.models || [] : snap.projects || [];
+    const items = rawList
+      .filter((x) => {
+        if (!q) return true;
+        const hay = `${x.name || ''} ${x.model || ''} ${x.provider || ''} ${x.agent || ''} ${(x.agents || []).join(' ')} ${x.path || ''}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .slice()
+      .sort(sorter);
+
+    if (!items.length) {
+      body.innerHTML = `<div class="empty-state">${escHtml(t('noData'))}</div>`;
+      return;
+    }
+
+    const totalSum = Math.max(1, items.reduce((acc, x) => acc + (x.totalTokens || 0), 0));
+    const maxTok = Math.max(1, ...items.map((x) => x.totalTokens || 0));
+    const PAGE_LIMIT = state.layout === 'grid' ? 9 : 8;
+    const showAll = state.showAllRows || Boolean(q) || items.length <= PAGE_LIMIT;
+    const visible = showAll ? items : items.slice(0, PAGE_LIMIT);
+    const hiddenCount = items.length - visible.length;
+
+    // ---- BENTO GRID LAYOUT ----
+    if (state.layout === 'grid') {
+      const cardsHtml = visible
+        .map((item) => {
+          const itemId = isModels ? `${item.provider}:${item.model}` : item.id;
+          const key = `${state.tab}:${itemId}`;
+          const expanded = state.expandedEntityKey === key;
+          const sharePct = (item.totalTokens / totalSum) * 100;
+          const relPct = item.totalTokens > 0 ? Math.max(3, Math.round((item.totalTokens / maxTok) * 100)) : 0;
+          const primaryAgent = isBots ? item.agent : isModels ? item.provider : (item.agents && item.agents[0]) || 'antigravity';
+          const isLive = Boolean(item.active || item.liveSpeedTps > 0);
+          const name = isModels ? item.model : item.name;
+          const subtitleHtml = renderEntitySubtitleHtml(item, isBots, isModels);
+          const leftVisual = isBots
+            ? renderBotAvatarHtml(item, isLive)
+            : isModels
+              ? `<div class="avatar-glyph">${renderProviderLogoHtml(primaryAgent, true)}</div>`
+              : renderProjectGlyphHtml(item, primaryAgent, isLive);
+          const speedNode =
+            item.liveSpeedTps > 0
+              ? `<span class="speed-pill is-live mono">⚡ ${escHtml(fmtCompactSpeed(item.liveSpeedTps))}</span>`
+              : isLive
+                ? `<span class="speed-pill is-live mono">LIVE</span>`
+                : `<span class="mono">${escHtml(fmtCompactSpeed(item.avgSpeedTps))}</span>`;
+
+          return `
+            <div class="bento-card ${isLive ? 'is-live' : ''} ${expanded ? 'is-expanded' : ''}">
+              <button type="button" class="bento-btn" data-expand-key="${escHtml(key)}">
+                <div class="bento-top">
+                  ${leftVisual}
+                  <div class="bento-ident">
+                    <span class="rank-name">${escHtml(name)}</span>
+                    <span class="rank-sub mono">${subtitleHtml}</span>
+                  </div>
+                </div>
+                <div class="bento-metrics mono">
+                  <span class="bento-tok" title="${escHtml(fmtInt(item.totalTokens))}">${escHtml(fmtTokens(item.totalTokens))}</span>
+                  <span class="bento-cost">${escHtml(fmtMoney(item.costUsd))}</span>
+                </div>
+                <div class="rank-mini-bar"><div class="rank-mini-fill" style="width:${relPct}%;background:${agentColor(primaryAgent)}"></div></div>
+                <div class="bento-foot mono">
+                  ${speedNode}
+                  <span>${sharePct >= 1 ? `${sharePct.toFixed(0)}%` : '<1%'} · ${escHtml(item.lastActiveAt ? fmtRelative(item.lastActiveAt) : `${fmtInt(item.requests)} req`)}</span>
+                </div>
+              </button>
+              ${expanded ? renderDetailDrawer(item, item.workspaceId || null) : ''}
+            </div>
+          `;
+        })
+        .join('');
+
+      const toggleBtn =
+        !q && items.length > PAGE_LIMIT
+          ? `<button type="button" id="toggleShowAllBtn" class="rank-more-btn" style="margin-top:8px;border:1px solid var(--border);border-radius:9px;">${escHtml(
+              hiddenCount > 0 ? t('showMore')(hiddenCount, items.length) : t('showLess')
+            )}</button>`
+          : '';
+
+      body.innerHTML = `<div class="bento-grid">${cardsHtml}</div>${toggleBtn}`;
+      bindBreakdownEvents(body);
+      return;
+    }
+
+    // ---- UNIFIED SERENE HAIRLINE TABLE (DEFAULT) ----
+    const firstColLabel = isBots ? t('colBot') : isModels ? t('colModel') : t('colProject');
+    const rowsHtml = visible
+      .map((item) => {
+        const itemId = isModels ? `${item.provider}:${item.model}` : item.id;
+        const key = `${state.tab}:${itemId}`;
+        const expanded = state.expandedEntityKey === key;
+        const sharePct = (item.totalTokens / totalSum) * 100;
+        const relPct = item.totalTokens > 0 ? Math.max(3, Math.round((item.totalTokens / maxTok) * 100)) : 0;
+        const primaryAgent = isBots ? item.agent : isModels ? item.provider : (item.agents && item.agents[0]) || 'antigravity';
+        const isLive = Boolean(item.active || item.liveSpeedTps > 0);
+        const name = isModels ? item.model : item.name;
+        const subtitleHtml = renderEntitySubtitleHtml(item, isBots, isModels);
+
+        const leftVisual = isBots
+          ? renderBotAvatarHtml(item, isLive)
+          : isModels
+            ? `<div class="avatar-glyph">${renderProviderLogoHtml(primaryAgent, true)}</div>`
+            : renderProjectGlyphHtml(item, primaryAgent, isLive);
+
+        const speedCell =
+          item.liveSpeedTps > 0
+            ? `<span class="speed-pill is-live mono">⚡ ${escHtml(fmtCompactSpeed(item.liveSpeedTps))}</span>${
+                item.sparkline && item.sparkline.some((v) => v > 0) ? buildMiniSparkSvg(item.sparkline, 'var(--success)') : ''
+              }`
+            : isLive
+              ? `<span class="speed-pill is-live mono">LIVE</span>`
+              : `<span class="rank-speed-val mono">${escHtml(fmtCompactSpeed(item.avgSpeedTps))}</span>`;
+
+        const hitCell =
+          item.cacheReadTokens > 0
+            ? `${escHtml(fmtPct(item.cacheHitRate))}`
+            : `${escHtml(fmtInt(item.requests))} req`;
+
+        return `
+          <div class="rank-item ${isLive ? 'is-live' : ''}">
+            <button type="button" class="rank-row" data-expand-key="${escHtml(key)}">
+              <div class="rank-ident">
+                ${leftVisual}
+                <div class="rank-text">
+                  <div class="rank-name-line">
+                    <span class="rank-name ${isModels ? 'mono' : ''}">${escHtml(name)}</span>
+                  </div>
+                  <span class="rank-sub mono">${subtitleHtml}</span>
+                </div>
+              </div>
+
+              <div class="rank-tok-col mono">
+                <div class="rank-tok-line">
+                  <span class="rank-tok-val" title="${escHtml(fmtInt(item.totalTokens))}">${escHtml(fmtTokens(item.totalTokens))}</span>
+                  <span class="rank-tok-pct">${sharePct >= 1 ? `${sharePct.toFixed(0)}%` : sharePct > 0 ? '<1%' : '0%'}</span>
+                </div>
+                <div class="rank-mini-bar"><div class="rank-mini-fill" style="width:${relPct}%;background:${agentColor(primaryAgent)}"></div></div>
+              </div>
+
+              <div class="rank-speed-col col-speed">
+                ${speedCell}
+              </div>
+
+              <div class="rank-hit-col col-hit mono">
+                ${hitCell}
+              </div>
+
+              <div class="rank-cost-col col-cost mono">
+                <span class="rank-cost-val">${escHtml(fmtMoney(item.costUsd))}</span>
+                <span class="rank-time-val">${escHtml(item.lastActiveAt ? fmtRelative(item.lastActiveAt) : `${fmtInt(item.requests)} req`)}</span>
+              </div>
+            </button>
+            ${expanded ? renderDetailDrawer(item, item.workspaceId || null) : ''}
+          </div>
+        `;
+      })
+      .join('');
+
+    const moreBtn =
+      !q && items.length > PAGE_LIMIT
+        ? `<button type="button" id="toggleShowAllBtn" class="rank-more-btn">${escHtml(
+            hiddenCount > 0 ? t('showMore')(hiddenCount, items.length) : t('showLess')
+          )}</button>`
+        : '';
+
+    body.innerHTML = `
+      <div class="rank-surface">
+        ${renderDistributionStrip(items)}
+        <div class="rank-head">
+          <span>${escHtml(firstColLabel)}</span>
+          <span class="col-right">${escHtml(t('colTokens'))}</span>
+          <span class="col-right col-speed">${escHtml(t('colSpeed'))}</span>
+          <span class="col-right col-hit">${escHtml(t('colCache'))}</span>
+          <span class="col-right col-cost">${escHtml(t('colCost'))}</span>
+        </div>
+        ${rowsHtml}
+        ${moreBtn}
+      </div>
+    `;
+
+    bindBreakdownEvents(body);
+  }
+
+  function renderDetailDrawer(item, workspaceId) {
+    return `
+      <div class="entity-detail">
+        <div class="detail-grid mono">
+          <div class="detail-kv"><span class="detail-k">${escHtml(t('subFreshInput'))}</span><span class="detail-v">${escHtml(fmtInt(item.freshInputTokens))}</span></div>
+          <div class="detail-kv"><span class="detail-k">${escHtml(t('subOutput'))}${item.outputEstimated ? ' *' : ''}</span><span class="detail-v">${escHtml(fmtInt(item.outputTokens))}</span></div>
+          <div class="detail-kv"><span class="detail-k">${escHtml(t('subCacheRead'))}</span><span class="detail-v">${escHtml(fmtInt(item.cacheReadTokens))}</span></div>
+          <div class="detail-kv"><span class="detail-k">${escHtml(t('subCacheWrite'))}</span><span class="detail-v">${escHtml(fmtInt(item.cacheWriteTokens))}</span></div>
+          <div class="detail-kv"><span class="detail-k">${escHtml(t('metricCacheHit'))}</span><span class="detail-v">${escHtml(fmtPct(item.cacheHitRate))}</span></div>
+          <div class="detail-kv"><span class="detail-k">${escHtml(t('avg'))} / ${escHtml(t('peak'))}</span><span class="detail-v">${escHtml(fmtSpeed(item.avgSpeedTps))} / ${escHtml(fmtSpeed(item.peakSpeedTps || item.avgSpeedTps))}</span></div>
+          <div class="detail-kv"><span class="detail-k">${escHtml(t('requestsLabel'))}</span><span class="detail-v">${escHtml(fmtInt(item.requests))}</span></div>
+          <div class="detail-kv"><span class="detail-k">${escHtml(t('metricEstCost'))}</span><span class="detail-v">${escHtml(fmtMoney(item.costUsd, 4))}</span></div>
+        </div>
+        <div class="detail-footer">
+          <span class="mono">${escHtml(item.path || (item.hostId ? `host: ${item.hostId}` : ''))}</span>
+          ${workspaceId ? `<button type="button" class="pill-btn" data-open-ws="${escHtml(workspaceId)}">${escHtml(t('openInOrca'))}</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function bindBreakdownEvents(container) {
+    container.querySelectorAll('[data-expand-key]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.getAttribute('data-expand-key');
+        state.expandedEntityKey = state.expandedEntityKey === k ? null : k;
+        renderBreakdown();
+      });
+    });
+    container.querySelectorAll('[data-open-ws]').forEach((btn) => {
+      btn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        const wsId = btn.getAttribute('data-open-ws');
+        try {
+          const res = await bridge.request('monitor.openWorkspace', { workspaceId: wsId });
+          if (!res.ok) showToast(res.message || t('toastOpenWorkspaceFailed'));
+        } catch (err) {
+          showToast(String(err));
+        }
+      });
+    });
+    const moreBtn = container.querySelector('#toggleShowAllBtn');
+    if (moreBtn) {
+      moreBtn.addEventListener('click', () => {
+        state.showAllRows = !state.showAllRows;
+        renderBreakdown();
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. Rendering — Multi-Machine CPU / Memory / Network / Disk Monitor
+  // ---------------------------------------------------------------------------
+  function buildRingGaugeSvg(pct, color) {
+    const r = 18.5;
+    const c = 2 * Math.PI * r;
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    const offset = c * (1 - clamped / 100);
+    return `
+      <svg class="ring-gauge" viewBox="0 0 48 48">
+        <circle class="ring-bg" cx="24" cy="24" r="${r}" />
+        <circle class="ring-fg" cx="24" cy="24" r="${r}" stroke="${color}"
+          stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+          transform="rotate(-90 24 24)" />
+        <text class="ring-text" x="24" y="27.5" text-anchor="middle">${Math.round(clamped)}%</text>
+      </svg>
+    `;
+  }
+
+  function buildTileSparkSvg(values, color, maxOverride, secondValues, secondColor) {
+    const arr = values && values.length >= 2 ? values : [0, 0];
+    const arr2 = secondValues && secondValues.length >= 2 ? secondValues : null;
+    const maxV = Math.max(maxOverride || 1, ...arr, ...(arr2 || [0])) * 1.05;
+    const w = 180;
+    const h = 28;
+    const toPts = (a) =>
+      a.map((v, i) => ({
+        x: (i / (a.length - 1)) * w,
+        y: h - 2 - (Math.min(v, maxV) / maxV) * (h - 5)
+      }));
+    const pts1 = toPts(arr);
+    const d1 = monotoneSplinePath(pts1);
+    const area1 = monotoneAreaPath(pts1, h);
+    const d2 = arr2 ? monotoneSplinePath(toPts(arr2)) : '';
+
+    return `
+      <svg class="tile-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <path d="${area1}" fill="${color}" fill-opacity="0.16" />
+        <path d="${d1}" fill="none" stroke="${color}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
+        ${d2 ? `<path d="${d2}" fill="none" stroke="${secondColor}" stroke-width="1.4" stroke-dasharray="3 2.5" stroke-linecap="round" />` : ''}
+      </svg>
+    `;
+  }
+
+  function renderMachines() {
+    const snap = state.snapshot;
+    if (!snap) return;
+
+    const f = snap.fleet;
+    $('fleetOnline').textContent = `${f.onlineMachines} / ${f.totalMachines}`;
+    $('fleetCoresSub').textContent = t('fleetCoresSub')(f.totalCpuCores, f.pairedOnlyMachines);
+    $('fleetCpu').textContent = `${f.avgCpuPercent.toFixed(1)}%`;
+    $('fleetCpuSub').textContent = t('fleetOnlineSub')(f.onlineMachines);
+    $('fleetMem').textContent = `${f.memPercent.toFixed(1)}%`;
+    $('fleetMemSub').textContent = `${fmtBytes(f.usedMemBytes)} / ${fmtBytes(f.totalMemBytes)}`;
+    $('fleetNet').textContent = `↓ ${fmtBytesRate(f.totalNetRxBps)}`;
+    $('fleetNetSub').textContent = `↑ ${fmtBytesRate(f.totalNetTxBps)}`;
+
+    const peerBanner = $('peerEndpointBanner');
+    if (peerBanner) {
+      const s = snap.settings;
+      const local = (snap.machines || []).find((m) => m.id === 'local');
+      if (s && s.enablePeerTelemetryServer && s.peerTelemetryToken) {
+        const ip = local?.ipAddress || '127.0.0.1';
+        const url = `http://${ip}:${s.peerTelemetryPort}/telemetry`;
+        peerBanner.classList.remove('is-hidden');
+        peerBanner.innerHTML = `
+          <span>${escHtml(t('peerBannerPrefix'))} <strong class="mono">${escHtml(url)}</strong></span>
+          <span class="mono">Token: ${escHtml(s.peerTelemetryToken.slice(0, 10))}…</span>
+        `;
+      } else {
+        peerBanner.classList.add('is-hidden');
+      }
+    }
+
+    const grid = $('machinesGrid');
+    if (!grid) return;
+    const machines = snap.machines || [];
+    if (!machines.length) {
+      grid.innerHTML = `<div class="empty-state">${escHtml(t('noData'))}</div>`;
+      return;
+    }
+
+    grid.innerHTML = machines.map((m) => renderMachineCard(m)).join('');
+
+    grid.querySelectorAll('[data-bind-machine]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-bind-machine');
+        const m = machines.find((x) => x.id === id);
+        if (m) openMachineFormForBind(m);
+      });
+    });
+
+    grid.querySelectorAll('[data-delete-custom]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const cfgId = btn.getAttribute('data-delete-custom');
+        if (!cfgId) return;
+        try {
+          await bridge.request('monitor.deleteCustomMachine', { id: cfgId });
+          await loadSnapshot(true);
+        } catch (err) {
+          showToast(String(err));
+        }
+      });
+    });
+  }
+
+  function renderMachineCard(m) {
+    const statusMap = {
+      online: { cls: 'is-online', label: t('statusOnline') },
+      degraded: { cls: 'is-degraded', label: t('statusDegraded') },
+      'paired-only': { cls: 'is-paired-only', label: t('statusPaired') },
+      offline: { cls: 'is-offline', label: t('statusOffline') }
+    };
+    const st = statusMap[m.status] || statusMap.offline;
+    const kindLabels = {
+      local: t('kindLocal'),
+      ssh: 'SSH',
+      wsl: 'WSL',
+      environment: t('kindOrcaEnv'),
+      paired: t('kindPaired'),
+      custom: m.probeMode === 'http' ? t('kindLanPeer') : 'SSH'
+    };
+
+    const specParts = [
+      m.platform,
+      m.cpuCores > 0 ? `${m.cpuCores}C` : '',
+      m.cpuModel && m.cpuModel !== 'unknown' ? m.cpuModel : '',
+      m.uptimeSec ? `up ${fmtUptime(m.uptimeSec)}` : '',
+      m.ipAddress || ''
+    ].filter(Boolean);
+
+    const hasOsMetrics = m.status === 'online';
+    const cpuColor = thresholdColor(m.cpu.usagePercent);
+    const memColor = thresholdColor(m.memory.usagePercent);
+    const diskColor = thresholdColor(m.disk.usagePercent);
+
+    const tilesHtml = hasOsMetrics
+      ? `
+        <div class="resource-grid">
+          <div class="res-tile">
+            <div class="res-head">
+              <span class="res-title">${escHtml(t('resCpu'))}</span>
+              <span class="res-badge mono">${m.cpuCores}C</span>
+            </div>
+            <div class="res-gauge-row">
+              ${buildRingGaugeSvg(m.cpu.usagePercent, cpuColor)}
+              <div class="res-stats mono">
+                <div class="res-primary">${escHtml(t('resLoad'))} ${m.cpu.loadAvg.map((v) => v.toFixed(2)).join(' ')}</div>
+                <div class="res-secondary">usr ${m.cpu.userPercent.toFixed(0)}% · sys ${m.cpu.sysPercent.toFixed(0)}%</div>
+                ${m.cpu.orcaCpuPercent !== null ? `<div class="res-secondary">Orca ${m.cpu.orcaCpuPercent.toFixed(1)}%</div>` : ''}
+              </div>
+            </div>
+            ${buildTileSparkSvg(m.history.cpu, cpuColor, 100)}
+          </div>
+
+          <div class="res-tile">
+            <div class="res-head">
+              <span class="res-title">${escHtml(t('resMemory'))}</span>
+              <span class="res-badge mono">${escHtml(fmtBytes(m.memory.totalBytes))}</span>
+            </div>
+            <div class="res-gauge-row">
+              ${buildRingGaugeSvg(m.memory.usagePercent, memColor)}
+              <div class="res-stats mono">
+                <div class="res-primary">${escHtml(fmtBytes(m.memory.usedBytes))}</div>
+                <div class="res-secondary">${escHtml(t('resFree'))} ${escHtml(fmtBytes(m.memory.availableBytes))}</div>
+                ${m.memory.swapUsedBytes > 0 ? `<div class="res-secondary">${escHtml(t('resSwap'))} ${escHtml(fmtBytes(m.memory.swapUsedBytes))}</div>` : ''}
+              </div>
+            </div>
+            ${buildTileSparkSvg(m.history.mem, memColor, 100)}
+          </div>
+
+          <div class="res-tile">
+            <div class="res-head">
+              <span class="res-title">${escHtml(t('resNetwork'))}</span>
+              <span class="res-badge mono">${escHtml(m.network.interfaceName)}</span>
+            </div>
+            <div class="net-speeds mono">
+              <div class="net-line"><span class="net-rx">↓ ${escHtml(fmtBytesRate(m.network.rxBytesPerSec))}</span><span class="res-secondary">${escHtml(fmtBytes(m.network.totalRxBytes))}</span></div>
+              <div class="net-line"><span class="net-tx">↑ ${escHtml(fmtBytesRate(m.network.txBytesPerSec))}</span><span class="res-secondary">${escHtml(fmtBytes(m.network.totalTxBytes))}</span></div>
+            </div>
+            ${buildTileSparkSvg(m.history.netRx, 'var(--chart-usage)', 1024, m.history.netTx, 'var(--chart-2)')}
+          </div>
+
+          <div class="res-tile">
+            <div class="res-head">
+              <span class="res-title">${escHtml(t('resDisk'))}</span>
+              <span class="res-badge mono">${m.disk.usagePercent.toFixed(1)}%</span>
+            </div>
+            <div class="res-stats mono">
+              <div class="res-primary">${escHtml(fmtBytes(m.disk.usedBytes))} / ${escHtml(fmtBytes(m.disk.totalBytes))}</div>
+              <div class="disk-bar-track"><div class="disk-bar-fill" style="width:${m.disk.usagePercent}%;background:${diskColor}"></div></div>
+              <div class="res-secondary">I/O ${escHtml(fmtBytesRate(m.disk.ioTotalBytesPerSec))} · ${m.disk.iops} IOPS</div>
+            </div>
+            ${buildTileSparkSvg(m.history.diskIo, 'var(--chart-3)', 1024 * 64)}
+          </div>
+        </div>
+      `
+      : '';
+
+    const orcaDiagHtml =
+      m.orca && (m.orca.appTotalMemBytes || (m.orca.topWorktrees && m.orca.topWorktrees.length))
+        ? `
+          <div class="orca-diag-strip">
+            <div class="orca-diag-head">
+              <span>${escHtml(t('orcaMem'))}: <strong class="mono">${escHtml(fmtBytes(m.orca.appTotalMemBytes || 0))}</strong></span>
+              <span class="mono">Main ${escHtml(fmtBytes(m.orca.appMainMemBytes || 0))} · UI ${escHtml(fmtBytes(m.orca.appRendererMemBytes || 0))}</span>
+            </div>
+            ${
+              m.orca.topWorktrees && m.orca.topWorktrees.length
+                ? `<div class="worktree-pills">${m.orca.topWorktrees
+                    .slice(0, 5)
+                    .map((w) => `<span class="wt-pill mono">${escHtml(w.name)} · ${escHtml(fmtBytes(w.memoryBytes))}</span>`)
+                    .join('')}</div>`
+                : ''
+            }
+          </div>
+        `
+        : '';
+
+    const localizedNote = m.status === 'paired-only' ? t('pairedHint') : m.probeNote;
+    const noteHtml = localizedNote
+      ? `
+        <div class="machine-note">
+          <div class="machine-note-row">
+            <span>${escHtml(localizedNote)} ${m.lastSeenAt ? `(${escHtml(fmtRelative(m.lastSeenAt))})` : ''}</span>
+            ${m.kind !== 'local' ? `<button type="button" class="pill-btn is-accent" data-bind-machine="${escHtml(m.id)}">${escHtml(t('bindProbe'))}</button>` : ''}
+          </div>
+          ${
+            m.status === 'paired-only'
+              ? `<div class="machine-note-steps"><div>${escHtml(t('pairedStep1'))}</div><div>${escHtml(t('pairedStep2'))}</div></div>`
+              : ''
+          }
+        </div>
+      `
+      : '';
+
+    return `
+      <article class="machine-card">
+        <div class="machine-card-head">
+          <div class="machine-ident">
+            <div class="machine-title-row">
+              <span class="machine-name">${escHtml(m.name)}</span>
+              <span class="tag-pill">${escHtml(kindLabels[m.kind] || m.kind)}</span>
+              <span class="status-badge ${st.cls}">${escHtml(st.label)}</span>
+            </div>
+            <div class="machine-specs mono">${escHtml(specParts.join(' · ') || 'Orca Node')}</div>
+          </div>
+          <div class="machine-head-actions">
+            ${m.kind !== 'local' && !m.probeNote ? `<button type="button" class="pill-btn" data-bind-machine="${escHtml(m.id)}">${escHtml(t('editProbe'))}</button>` : ''}
+            ${m.customConfigId ? `<button type="button" class="pill-btn" data-delete-custom="${escHtml(m.customConfigId)}">${escHtml(t('remove'))}</button>` : ''}
+          </div>
+        </div>
+        ${tilesHtml}
+        ${orcaDiagHtml}
+        ${noteHtml}
+      </article>
+    `;
+  }
+
+  function renderFooter() {
+    const snap = state.snapshot;
+    if (!snap) return;
+    const dt = new Date(snap.generatedAt || Date.now());
+    const hhmmss = dt.toTimeString().slice(0, 8);
+    $('footerSync').textContent = t('syncedAt')(hhmmss);
+    $('footerInfo').textContent = t('footerStats')((snap.bots || []).length, (snap.projects || []).length, (snap.machines || []).length);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. Machine Form Drawer
+  // ---------------------------------------------------------------------------
+  function openMachineForm(preset) {
+    const drawer = $('machineFormDrawer');
+    drawer.classList.remove('is-hidden');
+    $('machineFormTitle').textContent = preset?.linkedDeviceId ? `${t('formBindTitle')}: ${preset.name}` : t('formAddTitle');
+    $('mfId').value = preset?.id || '';
+    $('mfLinkedDeviceId').value = preset?.linkedDeviceId || '';
+    $('mfName').value = preset?.name || '';
+    $('mfMode').value = preset?.mode || 'ssh';
+    $('mfTarget').value = preset?.target || '';
+    $('mfToken').value = preset?.token || '';
+    syncMachineFormMode();
+    $('mfTarget').focus();
+  }
+
+  function openMachineFormForBind(machine) {
+    const existing = (state.snapshot?.customMachines || []).find(
+      (c) => c.id === machine.customConfigId || c.linkedDeviceId === machine.id
+    );
+    openMachineForm({
+      id: existing?.id || '',
+      linkedDeviceId: machine.kind === 'custom' ? null : machine.id,
+      name: existing?.name || machine.name,
+      mode: existing?.mode || (machine.probeMode === 'http' ? 'http' : 'ssh'),
+      target: existing?.target || (machine.probeMode === 'ssh' || machine.probeMode === 'http' ? machine.probeTarget || '' : ''),
+      token: existing?.token || ''
+    });
+  }
+
+  function syncMachineFormMode() {
+    const mode = $('mfMode').value;
+    const isHttp = mode === 'http';
+    $('mfTokenField').classList.toggle('is-hidden', !isHttp);
+    $('mfTargetLabel').textContent = isHttp ? t('fieldTargetHttp') : t('fieldTargetSsh');
+    $('mfTarget').placeholder = isHttp ? 'http://192.168.31.100:19680/telemetry' : 'user@192.168.31.100';
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. Event Listeners
+  // ---------------------------------------------------------------------------
+  function syncMetricButtons() {
+    document.querySelectorAll('[data-metric-btn]').forEach((b) => {
+      const active = b.getAttribute('data-metric-btn') === state.metric;
+      b.classList.toggle('is-selected', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function syncChartModeButtons() {
+    document.querySelectorAll('[data-chart]').forEach((b) => {
+      b.classList.toggle('is-active', b.getAttribute('data-chart') === state.chartMode);
+    });
+  }
+
+  function syncTrendStyleButtons() {
+    document.querySelectorAll('[data-trend-style]').forEach((b) => {
+      b.classList.toggle('is-active', b.getAttribute('data-trend-style') === state.trendStyle);
+    });
+  }
+
+  document.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const view = btn.getAttribute('data-view');
+      state.view = view;
+      document.querySelectorAll('[data-view]').forEach((b) => {
+        const active = b.getAttribute('data-view') === view;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      $('tokensView').classList.toggle('is-hidden', view !== 'tokens');
+      $('machinesView').classList.toggle('is-hidden', view !== 'machines');
+      $('tokenControls').classList.toggle('is-hidden', view !== 'tokens');
+      $('machineControls').classList.toggle('is-hidden', view !== 'machines');
+      if (view === 'tokens') renderChart();
+      else renderMachines();
+    });
+  });
+
+  document.querySelectorAll('[data-range]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const r = btn.getAttribute('data-range');
+      if (r === state.range) return;
+      state.range = r;
+      document.querySelectorAll('[data-range]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-range') === r));
+      void loadSnapshot(false);
+    });
+  });
+
+  $('agentSelect').addEventListener('change', (ev) => {
+    state.agent = ev.target.value;
+    void loadSnapshot(false);
+  });
+
+  document.querySelectorAll('[data-metric-btn]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.metric = btn.getAttribute('data-metric-btn');
+      syncMetricButtons();
+      if (state.metric === 'speed' && state.chartMode === 'heatmap') {
+        state.chartMode = 'live';
+        syncChartModeButtons();
+      }
+      renderChart();
+    });
+  });
+
+  $('heroExpandBtn').addEventListener('click', () => {
+    state.heroExpanded = !state.heroExpanded;
+    $('heroExpandBtn').setAttribute('aria-expanded', String(state.heroExpanded));
+    $('heroSubDrawer').classList.toggle('is-open', state.heroExpanded);
+  });
+
+  document.querySelectorAll('[data-chart]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.chartMode = btn.getAttribute('data-chart');
+      syncChartModeButtons();
+      renderChart();
+    });
+  });
+
+  document.querySelectorAll('[data-trend-style]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.trendStyle = btn.getAttribute('data-trend-style');
+      syncTrendStyleButtons();
+      renderChart();
+    });
+  });
+
+  function syncLayoutButtons() {
+    document.querySelectorAll('[data-layout]').forEach((b) => {
+      b.classList.toggle('is-active', b.getAttribute('data-layout') === state.layout);
+    });
+  }
+
+  document.querySelectorAll('[data-layout]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.layout = btn.getAttribute('data-layout');
+      syncLayoutButtons();
+      renderBreakdown();
+    });
+  });
+
+  document.querySelectorAll('[data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.tab = btn.getAttribute('data-tab');
+      state.expandedEntityKey = null;
+      state.showAllRows = false;
+      document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-tab') === state.tab));
+      renderBreakdown();
+    });
+  });
+
+  $('searchInput').addEventListener('input', (ev) => {
+    state.search = ev.target.value || '';
+    renderBreakdown();
+  });
+
+  $('sortSelect').addEventListener('change', (ev) => {
+    state.sort = ev.target.value;
+    renderBreakdown();
+  });
+
+  $('refreshBtn').addEventListener('click', () => {
+    void loadSnapshot(true);
+  });
+
+  $('wideBtn')?.addEventListener('click', async () => {
+    try {
+      const res = await bridge.request('monitor.openWideDashboard', {
+        locale: getLang()
+      });
+      showToast(res.ok ? t('toastWideOpened') : res.message || t('toastWideOpened'));
+    } catch (err) {
+      showToast(String(err));
+    }
+  });
+
+  $('exportBtn').addEventListener('click', async () => {
+    try {
+      const kind = state.tab === 'projects' ? 'projects' : state.tab === 'models' ? 'models' : 'bots';
+      const res = await bridge.request('monitor.exportCsv', {
+        range: state.range,
+        agent: state.agent,
+        kind
+      });
+      await bridge.saveCsv(res.filename, res.csv);
+      showToast(t('toastExported')(res.filename));
+    } catch (err) {
+      showToast(String(err));
+    }
+  });
+
+  $('themeToggleBtn')?.addEventListener('click', () => {
+    const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+    applyTheme(next);
+    try { localStorage.setItem('orca-monitor-theme', next); } catch {}
+    renderChart();
+    renderMachines();
+  });
+
+  $('probeNowBtn').addEventListener('click', async () => {
+    $('probeNowBtn').disabled = true;
+    try {
+      await bridge.request('monitor.probeMachinesNow', {});
+      await loadSnapshot(true);
+      showToast(t('toastMachinesRefreshed'));
+    } catch (err) {
+      showToast(String(err));
+    } finally {
+      $('probeNowBtn').disabled = false;
+    }
+  });
+
+  $('addMachineBtn').addEventListener('click', () => openMachineForm(null));
+  $('closeMachineFormBtn').addEventListener('click', () => $('machineFormDrawer').classList.add('is-hidden'));
+  $('cancelMachineFormBtn').addEventListener('click', () => $('machineFormDrawer').classList.add('is-hidden'));
+  $('mfMode').addEventListener('change', syncMachineFormMode);
+
+  $('machineForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      await bridge.request('monitor.saveCustomMachine', {
+        id: $('mfId').value || undefined,
+        name: $('mfName').value,
+        mode: $('mfMode').value,
+        target: $('mfTarget').value,
+        token: $('mfToken').value || undefined,
+        linkedDeviceId: $('mfLinkedDeviceId').value || null
+      });
+      $('machineFormDrawer').classList.add('is-hidden');
+      await loadSnapshot(true);
+      showToast(t('toastMachineSaved'));
+    } catch (err) {
+      showToast(err && err.message ? err.message : String(err), 5000);
+    }
+  });
+
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (state.view === 'tokens') renderChart();
+    }, 120);
+  });
+
+  // Apply initial URL-selected view/tab/metric/chart state
+  if (state.view === 'machines') {
+    document.querySelectorAll('[data-view]').forEach((b) => {
+      const active = b.getAttribute('data-view') === 'machines';
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+    $('tokensView').classList.add('is-hidden');
+    $('machinesView').classList.remove('is-hidden');
+    $('tokenControls').classList.add('is-hidden');
+    $('machineControls').classList.remove('is-hidden');
+  }
+  syncMetricButtons();
+  syncChartModeButtons();
+  syncTrendStyleButtons();
+  syncLayoutButtons();
+  if (state.heroExpanded) {
+    $('heroExpandBtn').setAttribute('aria-expanded', 'true');
+    $('heroSubDrawer').classList.add('is-open');
+  }
+  if (state.tab !== 'bots') {
+    document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-tab') === state.tab));
+  }
+
+  // Apply Orca UI locale synchronously before first RPC so zero wrong-language flash ever appears
+  applyStaticI18n();
+  window.addEventListener('focus', syncLocaleIfChanged);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncLocaleIfChanged();
+  });
+
+  // Subscribe to worker live pushes & initial fetch
+  bridge.onTick((tick) => applyLiveTick(tick));
+  bridge.onSnapshot((snap) => {
+    state.snapshot = snap;
+    applyStaticI18n();
+    renderAll();
+  });
+
+  void loadSnapshot(false);
+})();

@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 280" width="1280" height="280">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a0c10"/>
+      <stop offset="55%" stop-color="#11151d"/>
+      <stop offset="100%" stop-color="#0b1220"/>
+    </linearGradient>
+    <radialGradient id="glowL" cx="18%" cy="35%" r="48%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowR" cx="84%" cy="62%" r="44%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#a78bfa"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="waveArea" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="iconBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="280" rx="20" fill="url(#bg)"/>
+  <rect width="1280" height="280" rx="20" fill="url(#glowL)"/>
+  <rect width="1280" height="280" rx="20" fill="url(#glowR)"/>
+  <rect x="0.75" y="0.75" width="1278.5" height="278.5" rx="19.25" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1.5"/>
+
+  <!-- Subtle background telemetry grid -->
+  <g stroke="#ffffff" stroke-opacity="0.045" stroke-width="1">
+    <line x1="740" y1="54" x2="1236" y2="54" stroke-dasharray="3 5"/>
+    <line x1="740" y1="112" x2="1236" y2="112" stroke-dasharray="3 5"/>
+    <line x1="740" y1="170" x2="1236" y2="170" stroke-dasharray="3 5"/>
+    <line x1="740" y1="228" x2="1236" y2="228"/>
+  </g>
+
+  <!-- Right-side smooth monotone curve visual -->
+  <path d="M 744 196 C 788 188, 822 140, 868 148 C 914 156, 948 92, 996 106 C 1044 120, 1084 154, 1130 74 C 1166 42, 1200 72, 1232 94 L 1232 228 L 744 228 Z" fill="url(#waveArea)"/>
+  <path d="M 744 196 C 788 188, 822 140, 868 148 C 914 156, 948 92, 996 106 C 1044 120, 1084 154, 1130 74 C 1166 42, 1200 72, 1232 94" fill="none" stroke="url(#accentGrad)" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="1130" cy="74" r="10" fill="#34d399" fill-opacity="0.22"/>
+  <circle cx="1130" cy="74" r="4.5" fill="#34d399" stroke="#0d1117" stroke-width="2"/>
+
+  <!-- Telemetry KPI pills on right -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">
+    <rect x="748" y="34" width="146" height="32" rx="16" fill="#131924" stroke="#ffffff" stroke-opacity="0.1"/>
+    <circle cx="766" cy="50" r="4" fill="#34d399"/>
+    <text x="778" y="54" fill="#34d399" font-size="12.5" font-weight="600">3.42k tok/s</text>
+
+    <rect x="908" y="34" width="142" height="32" rx="16" fill="#131924" stroke="#ffffff" stroke-opacity="0.1"/>
+    <circle cx="926" cy="50" r="4" fill="#38bdf8"/>
+    <text x="938" y="54" fill="#e2e8f0" font-size="12.5" font-weight="600">CPU 24% · 3/3</text>
+  </g>
+
+  <!-- Brand icon badge -->
+  <rect x="56" y="56" width="64" height="64" rx="16" fill="url(#iconBg)" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5"/>
+  <path d="M 70 88 L 78 88 L 83 71 L 91 105 L 97 82 L 101 88 L 106 88" fill="none" stroke="url(#accentGrad)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Title & subtitle -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif">
+    <text x="140" y="84" fill="#f8fafc" font-size="38" font-weight="700" letter-spacing="-0.8">Orca Monitor</text>
+    <text x="140" y="114" fill="#94a3b8" font-size="17" font-weight="400">Real-Time Token Analytics · Live tok/s · Multi-Machine Resource Monitor</text>
+  </g>
+
+  <!-- Feature pills -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13" font-weight="500">
+    <rect x="56" y="156" width="174" height="34" rx="17" fill="#151b26" stroke="#38bdf8" stroke-opacity="0.32"/>
+    <text x="143" y="177.5" text-anchor="middle" fill="#bae6fd">Per-Bot &amp; Project Tokens</text>
+
+    <rect x="242" y="156" width="150" height="34" rx="17" fill="#151b26" stroke="#34d399" stroke-opacity="0.32"/>
+    <text x="317" y="177.5" text-anchor="middle" fill="#a7f3d0">Live Speed (tok/s)</text>
+
+    <rect x="404" y="156" width="184" height="34" rx="17" fill="#151b26" stroke="#a78bfa" stroke-opacity="0.32"/>
+    <text x="496" y="177.5" text-anchor="middle" fill="#ddd6fe">CPU · RAM · Net · Disk</text>
+
+    <rect x="600" y="156" width="116" height="34" rx="17" fill="#151b26" stroke="#f59e0b" stroke-opacity="0.32"/>
+    <text x="658" y="177.5" text-anchor="middle" fill="#fde68a">8 Languages</text>
+  </g>
+
+  <text x="56" y="234" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">orca plugin install DeaglePC/orca-monitor  ·  Zero Dependencies  ·  MIT License</text>
+</svg>

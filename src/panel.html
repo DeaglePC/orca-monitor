@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orca Monitor</title>
+  <link rel="stylesheet" href="./panel.css" />
+</head>
+<body>
+  <!-- Shared vector gradients for inline brand logos (zero data-URI CSP dependency, zero ID collision) -->
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;">
+    <defs>
+      <linearGradient id="brandGradAntigravity" x1="15%" y1="92%" x2="88%" y2="12%">
+        <stop offset="0%" stop-color="#3186FF" />
+        <stop offset="34%" stop-color="#00B95C" />
+        <stop offset="68%" stop-color="#FBBC04" />
+        <stop offset="100%" stop-color="#FC413D" />
+      </linearGradient>
+      <linearGradient id="brandGradGemini" x1="10%" y1="90%" x2="90%" y2="10%">
+        <stop offset="0%" stop-color="#3186FF" />
+        <stop offset="45%" stop-color="#08B962" />
+        <stop offset="75%" stop-color="#FABC12" />
+        <stop offset="100%" stop-color="#F94543" />
+      </linearGradient>
+    </defs>
+  </svg>
+
+  <div id="app" class="app-shell">
+    <!-- Sticky Header -->
+    <header class="topbar">
+      <div class="topbar-row topbar-primary">
+        <div class="brand-wrap">
+          <span class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+          </span>
+          <span class="brand-title">Orca Monitor</span>
+          <span id="liveBadge" class="live-badge is-idle">
+            <span class="live-dot"></span>
+            <span id="liveBadgeText" class="mono">IDLE</span>
+          </span>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="themeToggleBtn" type="button" class="icon-btn wide-only" data-i18n-title="titleToggleTheme" title="Toggle Theme" aria-label="Toggle Theme">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+          </button>
+          <button id="exportBtn" type="button" class="icon-btn" data-i18n-title="titleExportCsv" title="Export CSV" aria-label="Export CSV">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </button>
+          <button id="refreshBtn" type="button" class="icon-btn" data-i18n-title="titleRefresh" title="Refresh" aria-label="Refresh">
+            <svg class="refresh-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+              <path d="M3 3v5h5"></path>
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+              <path d="M16 16h5v5"></path>
+            </svg>
+          </button>
+          <button id="wideBtn" type="button" class="pill-btn sidebar-only" data-i18n-title="titleOpenWide" title="Open Wide Dashboard in Orca Tab">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <span data-i18n="wideBtn">Wide</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="topbar-row topbar-nav">
+        <div class="segmented main-switcher" role="tablist" aria-label="Dashboard View">
+          <button type="button" class="seg-btn is-active" data-view="tokens" role="tab" aria-selected="true">
+            <span data-i18n="navTokens">Tokens</span>
+          </button>
+          <button type="button" class="seg-btn" data-view="machines" role="tab" aria-selected="false">
+            <span data-i18n="navMachines">Machines</span>
+            <span id="navMachineCount" class="seg-count mono">1</span>
+          </button>
+        </div>
+
+        <div id="tokenControls" class="filter-controls">
+          <div class="segmented range-switcher" role="group" aria-label="Time Range">
+            <button type="button" class="seg-btn" data-range="today" data-i18n="rangeToday">Today</button>
+            <button type="button" class="seg-btn" data-range="24h">24h</button>
+            <button type="button" class="seg-btn is-active" data-range="7d" data-i18n="range7d">7d</button>
+            <button type="button" class="seg-btn" data-range="30d" data-i18n="range30d">30d</button>
+            <button type="button" class="seg-btn" data-range="all" data-i18n="rangeAll">All</button>
+          </div>
+          <select id="agentSelect" class="compact-select" aria-label="Agent Filter">
+            <option value="all" data-i18n="allAgents">All Agents</option>
+          </select>
+        </div>
+
+        <div id="machineControls" class="filter-controls is-hidden">
+          <button id="probeNowBtn" type="button" class="pill-btn">
+            <span data-i18n="probeNow">Probe Now</span>
+          </button>
+          <button id="addMachineBtn" type="button" class="pill-btn is-accent">
+            <span>+</span>
+            <span data-i18n="addMachine">Add Machine</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Feedback / Error Banner -->
+    <div id="toastBanner" class="toast-banner is-hidden" role="status"></div>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-scroll">
+      <!-- ==================== VIEW 1: TOKEN DASHBOARD (CC Switch v7 × T3 Code) ==================== -->
+      <div id="tokensView" class="view-pane">
+        <!-- Hero Metric Strip -->
+        <section class="hero-section" aria-label="Usage Metrics">
+          <div class="hero-grid" id="heroGrid">
+            <div class="metric-cell" data-metric="tokens">
+              <button type="button" class="metric-btn is-selected" data-metric-btn="tokens" aria-pressed="true"></button>
+              <div class="metric-inner">
+                <div class="metric-label-row">
+                  <span class="metric-dot" style="background:var(--chart-usage)"></span>
+                  <span class="metric-label" data-i18n="metricTotalTokens">Total Tokens</span>
+                </div>
+                <div id="heroTokens" class="metric-value mono">—</div>
+                <div id="heroTokensSub" class="metric-sub mono">0 sessions</div>
+              </div>
+            </div>
+
+            <div class="metric-cell" data-metric="speed">
+              <button type="button" class="metric-btn" data-metric-btn="speed" aria-pressed="false"></button>
+              <div class="metric-inner">
+                <div class="metric-label-row">
+                  <span class="metric-dot" style="background:var(--success)"></span>
+                  <span class="metric-label" data-i18n="metricLiveSpeed">Live Speed</span>
+                  <span id="heroSpeedDot" class="inline-pulse is-hidden"></span>
+                </div>
+                <div id="heroSpeed" class="metric-value mono">0 tok/s</div>
+                <div id="heroSpeedSub" class="metric-sub mono">avg 0 tok/s</div>
+              </div>
+            </div>
+
+            <div class="metric-cell" data-metric="cost">
+              <button type="button" class="metric-btn" data-metric-btn="cost" aria-pressed="false"></button>
+              <div class="metric-inner">
+                <div class="metric-label-row">
+                  <span class="metric-dot" style="background:var(--action-text)"></span>
+                  <span class="metric-label" data-i18n="metricEstCost">Est. Cost</span>
+                </div>
+                <div id="heroCost" class="metric-value mono">$0.00</div>
+                <div id="heroCostSub" class="metric-sub mono">0 reqs</div>
+              </div>
+            </div>
+
+            <div class="metric-cell" data-metric="hitRate">
+              <button type="button" class="metric-btn" data-metric-btn="hitRate" aria-pressed="false"></button>
+              <div class="metric-inner">
+                <div class="metric-label-row">
+                  <span class="metric-dot" style="background:var(--chart-3)"></span>
+                  <span class="metric-label" data-i18n="metricCacheHit">Cache Hit Rate</span>
+                </div>
+                <div id="heroHitRate" class="metric-value mono">—</div>
+                <div id="heroHitSub" class="metric-sub mono">cache read 0</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Expandable Sub-Metrics Drawer -->
+          <div id="heroSubDrawer" class="hero-sub-drawer">
+            <div class="hero-sub-inner">
+              <div class="sub-metric-grid">
+                <div class="sub-metric">
+                  <span class="sub-label" data-i18n="subFreshInput">Fresh Input</span>
+                  <span id="subFreshInput" class="sub-value mono">—</span>
+                </div>
+                <div class="sub-metric">
+                  <span class="sub-label" data-i18n="subOutput">Output Tokens</span>
+                  <span id="subOutput" class="sub-value mono">—</span>
+                </div>
+                <div class="sub-metric">
+                  <span class="sub-label" data-i18n="subCacheWrite">Cache Write</span>
+                  <span id="subCacheWrite" class="sub-value mono">—</span>
+                </div>
+                <div class="sub-metric">
+                  <span class="sub-label" data-i18n="subCacheRead">Cache Read</span>
+                  <span id="subCacheRead" class="sub-value mono">—</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Signature 24x24 Centered Chevron Pill -->
+          <button id="heroExpandBtn" type="button" class="hero-expand-btn" aria-expanded="false" data-i18n-title="titleHeroExpand" title="Toggle token breakdown">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+        </section>
+
+        <!-- Framed Tactile Chart Card (T3 Code × CC Switch) -->
+        <section class="panel-section chart-section">
+          <div class="chart-card">
+            <div class="section-toolbar">
+              <div class="toolbar-left">
+                <div class="segmented chart-mode-switcher" role="tablist">
+                  <button type="button" class="seg-btn is-active" data-chart="trend" data-i18n="chartTrend">Trend</button>
+                  <button type="button" class="seg-btn" data-chart="live" data-i18n="chartLive">Live Speed</button>
+                  <button type="button" class="seg-btn" data-chart="heatmap" data-i18n="chartHeatmap">Heatmap</button>
+                </div>
+                <div id="trendStyleSwitcher" class="segmented style-switcher" role="group" aria-label="Chart Style">
+                  <button type="button" class="seg-btn is-active" data-trend-style="curve" data-i18n-title="titleCurveStyle" title="Smooth Curve">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 17c3.5-8 6.5-8 9-2s5.5 2 9-9"></path>
+                    </svg>
+                  </button>
+                  <button type="button" class="seg-btn" data-trend-style="bar" data-i18n-title="titleBarStyle" title="Bar Chart">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <line x1="6" y1="20" x2="6" y2="12"></line>
+                      <line x1="12" y1="20" x2="12" y2="6"></line>
+                      <line x1="18" y1="20" x2="18" y2="10"></line>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div id="chartMeta" class="section-meta mono"></div>
+            </div>
+
+            <div class="chart-stage" id="chartStage">
+              <div id="chartContainer" class="chart-canvas-wrap"></div>
+              <div id="chartTooltip" class="floating-tooltip is-hidden"></div>
+            </div>
+
+            <!-- Live Active Streams Ribbon -->
+            <div id="activeStreamsRibbon" class="active-ribbon is-hidden"></div>
+          </div>
+        </section>
+
+        <!-- Tabbed Breakdown: Bots (with Avatars!) / Projects / Models -->
+        <section class="panel-section breakdown-section">
+          <div class="breakdown-head">
+            <div class="page-tabs" role="tablist">
+              <button type="button" class="page-tab is-active" data-tab="bots">
+                <span data-i18n="tabBots">Bots</span>
+                <span id="tabBotsCount" class="tab-badge mono">0</span>
+              </button>
+              <button type="button" class="page-tab" data-tab="projects">
+                <span data-i18n="tabProjects">Projects</span>
+                <span id="tabProjectsCount" class="tab-badge mono">0</span>
+              </button>
+              <button type="button" class="page-tab" data-tab="models">
+                <span data-i18n="tabModels">Models</span>
+                <span id="tabModelsCount" class="tab-badge mono">0</span>
+              </button>
+            </div>
+
+            <div class="breakdown-tools">
+              <div id="layoutSwitcher" class="segmented style-switcher" role="group" aria-label="List Layout">
+                <button type="button" class="seg-btn is-active" data-layout="table" data-i18n-title="titleLayoutTable" title="Table View">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="8" y1="6" x2="21" y2="6"></line>
+                    <line x1="8" y1="12" x2="21" y2="12"></line>
+                    <line x1="8" y1="18" x2="21" y2="18"></line>
+                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                  </svg>
+                </button>
+                <button type="button" class="seg-btn" data-layout="grid" data-i18n-title="titleLayoutGrid" title="Avatar Card Grid">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                  </svg>
+                </button>
+              </div>
+              <input id="searchInput" type="search" class="compact-input" placeholder="Search name / model..." />
+              <select id="sortSelect" class="compact-select" aria-label="Sort By">
+                <option value="tokens">By Tokens</option>
+                <option value="speed">By Live Speed</option>
+                <option value="cost">By Cost</option>
+                <option value="recent">By Recent</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="breakdownBody" class="breakdown-list"></div>
+        </section>
+      </div>
+
+      <!-- ==================== VIEW 2: ALL MACHINES SYSTEM MONITOR ==================== -->
+      <div id="machinesView" class="view-pane is-hidden">
+        <!-- Fleet Hero Strip -->
+        <section class="hero-section fleet-hero">
+          <div class="hero-grid">
+            <div class="metric-cell is-static">
+              <div class="metric-inner">
+                <div class="metric-label-row">
+                  <span class="metric-dot" style="background:var(--success)"></span>
+                  <span class="metric-label" data-i18n="fleetMachines">Machines Online</span>
+                </div>
+                <div id="fleetOnline" class="metric-value mono">1 / 1</div>
+                <div id="fleetCoresSub" class="metric-sub mono">0 cores total</div>
+              </div>
+            </div>
+
+            <div class="metric-cell is-static">
+              <div class="metric-inner">
+                <div class="metric-label-row">
+                  <span class="metric-dot" style="background:var(--chart-usage)"></span>
+                  <span class="metric-label" data-i18n="fleetCpu">Fleet CPU</span>
+                </div>
+                <div id="fleetCpu" class="metric-value mono">0%</div>
+                <div id="fleetCpuSub" class="metric-sub mono">weighted avg</div>
+              </div>
+            </div>
+
+            <div class="metric-cell is-static">
+              <div class="metric-inner">
+                <div class="metric-label-row">
+                  <span class="metric-dot" style="background:var(--chart-3)"></span>
+                  <span class="metric-label" data-i18n="fleetMem">Fleet Memory</span>
+                </div>
+                <div id="fleetMem" class="metric-value mono">0%</div>
+                <div id="fleetMemSub" class="metric-sub mono">0 / 0 GB</div>
+              </div>
+            </div>
+
+            <div class="metric-cell is-static">
+              <div class="metric-inner">
+                <div class="metric-label-row">
+                  <span class="metric-dot" style="background:var(--chart-2)"></span>
+                  <span class="metric-label" data-i18n="fleetNet">Fleet Net I/O</span>
+                </div>
+                <div id="fleetNet" class="metric-value mono">0 B/s</div>
+                <div id="fleetNetSub" class="metric-sub mono">↑ 0 B/s</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Inline Add / Bind Machine Form Drawer -->
+        <section id="machineFormDrawer" class="machine-form-drawer is-hidden">
+          <div class="form-card">
+            <div class="form-card-head">
+              <span id="machineFormTitle" class="form-title" data-i18n="formAddTitle">Add Remote Machine</span>
+              <button id="closeMachineFormBtn" type="button" class="icon-btn" aria-label="Close">✕</button>
+            </div>
+            <form id="machineForm" class="machine-form">
+              <input type="hidden" id="mfId" />
+              <input type="hidden" id="mfLinkedDeviceId" />
+              <div class="form-grid">
+                <label class="field">
+                  <span data-i18n="fieldName">Machine Name</span>
+                  <input id="mfName" type="text" required data-i18n-placeholder="placeholderName" placeholder="e.g. prod-gpu-01 / studio-mac" />
+                </label>
+                <label class="field">
+                  <span data-i18n="fieldMode">Probe Mode</span>
+                  <select id="mfMode">
+                    <option value="ssh" data-i18n="modeSsh">SSH (Linux / macOS)</option>
+                    <option value="http" data-i18n="modeHttp">LAN Telemetry HTTP (Cross-platform / Windows)</option>
+                  </select>
+                </label>
+                <label class="field field-wide">
+                  <span id="mfTargetLabel" data-i18n="fieldTargetSsh">SSH Target (alias or user@host)</span>
+                  <input id="mfTarget" type="text" required placeholder="user@192.168.1.100" />
+                </label>
+                <label id="mfTokenField" class="field field-wide is-hidden">
+                  <span data-i18n="fieldToken">Bearer Token (Peer LAN Token)</span>
+                  <input id="mfToken" type="password" data-i18n-placeholder="placeholderToken" placeholder="Paste the peer's LAN Telemetry Token" />
+                </label>
+              </div>
+              <div class="form-actions">
+                <button id="cancelMachineFormBtn" type="button" class="pill-btn" data-i18n="cancel">Cancel</button>
+                <button type="submit" class="pill-btn is-accent" data-i18n="saveProbe">Save &amp; Probe</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- Peer Server Banner -->
+        <div id="peerEndpointBanner" class="peer-banner is-hidden"></div>
+
+        <!-- Machines Grid -->
+        <section class="panel-section machines-section">
+          <div id="machinesGrid" class="machines-grid"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Subtle Footer Status -->
+    <footer class="footer-bar">
+      <span id="footerSync" class="mono" data-i18n="syncing">Syncing...</span>
+      <span id="footerInfo" class="mono"></span>
+    </footer>
+  </div>
+
+  <script src="./panel.js"></script>
+</body>
+</html>
