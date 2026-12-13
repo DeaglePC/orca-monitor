@@ -2202,7 +2202,7 @@
     const maxTps = Math.max(10, ...padded.map((p) => p.totalTps || 0)) * 1.1;
     const latest = padded[padded.length - 1];
     if (meta) {
-      meta.textContent = `${t('liveTotalLabel')} ${fmtSpeed(latest.totalTps)} · ${t('liveOutLabel')} ${fmtSpeed(latest.outputTps)}`;
+      meta.textContent = `${t('liveNow')} ${fmtSpeed(latest.totalTps)} · ${t('avg')} ${fmtSpeed(latest.outputTps)}`;
     }
 
     const width = Math.max(260, Math.floor(wrap.clientWidth || 340));

@@ -457,3 +457,51 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     await fs.rm(tmpClient, { recursive: true, force: true })
   }
 })
+
+test('TokenCollector measures output generation speed strictly from outputTokens and ignores cached input bursts', async () => {
+  const tmpBase = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-monitor-speed-'))
+  try {
+    const orcaDir = path.join(tmpBase, 'orca')
+    const homeDir = path.join(tmpBase, 'home')
+    const codexDir = path.join(homeDir, '.codex', 'sessions', '2026', '12', '13')
+    await fs.mkdir(orcaDir, { recursive: true })
+    await fs.mkdir(codexDir, { recursive: true })
+
+    const t0 = Date.now() - 10_000
+    const t1 = t0 + 5_000 // 5 seconds later
+    // Massive 10M cached prompt input + realistic 400 output tokens in 5s -> true output speed = 80 tok/s (NOT 2,000k tok/s!)
+    await fs.writeFile(
+      path.join(codexDir, 'rollout-speed.jsonl'),
+      [
+        JSON.stringify({ timestamp: new Date(t0).toISOString(), type: 'session_meta', payload: { id: 'spd-1', cwd: '/tmp/spd', model: 'gpt-5.3-codex' } }),
+        JSON.stringify({
+          timestamp: new Date(t0).toISOString(),
+          type: 'event_msg',
+          payload: {
+            type: 'token_count',
+            info: { total_token_usage: { input_tokens: 100_000, cached_input_tokens: 95_000, output_tokens: 100, total_tokens: 100_100 } }
+          }
+        }),
+        JSON.stringify({
+          timestamp: new Date(t1).toISOString(),
+          type: 'event_msg',
+          payload: {
+            type: 'token_count',
+            info: { total_token_usage: { input_tokens: 10_100_000, cached_input_tokens: 10_095_000, output_tokens: 500, total_tokens: 10_100_500 } }
+          }
+        })
+      ].join('\n')
+    )
+
+    const collector = new TokenCollector({ orcaDataDir: orcaDir, homeDir })
+    await collector.refreshAll(true)
+    const view = collector.buildUsageView('7d', 'all')
+
+    // 400 output tokens / 5s = 80 tok/s
+    assert.equal(view.summary.avgSpeedTps, 80)
+    assert.equal(view.summary.peakSpeedTps, 80)
+    assert.ok(view.summary.avgSpeedTps < 200, 'Cached prompt tokens must never inflate generation speed')
+  } finally {
+    await fs.rm(tmpBase, { recursive: true, force: true })
+  }
+})

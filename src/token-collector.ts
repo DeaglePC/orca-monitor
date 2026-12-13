@@ -74,7 +74,6 @@ export interface TokenEventRecord {
 
 interface LiveObservation {
   timestamp: number
-  totalTokens: number
   outputTokens: number
 }
 
@@ -113,8 +112,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
 const SPEED_HISTORY_MAX = 60
 const SPARKLINE_MAX = 24
-const LIVE_WINDOW_MS = 14_000
+const LIVE_WINDOW_MS = 12_000
 const LIVE_STALE_MS = 18_000
+const MAX_SINGLE_STREAM_OUTPUT_TPS = 2_500
+const MAX_HIST_EVENT_OUTPUT_TPS = 2_000
 
 function normalizePath(p: string | null | undefined): string {
   if (!p) return ''
@@ -156,12 +157,13 @@ function computeCacheHitRate(freshInput: number, cacheWrite: number, cacheRead: 
   return denom > 0 ? Math.min(1, Math.max(0, cacheRead / denom)) : 0
 }
 
-function isReasonableDuration(durationMs: number | null, totalTokens: number): durationMs is number {
-  // Exclude sub-200ms glitches and >20min turns (usually paused awaiting human approval)
-  if (!durationMs || durationMs < 200 || durationMs > 20 * 60 * 1000) return false
-  if (totalTokens <= 0) return false
-  const tps = totalTokens / (durationMs / 1000)
-  return tps > 0.1 && tps < 250_000
+function isReasonableDuration(durationMs: number | null, outputTokens: number): durationMs is number {
+  // Exclude sub-500ms glitches and >20min turns (usually paused awaiting human approval).
+  // Speed is always measured strictly on output tokens (generation speed), never prompt/cache input.
+  if (!durationMs || durationMs < 500 || durationMs > 20 * 60 * 1000) return false
+  if (outputTokens <= 0) return false
+  const tps = outputTokens / (durationMs / 1000)
+  return tps >= 0.5 && tps <= MAX_HIST_EVENT_OUTPUT_TPS
 }
 
 export interface TokenCollectorDeps {
@@ -187,6 +189,7 @@ export class TokenCollector {
   private events: TokenEventRecord[] = []
   private lastFullRefreshAt = 0
   private refreshingFull: Promise<void> | null = null
+  private samplingLive: Promise<SpeedSample> | null = null
 
   // Incremental file caches for Codex & Claude JSONL
   private codexFileCache = new Map<string, CachedFileEntry>()
@@ -290,8 +293,16 @@ export class TokenCollector {
     return this.refreshingFull
   }
 
-  /** Fast 2-second live tick: polls active turns + hot JSONL files to compute real-time tok/s. */
+  /** Fast 2-second live tick: polls active turns + hot JSONL files to compute true output generation speed (tok/s). */
   async sampleLiveSpeed(): Promise<SpeedSample> {
+    if (this.samplingLive) return this.samplingLive
+    this.samplingLive = this.runSampleLiveSpeed().finally(() => {
+      this.samplingLive = null
+    })
+    return this.samplingLive
+  }
+
+  private async runSampleLiveSpeed(): Promise<SpeedSample> {
     const now = Date.now()
 
     // Ensure initial load has occurred
@@ -352,10 +363,17 @@ export class TokenCollector {
       }
     }
 
+    const liveOutTps = Math.round(outputTps * 10) / 10
+    // Smooth 5-point trailing moving average on the exact same output tok/s scale
+    const recentTail = this.speedHistory.slice(-4).map((p) => p.totalTps)
+    recentTail.push(liveOutTps)
+    const smoothAvgTps =
+      Math.round((recentTail.reduce((acc, v) => acc + v, 0) / recentTail.length) * 10) / 10
+
     const sample: SpeedSample = {
       timestamp: now,
-      totalTps: Math.round(totalTps * 10) / 10,
-      outputTps: Math.round(outputTps * 10) / 10,
+      totalTps: liveOutTps,
+      outputTps: smoothAvgTps,
       activeStreams: runningCount
     }
 
@@ -571,10 +589,10 @@ export class TokenCollector {
       if (ev.sessionId) globalSessions.add(ev.sessionId)
 
       let evTps = 0
-      if (isReasonableDuration(ev.durationMs, ev.totalTokens)) {
+      if (isReasonableDuration(ev.durationMs, ev.outputTokens)) {
         const sec = ev.durationMs / 1000
-        evTps = ev.totalTokens / sec
-        sumSpeedTokens += ev.totalTokens
+        evTps = ev.outputTokens / sec
+        sumSpeedTokens += ev.outputTokens
         sumSpeedSec += sec
         if (evTps > globalPeakSpeed) globalPeakSpeed = evTps
       }
@@ -881,7 +899,7 @@ export class TokenCollector {
       agg.lastActiveAt = ev.timestamp
     }
     if (evTps > 0 && ev.durationMs) {
-      agg.speedTokens += ev.totalTokens
+      agg.speedTokens += ev.outputTokens
       agg.speedSec += ev.durationMs / 1000
       if (evTps > agg.peakSpeedTps) agg.peakSpeedTps = evTps
     }
@@ -1008,8 +1026,8 @@ export class TokenCollector {
       b.cacheWriteTokens += ev.cacheWriteTokens
       b.requests += ev.requests
       b.costUsd += ev.costUsd
-      if (isReasonableDuration(ev.durationMs, ev.totalTokens)) {
-        b.speedTokens += ev.totalTokens
+      if (isReasonableDuration(ev.durationMs, ev.outputTokens)) {
+        b.speedTokens += ev.outputTokens
         b.speedSec += ev.durationMs / 1000
       }
     }
@@ -1411,26 +1429,26 @@ export class TokenCollector {
     )
     if (rows.length === 0) return []
 
-    // Also pull aggregate assistant/reasoning/tool-call payload bytes per session to estimate output tokens
+    // Also pull aggregate assistant/reasoning block bytes per session to estimate output tokens
     // when providers (like Antigravity ACP) report context inputTokens but omit outputTokens.
     const msgLenRows = await querySqliteReadonly<{ session_id: string; out_chars: number; turn_cnt: number }>(
       dbPath,
       `SELECT session_id,
-              SUM(CASE WHEN kind = 'message' AND json_extract(payload_json, '$.body.role') IN ('assistant', 'reasoning') THEN length(payload_json)
-                       WHEN kind = 'tool-call' THEN MIN(length(payload_json), 1200)
+              SUM(CASE WHEN kind = 'message' AND json_extract(payload_json, '$.body.role') IN ('assistant', 'reasoning')
+                       THEN COALESCE(length(json_extract(payload_json, '$.body.blocks')), 0)
                        ELSE 0 END) AS out_chars,
               SUM(CASE WHEN kind = 'turn' THEN 1 ELSE 0 END) AS turn_cnt
        FROM journal_items
-       WHERE kind IN ('message', 'tool-call', 'turn')
+       WHERE kind IN ('message', 'turn')
        GROUP BY session_id`
     )
     const estOutPerTurnBySession = new Map<string, number>()
     for (const r of msgLenRows) {
       const turns = Math.max(1, Number(r.turn_cnt) || 1)
       const chars = Math.max(0, Number(r.out_chars) || 0)
-      // Overhead JSON keys ~35%, average ~3.6 chars/token across mixed CJK/code/English
-      const netChars = chars * 0.62
-      estOutPerTurnBySession.set(r.session_id, Math.round(netChars / 3.6 / turns))
+      // Block array JSON overhead ~15%, average ~3.5 chars/token across mixed CJK/code/English
+      const netChars = chars * 0.85
+      estOutPerTurnBySession.set(r.session_id, Math.round(netChars / 3.5 / turns))
     }
 
     const events: TokenEventRecord[] = []
@@ -2137,13 +2155,14 @@ export class TokenCollector {
     const dbPath = path.join(this.orcaDataDir, 'agent-session-domain.db')
     const recentCutoff = now - 90_000
 
-    // Query currently running turns or chats updated within the last 90s
+    // Query currently running turns or chats updated within the last 90s.
+    // Measure ONLY assistant & reasoning output blocks (never user prompts, context windows, or tool outputs).
     const rows = await querySqliteReadonly<{
       session_id: string
       last_activity_at: number
       record_json: string | null
       turn_json: string | null
-      msg_bytes: number | null
+      out_chars: number | null
     }>(
       dbPath,
       `SELECT c.session_id,
@@ -2152,8 +2171,10 @@ export class TokenCollector {
               (SELECT i.payload_json FROM journal_items i
                WHERE i.session_id = c.session_id AND i.kind = 'turn'
                ORDER BY i.rowid DESC LIMIT 1) AS turn_json,
-              (SELECT SUM(length(i.payload_json)) FROM journal_items i
-               WHERE i.session_id = c.session_id AND i.kind IN ('message', 'tool-call')) AS msg_bytes
+              (SELECT SUM(COALESCE(length(json_extract(i.payload_json, '$.body.blocks')), 0)) FROM journal_items i
+               WHERE i.session_id = c.session_id
+                 AND i.kind = 'message'
+                 AND json_extract(i.payload_json, '$.body.role') IN ('assistant', 'reasoning')) AS out_chars
        FROM journal_chat_state c
        LEFT JOIN agent_session_records r ON r.session_id = c.session_id
        WHERE c.last_activity_at >= ${recentCutoff}
@@ -2213,10 +2234,9 @@ export class TokenCollector {
         contextTokens = Number(used.usedTokens) || 0
       }
 
-      const estOutTokens = Math.round(((Number(row.msg_bytes) || 0) * 0.62) / 3.6)
-      const cumulativeTokens = contextTokens + estOutTokens
+      const estOutTokens = Math.round(((Number(row.out_chars) || 0) * 0.85) / 3.5)
       const key = `journal:${row.session_id}`
-      const vel = this.recordLiveObservation(key, now, cumulativeTokens, estOutTokens)
+      const vel = this.recordLiveObservation(key, now, estOutTokens)
 
       const model =
         used?.model && used.model !== 'unknown'
@@ -2232,10 +2252,10 @@ export class TokenCollector {
         model,
         workspaceId: entity.workspaceId ?? wsId,
         startedAt: Number(turnBody?.startedAt) || Number(row.last_activity_at) || now,
-        updatedAt: vel.deltaTokens > 0 ? now : Math.max(Number(row.last_activity_at) || 0, this.activeSessions.get(key)?.updatedAt ?? 0),
+        updatedAt: vel.deltaOutputTokens > 0 ? now : Math.max(Number(row.last_activity_at) || 0, this.activeSessions.get(key)?.updatedAt ?? 0),
         turnTokens: contextTokens || estOutTokens,
         state: isRunning ? 'running' : 'recent',
-        liveSpeedTps: vel.totalTps,
+        liveSpeedTps: vel.outputTps,
         liveOutputSpeedTps: vel.outputTps
       })
     }
@@ -2273,8 +2293,8 @@ export class TokenCollector {
 
           const entity = this.resolveEntity({ cwd: latest.cwd })
           const key = `${cfg.kind}:${latest.sessionId}`
-          const vel = this.recordLiveObservation(key, now, latest.totalTokens, latest.outputTokens)
-          const isRunning = now - st.mtimeMs < 15_000 || vel.totalTps > 0
+          const vel = this.recordLiveObservation(key, now, latest.outputTokens)
+          const isRunning = now - st.mtimeMs < 15_000 || vel.outputTps > 0
 
           this.activeSessions.set(key, {
             sessionId: latest.sessionId,
@@ -2285,10 +2305,10 @@ export class TokenCollector {
             model: latest.model,
             workspaceId: entity.workspaceId,
             startedAt: this.activeSessions.get(key)?.startedAt ?? latest.timestamp,
-            updatedAt: vel.deltaTokens > 0 ? now : st.mtimeMs,
+            updatedAt: vel.deltaOutputTokens > 0 ? now : st.mtimeMs,
             turnTokens: latest.totalTokens,
             state: isRunning ? 'running' : 'recent',
-            liveSpeedTps: vel.totalTps,
+            liveSpeedTps: vel.outputTps,
             liveOutputSpeedTps: vel.outputTps
           })
         } catch {
@@ -2312,14 +2332,21 @@ export class TokenCollector {
   private recordLiveObservation(
     key: string,
     now: number,
-    totalTokens: number,
     outputTokens: number
-  ): { totalTps: number; outputTps: number; deltaTokens: number } {
+  ): { outputTps: number; deltaOutputTokens: number } {
+    const cleanOut = Math.max(0, Number(outputTokens) || 0)
     const arr = this.sessionObs.get(key) ?? []
     const last = arr.length > 0 ? arr[arr.length - 1] : null
-    const deltaTokens = last ? Math.max(0, totalTokens - last.totalTokens) : 0
 
-    arr.push({ timestamp: now, totalTokens, outputTokens })
+    // Reset baseline if counter decreased (new turn/reset) or session returned after a long idle gap
+    if (last && (cleanOut < last.outputTokens || now - last.timestamp > 30_000)) {
+      this.sessionObs.set(key, [{ timestamp: now, outputTokens: cleanOut }])
+      return { outputTps: 0, deltaOutputTokens: 0 }
+    }
+
+    const deltaOutputTokens = last ? Math.max(0, cleanOut - last.outputTokens) : 0
+    arr.push({ timestamp: now, outputTokens: cleanOut })
+
     // Retain sliding window of observations within LIVE_WINDOW_MS
     const minTs = now - LIVE_WINDOW_MS
     while (arr.length > 2 && arr[0].timestamp < minTs) {
@@ -2328,20 +2355,26 @@ export class TokenCollector {
     this.sessionObs.set(key, arr)
 
     if (arr.length < 2) {
-      return { totalTps: 0, outputTps: 0, deltaTokens: 0 }
+      return { outputTps: 0, deltaOutputTokens: 0 }
     }
     const oldest = arr[0]
     const newest = arr[arr.length - 1]
     const dtSec = (newest.timestamp - oldest.timestamp) / 1000
-    if (dtSec < 0.4) {
-      return { totalTps: 0, outputTps: 0, deltaTokens }
+    if (dtSec < 1.2) {
+      return { outputTps: 0, deltaOutputTokens }
     }
-    const dTotal = Math.max(0, newest.totalTokens - oldest.totalTokens)
     const dOut = Math.max(0, newest.outputTokens - oldest.outputTokens)
+    const rawTps = dOut / dtSec
+
+    // Guard against bulk log backfill/sync flushes exceeding physical single-stream LLM generation limits
+    if (rawTps > MAX_SINGLE_STREAM_OUTPUT_TPS) {
+      this.sessionObs.set(key, [{ timestamp: now, outputTokens: cleanOut }])
+      return { outputTps: 0, deltaOutputTokens: 0 }
+    }
+
     return {
-      totalTps: dTotal / dtSec,
-      outputTps: dOut / dtSec,
-      deltaTokens
+      outputTps: rawTps,
+      deltaOutputTokens
     }
   }
 
