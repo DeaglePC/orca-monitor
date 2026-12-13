@@ -74,7 +74,7 @@
 | **📈 平滑曲线图与 53 周热力图** | 采用 Fritsch–Carlson 单调三次贝塞尔平滑曲线（支持曲线 / 柱状图一键切换）、悬浮毛玻璃明细卡片、可展开的「新增输入 / 输出 / 缓存写入 / 缓存读取」抽屉，以及年度活跃热力图。 |
 | **🎨 真实 Bot 头像与引擎品牌 Logo** | 自动读取 `~/.orca/bots/*/avatar.*` 真实 Bot 头像并做轻量缩略缓存，内置 **Antigravity、Codex (OpenAI)、Claude、Gemini、OpenCode** 纯矢量品牌 Logo，窄侧栏也能完整显示模型名。 |
 | **🗂 清爽列表与 Bento 网格双视图** | 专为多 Bot（18+）场景设计：顶部 Top 5 堆叠占比条 + 单一表面极细分割线表格 + 默认 Top 8 折叠展开，支持搜索、排序、行内明细抽屉，以及一键切换 **Bento 头像网格**。 |
-| **🖥 Orca 全机器资源监控** | 实时监控全部 Orca 机器的 **CPU、内存、网络（↓/↑）与磁盘（容量 + I/O + IOPS）**：支持本机（macOS / Linux / Windows，含 `orca diagnostics memory` 进程与 worktree 内存明细）、Orca SSH/WSL 主机（`orca host list`）、远程环境（`orca environment list`）、已配对设备（`orca-devices.json`）及自定义 SSH / LAN 探针节点。 |
+| **🖥 全机器资源监控 + 远程局域网 Token 看板** | 实时监控全部 Orca 机器的 **CPU、内存、网络（↓/↑）与磁盘（容量 + I/O + IOPS）**（支持本机、`orca host list`、`orca environment list`、已配对设备及自定义 SSH / LAN 探针），**并支持在 Token 看板直接切换查看任意局域网远程机器**（例如在 Windows 上实时查看 Mac Mini 的全部 Bot、真实头像、实时 `tok/s`、趋势与热力图）！ |
 | **🌍 8 国语言 · 自动跟随 Orca 语言** | 直接读取并实时跟随 `window.orca.locale`，支持 **English、简体中文、繁體中文、日本語、한국어、Deutsch、Français、Español**，切换 Orca 界面语言后看板与大屏自动同步。 |
 | **🖼 侧边栏 + 全宽大屏双形态** | 右侧边栏响应式面板；点击右上角 **大屏** 按钮（或点击底部状态栏）即可在 Orca 标签页中通过本机回环服务（`127.0.0.1` + 会话 Token 校验）打开全宽大屏视图。 |
 | **📦 零外部依赖 + CSV 导出** | 纯 TypeScript + 原生 HTML/CSS/SVG 实现，零第三方 npm 依赖、零构建步骤；支持一键导出 Bot / 项目 / 模型统计为 CSV。 |
@@ -164,9 +164,13 @@ Orca Monitor 会自动发现当前 Orca 关联的所有机器：
 1. **本机（Local）**：零配置自动采集 macOS / Linux / Windows 的 CPU、内存、网络、磁盘，以及 Orca 主进程 / 渲染进程和各 Worktree 的内存占用（`orca diagnostics memory`）。
 2. **SSH / WSL 主机**：自动读取 `orca host list`，通过非交互式 SSH（`BatchMode=yes`）定时采集指标。
 3. **远程 Orca 环境**：自动读取 `orca environment list` 中已保存的远程环境。
-4. **已配对设备与局域网节点**：自动发现 `orca-devices.json` 中的已配对设备；点击卡片上的 **绑定探针** 可按需配置：
-   - **SSH 模式**（Linux / macOS）：填写 SSH 别名或 `user@host`。
-   - **LAN Telemetry HTTP 模式**（Windows / 跨平台）：在对端机器的 Orca Monitor 插件设置中开启 **Expose LAN Telemetry Endpoint**，将生成的 `http://<局域网IP>:19680/telemetry` 地址和 Bearer Token 粘贴即可实时采集。
+4. **跨平台局域网节点（机器监控 + 远程 Token 看板，如 Windows 看 Mac Mini）**：
+   - **SSH 模式**（Linux / macOS）：填写 SSH 别名或 `user@host`，实时采集 CPU / 内存 / 网络 / 磁盘。
+   - **LAN Telemetry HTTP 模式**（Windows ↔ macOS ↔ Linux 双向支持）：
+     1. 在被查看的机器（如 **Mac Mini**）的「设置 → 插件 → Orca Monitor」中开启 **Expose LAN Telemetry & Token Endpoint**。
+     2. 打开 Mac Mini 的「机器监控」页，在顶部 LAN 提示条中直接点击 **复制地址** 和 **复制 Token**。
+     3. 在查看端（如 **Windows**）点击「添加机器」（或直接在 Token 看板右上角机器下拉框选择 **+ 添加局域网机器…**），选择 **LAN Telemetry HTTP**，粘贴地址与 Token 并点击「保存并立即采集」。
+     4. 随后即可在 Token 看板顶部切换为 **Mac Mini**（或在机器卡片上点击 **查看 Token**），实时查看 Mac Mini 的全部 Bot（含真实头像）、项目、模型、趋势曲线、热力图与实时 `tok/s`，并支持导出远程机器的 CSV。
 
 ---
 
@@ -219,7 +223,7 @@ Orca Monitor 会自动发现当前 Orca 关联的所有机器：
 - **只读数据库访问**：所有 Orca SQLite 数据库均以 `{ readOnly: true }` 只读方式打开。
 - **面板内零外网请求**：所有矢量 Logo、图表、样式和 Bot 头像均在本地沙箱内渲染。
 - **安全回环大屏**：全宽大屏仅监听 `127.0.0.1` 随机空闲端口，并对每个页面、API 和 SSE 连接校验随机会话 Token。
-- **按需开启 LAN 探针**：默认关闭；手动开启后需校验 128 位 Bearer Token 才允许访问 `/telemetry`。
+- **按需开启 LAN 探针**：默认关闭；手动开启后，所有 `/telemetry`、`/tokens`、`/tokens/tick`、`/avatars` 接口均严格校验 128 位 Bearer Token。
 
 ### 权限清单
 

@@ -6,6 +6,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { BotAvatarLoader } from './avatar-loader'
 import { MachineCollector } from './machine-collector'
 import { OrcaCliRunner } from './orca-paths'
+import { PeerRequestError, RemotePeerTokenClient } from './peer-client'
 import './protocol'
 import { TokenCollector } from './token-collector'
 import type {
@@ -14,7 +15,10 @@ import type {
   DashboardSnapshot,
   LiveTickPayload,
   MonitorSettingsSnapshot,
+  PeerTokenSnapshot,
+  PeerTokenTickResponse,
   RangePreset,
+  TokenSummary,
   UiLanguage
 } from './types'
 import { WideDashboardServer } from './wide-server'
@@ -49,6 +53,28 @@ function csvEscape(v: string | number | null | undefined): string {
   return s
 }
 
+function emptyTokenSummary(): TokenSummary {
+  return {
+    totalTokens: 0,
+    inputTokens: 0,
+    freshInputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    reasoningTokens: 0,
+    requests: 0,
+    sessions: 0,
+    costUsd: 0,
+    cacheHitRate: 0,
+    liveSpeedTps: 0,
+    liveOutputSpeedTps: 0,
+    avgSpeedTps: 0,
+    peakSpeedTps: 0,
+    activeStreams: 0,
+    outputHasEstimate: false
+  }
+}
+
 export default function activate(orca: OrcaWorkerApi): void {
   let settings: MonitorSettingsSnapshot = {
     language: 'auto',
@@ -64,6 +90,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   let customMachines: CustomMachineConfig[] = []
   let activeRange: RangePreset = '7d'
   let activeAgent = 'all'
+  let activeSource = 'local'
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let tickInFlight = false
   let disposed = false
@@ -71,6 +98,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const cliRunner = new OrcaCliRunner(() => orcaCliOverride)
   const tokenCollector = testDepsOverride?.tokenCollector ?? new TokenCollector({ orca })
   const avatarLoader = testDepsOverride?.avatarLoader ?? new BotAvatarLoader()
+  const remoteTokenClient = new RemotePeerTokenClient()
   const machineCollector =
     testDepsOverride?.machineCollector ??
     new MachineCollector({
@@ -147,29 +175,177 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   }
 
+  async function buildLocalPeerTokenSnapshot(opts?: {
+    range?: RangePreset
+    agent?: string
+    forceRefresh?: boolean
+  }): Promise<PeerTokenSnapshot> {
+    const range = opts?.range || '7d'
+    const agent = opts?.agent || 'all'
+    await Promise.all([
+      tokenCollector.refreshAll(Boolean(opts?.forceRefresh)),
+      tokenCollector.sampleLiveSpeed()
+    ])
+    const usage = tokenCollector.buildUsageView(range, agent)
+    return {
+      schemaVersion: 1,
+      generatedAt: Date.now(),
+      hostname: machineCollector.getLocalMachineName(),
+      range,
+      agentFilter: agent,
+      availableAgents: usage.availableAgents,
+      summary: usage.summary,
+      trends: usage.trends,
+      heatmap: usage.heatmap,
+      speedSeries: usage.speedSeries,
+      bots: usage.bots,
+      projects: usage.projects,
+      models: usage.models,
+      activeStreams: usage.activeStreams
+    }
+  }
+
+  async function buildLocalPeerTokenTick(opts?: {
+    range?: RangePreset
+    agent?: string
+  }): Promise<PeerTokenTickResponse> {
+    const range = opts?.range || '7d'
+    const agent = opts?.agent || 'all'
+    const speedPoint = await tokenCollector.sampleLiveSpeed()
+    const usage = tokenCollector.buildUsageView(range, agent)
+    return {
+      schemaVersion: 1,
+      generatedAt: Date.now(),
+      hostname: machineCollector.getLocalMachineName(),
+      summary: {
+        totalTokens: usage.summary.totalTokens,
+        liveSpeedTps: usage.summary.liveSpeedTps,
+        liveOutputSpeedTps: usage.summary.liveOutputSpeedTps,
+        avgSpeedTps: usage.summary.avgSpeedTps,
+        peakSpeedTps: usage.summary.peakSpeedTps,
+        activeStreams: usage.summary.activeStreams,
+        costUsd: usage.summary.costUsd,
+        requests: usage.summary.requests,
+        cacheHitRate: usage.summary.cacheHitRate
+      },
+      speedPoint,
+      activeStreams: usage.activeStreams,
+      botLive: usage.bots.map((b) => ({
+        id: b.id,
+        active: b.active,
+        liveSpeedTps: b.liveSpeedTps,
+        liveOutputSpeedTps: b.liveOutputSpeedTps,
+        totalTokens: b.totalTokens,
+        sparkline: b.sparkline
+      })),
+      projectLive: usage.projects.map((p) => ({
+        id: p.id,
+        active: p.active,
+        liveSpeedTps: p.liveSpeedTps,
+        liveOutputSpeedTps: p.liveOutputSpeedTps,
+        totalTokens: p.totalTokens,
+        sparkline: p.sparkline
+      }))
+    }
+  }
+
   async function buildSnapshot(opts?: {
     range?: RangePreset
     agent?: string
+    source?: string
     forceRefresh?: boolean
   }): Promise<DashboardSnapshot> {
     if (opts?.range) activeRange = opts.range
     if (opts?.agent !== undefined) activeAgent = opts.agent || 'all'
+    if (opts?.source !== undefined) activeSource = opts.source || 'local'
 
     const needMachines = Boolean(opts?.forceRefresh) || latestMachines.machines.length === 0
+    if (needMachines) {
+      latestMachines = await machineCollector.sampleAll(Boolean(opts?.forceRefresh))
+    }
+
+    const tokenSources = machineCollector.getTokenSources()
+    const requestedSource = activeSource || 'local'
+    const remotePeer = requestedSource !== 'local' ? machineCollector.getHttpPeerById(requestedSource) : null
+
+    if (remotePeer) {
+      try {
+        const remoteSnap = await remoteTokenClient.fetchTokenSnapshot(
+          remotePeer,
+          { range: activeRange, agent: activeAgent, forceRefresh: opts?.forceRefresh },
+          settings.remoteProbeTimeoutSec * 1000
+        )
+        return {
+          generatedAt: remoteSnap.generatedAt || Date.now(),
+          sourceId: remotePeer.id,
+          sourceName: remotePeer.name || remoteSnap.hostname,
+          sourceKind: 'lan-http',
+          sourceError: null,
+          tokenSources,
+          range: activeRange,
+          agentFilter: activeAgent,
+          availableAgents: remoteSnap.availableAgents || [],
+          summary: remoteSnap.summary,
+          trends: remoteSnap.trends || [],
+          heatmap: remoteSnap.heatmap || [],
+          speedSeries: remoteSnap.speedSeries || [],
+          bots: remoteSnap.bots || [],
+          projects: remoteSnap.projects || [],
+          models: remoteSnap.models || [],
+          activeStreams: remoteSnap.activeStreams || [],
+          fleet: latestMachines.fleet,
+          machines: latestMachines.machines,
+          customMachines: customMachines.slice(),
+          settings: { ...settings },
+          wideUrl: wideServer.getWideUrl({ source: remotePeer.id })
+        }
+      } catch (err) {
+        const code = err instanceof PeerRequestError ? err.code : 'peer_unreachable'
+        const msg = err instanceof Error ? err.message : String(err)
+        return {
+          generatedAt: Date.now(),
+          sourceId: remotePeer.id,
+          sourceName: remotePeer.name,
+          sourceKind: 'lan-http',
+          sourceError: `${code}:${msg}`,
+          tokenSources,
+          range: activeRange,
+          agentFilter: activeAgent,
+          availableAgents: [],
+          summary: emptyTokenSummary(),
+          trends: [],
+          heatmap: [],
+          speedSeries: [],
+          bots: [],
+          projects: [],
+          models: [],
+          activeStreams: [],
+          fleet: latestMachines.fleet,
+          machines: latestMachines.machines,
+          customMachines: customMachines.slice(),
+          settings: { ...settings },
+          wideUrl: wideServer.getWideUrl({ source: remotePeer.id })
+        }
+      }
+    }
+
+    // Local machine fallback (or explicitly selected 'local')
+    activeSource = 'local'
     await Promise.all([
       tokenCollector.refreshAll(Boolean(opts?.forceRefresh)),
-      tokenCollector.sampleLiveSpeed(),
-      needMachines
-        ? machineCollector.sampleAll(Boolean(opts?.forceRefresh)).then((res) => {
-            latestMachines = res
-          })
-        : Promise.resolve()
+      tokenCollector.sampleLiveSpeed()
     ])
 
     const usage = tokenCollector.buildUsageView(activeRange, activeAgent)
+    const localName = machineCollector.getLocalMachineName()
 
     return {
       generatedAt: Date.now(),
+      sourceId: 'local',
+      sourceName: localName,
+      sourceKind: 'local',
+      sourceError: null,
+      tokenSources,
       range: activeRange,
       agentFilter: activeAgent,
       availableAgents: usage.availableAgents,
@@ -185,7 +361,31 @@ export default function activate(orca: OrcaWorkerApi): void {
       machines: latestMachines.machines,
       customMachines: customMachines.slice(),
       settings: { ...settings },
-      wideUrl: wideServer.getWideUrl()
+      wideUrl: wideServer.getWideUrl({ source: 'local' })
+    }
+  }
+
+  async function getBotAvatarsForSource(opts?: {
+    source?: string
+    forceRefresh?: boolean
+  }): Promise<{ sourceId: string; avatars: Record<string, string> }> {
+    const src = opts?.source || activeSource || 'local'
+    if (src === 'local') {
+      return { sourceId: 'local', avatars: await avatarLoader.loadAll() }
+    }
+    const peer = machineCollector.getHttpPeerById(src)
+    if (!peer) {
+      return { sourceId: src, avatars: {} }
+    }
+    try {
+      const avatars = await remoteTokenClient.fetchAvatars(
+        peer,
+        settings.remoteProbeTimeoutSec * 1000,
+        Boolean(opts?.forceRefresh)
+      )
+      return { sourceId: src, avatars }
+    } catch {
+      return { sourceId: src, avatars: {} }
     }
   }
 
@@ -224,6 +424,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
 
     await orca.storage.set(STORAGE_CUSTOM_MACHINES, customMachines as unknown as import('orca/host').JsonValue)
+    remoteTokenClient.clearAvatarCache()
     latestMachines = await machineCollector.sampleAll(true)
     return { ok: true, machine: entry, machines: customMachines.slice() }
   }
@@ -231,7 +432,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   async function deleteCustomMachine(id: string): Promise<{ ok: true; machines: CustomMachineConfig[] }> {
     customMachines = customMachines.filter((m) => m.id !== id)
     await orca.storage.set(STORAGE_CUSTOM_MACHINES, customMachines as unknown as import('orca/host').JsonValue)
+    remoteTokenClient.clearAvatarCache()
     latestMachines = await machineCollector.sampleAll(true)
+    if (activeSource !== 'local' && !machineCollector.getHttpPeerById(activeSource)) {
+      activeSource = 'local'
+    }
     return { ok: true, machines: customMachines.slice() }
   }
 
@@ -248,10 +453,15 @@ export default function activate(orca: OrcaWorkerApi): void {
   async function exportCsv(opts: {
     range?: RangePreset
     agent?: string
+    source?: string
     kind: 'bots' | 'projects' | 'models'
   }): Promise<{ filename: string; csv: string }> {
-    const snap = await buildSnapshot({ range: opts.range, agent: opts.agent })
+    const snap = await buildSnapshot({ range: opts.range, agent: opts.agent, source: opts.source })
     const dateStamp = new Date().toISOString().slice(0, 10)
+    const hostSlug =
+      snap.sourceId !== 'local'
+        ? `${snap.sourceName.toLowerCase().replace(/[^a-z0-9-_]+/g, '-').replace(/^-|-$/g, '') || 'remote'}-`
+        : ''
     if (opts.kind === 'projects') {
       const header = 'Project,Kind,Host,Agents,TotalTokens,FreshInput,Output,CacheRead,CacheWrite,Requests,CacheHitRate,AvgSpeedTps,LiveSpeedTps,EstCostUSD'
       const rows = snap.projects.map((p) =>
@@ -274,7 +484,7 @@ export default function activate(orca: OrcaWorkerApi): void {
           .map(csvEscape)
           .join(',')
       )
-      return { filename: `orca-monitor-projects-${snap.range}-${dateStamp}.csv`, csv: [header, ...rows].join('\n') }
+      return { filename: `orca-monitor-${hostSlug}projects-${snap.range}-${dateStamp}.csv`, csv: [header, ...rows].join('\n') }
     }
     if (opts.kind === 'models') {
       const header = 'Model,Provider,TotalTokens,FreshInput,Output,CacheRead,CacheWrite,Requests,CacheHitRate,AvgSpeedTps,EstCostUSD'
@@ -295,7 +505,7 @@ export default function activate(orca: OrcaWorkerApi): void {
           .map(csvEscape)
           .join(',')
       )
-      return { filename: `orca-monitor-models-${snap.range}-${dateStamp}.csv`, csv: [header, ...rows].join('\n') }
+      return { filename: `orca-monitor-${hostSlug}models-${snap.range}-${dateStamp}.csv`, csv: [header, ...rows].join('\n') }
     }
     const header = 'Bot,Agent,Model,Host,Active,TotalTokens,FreshInput,Output,CacheRead,CacheWrite,Requests,CacheHitRate,AvgSpeedTps,LiveSpeedTps,EstCostUSD'
     const rows = snap.bots.map((b) =>
@@ -319,12 +529,12 @@ export default function activate(orca: OrcaWorkerApi): void {
         .map(csvEscape)
         .join(',')
     )
-    return { filename: `orca-monitor-bots-${snap.range}-${dateStamp}.csv`, csv: [header, ...rows].join('\n') }
+    return { filename: `orca-monitor-${hostSlug}bots-${snap.range}-${dateStamp}.csv`, csv: [header, ...rows].join('\n') }
   }
 
   const wideServer = new WideDashboardServer({
     getSnapshot: (opts) => buildSnapshot(opts),
-    getBotAvatars: async () => ({ avatars: await avatarLoader.loadAll() }),
+    getBotAvatars: (opts) => getBotAvatarsForSource(opts),
     saveCustomMachine,
     deleteCustomMachine,
     probeMachinesNow: async () => {
@@ -333,14 +543,18 @@ export default function activate(orca: OrcaWorkerApi): void {
     },
     openWorkspace,
     exportCsv,
-    getPeerTelemetry: () => machineCollector.getLocalTelemetryForPeer()
+    getPeerTelemetry: () => machineCollector.getLocalTelemetryForPeer(),
+    getPeerTokenSnapshot: (opts) => buildLocalPeerTokenSnapshot(opts),
+    getPeerTokenTick: (opts) => buildLocalPeerTokenTick(opts),
+    getPeerBotAvatars: async () => ({ avatars: await avatarLoader.loadAll() })
   })
 
-  async function openWideDashboard(locale?: string): Promise<{ ok: boolean; url: string | null; message: string }> {
+  async function openWideDashboard(opts?: { locale?: string; source?: string }): Promise<{ ok: boolean; url: string | null; message: string }> {
     try {
       const effectiveLocale =
-        locale || (settings.language && settings.language !== 'auto' ? settings.language : undefined)
-      const url = await wideServer.ensureWideServer(effectiveLocale)
+        opts?.locale || (settings.language && settings.language !== 'auto' ? settings.language : undefined)
+      const effectiveSource = opts?.source || activeSource
+      const url = await wideServer.ensureWideServer({ locale: effectiveLocale, source: effectiveSource })
       const res = await cliRunner.runJson<Record<string, unknown>>(['tab', 'create', '--url', url, '--json'], {
         timeoutMs: 6_000
       })
@@ -351,7 +565,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     } catch (err) {
       return {
         ok: false,
-        url: wideServer.getWideUrl(locale),
+        url: wideServer.getWideUrl({ locale: opts?.locale, source: opts?.source || activeSource }),
         message: err instanceof Error ? err.message : String(err)
       }
     }
@@ -366,52 +580,81 @@ export default function activate(orca: OrcaWorkerApi): void {
         machineCollector.sampleAll(false)
       ])
       latestMachines = machineRes
-      const usage = tokenCollector.buildUsageView(activeRange, activeAgent)
+      const localUsage = tokenCollector.buildUsageView(activeRange, activeAgent)
 
-      const tickPayload: LiveTickPayload = {
-        generatedAt: Date.now(),
-        summary: {
-          totalTokens: usage.summary.totalTokens,
-          liveSpeedTps: usage.summary.liveSpeedTps,
-          liveOutputSpeedTps: usage.summary.liveOutputSpeedTps,
-          avgSpeedTps: usage.summary.avgSpeedTps,
-          peakSpeedTps: usage.summary.peakSpeedTps,
-          activeStreams: usage.summary.activeStreams,
-          costUsd: usage.summary.costUsd,
-          requests: usage.summary.requests,
-          cacheHitRate: usage.summary.cacheHitRate
-        },
-        speedPoint,
-        activeStreams: usage.activeStreams,
-        botLive: usage.bots.map((b) => ({
-          id: b.id,
-          active: b.active,
-          liveSpeedTps: b.liveSpeedTps,
-          liveOutputSpeedTps: b.liveOutputSpeedTps,
-          totalTokens: b.totalTokens,
-          sparkline: b.sparkline
-        })),
-        projectLive: usage.projects.map((p) => ({
-          id: p.id,
-          active: p.active,
-          liveSpeedTps: p.liveSpeedTps,
-          liveOutputSpeedTps: p.liveOutputSpeedTps,
-          totalTokens: p.totalTokens,
-          sparkline: p.sparkline
-        })),
-        fleet: latestMachines.fleet,
-        machines: latestMachines.machines
+      const remotePeer = activeSource !== 'local' ? machineCollector.getHttpPeerById(activeSource) : null
+      let tickPayload: LiveTickPayload | null = null
+
+      if (remotePeer) {
+        try {
+          const remoteTick = await remoteTokenClient.fetchTokenTick(
+            remotePeer,
+            { range: activeRange, agent: activeAgent },
+            settings.remoteProbeTimeoutSec * 1000
+          )
+          tickPayload = {
+            generatedAt: remoteTick.generatedAt || Date.now(),
+            sourceId: remotePeer.id,
+            summary: remoteTick.summary,
+            speedPoint: remoteTick.speedPoint,
+            activeStreams: remoteTick.activeStreams || [],
+            botLive: remoteTick.botLive || [],
+            projectLive: remoteTick.projectLive || [],
+            fleet: latestMachines.fleet,
+            machines: latestMachines.machines
+          }
+        } catch {
+          // Keep last known remote token UI intact during brief LAN hiccups; still refresh status bar below
+        }
+      } else {
+        tickPayload = {
+          generatedAt: Date.now(),
+          sourceId: 'local',
+          summary: {
+            totalTokens: localUsage.summary.totalTokens,
+            liveSpeedTps: localUsage.summary.liveSpeedTps,
+            liveOutputSpeedTps: localUsage.summary.liveOutputSpeedTps,
+            avgSpeedTps: localUsage.summary.avgSpeedTps,
+            peakSpeedTps: localUsage.summary.peakSpeedTps,
+            activeStreams: localUsage.summary.activeStreams,
+            costUsd: localUsage.summary.costUsd,
+            requests: localUsage.summary.requests,
+            cacheHitRate: localUsage.summary.cacheHitRate
+          },
+          speedPoint,
+          activeStreams: localUsage.activeStreams,
+          botLive: localUsage.bots.map((b) => ({
+            id: b.id,
+            active: b.active,
+            liveSpeedTps: b.liveSpeedTps,
+            liveOutputSpeedTps: b.liveOutputSpeedTps,
+            totalTokens: b.totalTokens,
+            sparkline: b.sparkline
+          })),
+          projectLive: localUsage.projects.map((p) => ({
+            id: p.id,
+            active: p.active,
+            liveSpeedTps: p.liveSpeedTps,
+            liveOutputSpeedTps: p.liveOutputSpeedTps,
+            totalTokens: p.totalTokens,
+            sparkline: p.sparkline
+          })),
+          fleet: latestMachines.fleet,
+          machines: latestMachines.machines
+        }
       }
 
-      orca.panels.post('monitor.tick', tickPayload)
-      wideServer.broadcastTick(tickPayload)
+      if (tickPayload) {
+        orca.panels.post('monitor.tick', tickPayload)
+        wideServer.broadcastTick(tickPayload)
+      }
 
-      // Update Orca Status Bar item
+      // Update Orca Status Bar item (reflects active view's live tok/s + local host CPU/RAM)
       const local = latestMachines.machines.find((m) => m.id === 'local')
       const cpuPct = local ? Math.round(local.cpu.usagePercent) : 0
       const memPct = local ? Math.round(local.memory.usagePercent) : 0
       const diskPct = local ? Math.round(local.disk.usagePercent) : 0
-      const liveTps = usage.summary.liveSpeedTps
+      const liveTps = tickPayload ? tickPayload.summary.liveSpeedTps : localUsage.summary.liveSpeedTps
 
       const text =
         liveTps >= 1
@@ -471,6 +714,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return await buildSnapshot({
         range: input?.range,
         agent: input?.agent,
+        source: input?.source,
         forceRefresh: input?.forceRefresh
       })
     } catch (err) {
@@ -479,9 +723,12 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   })
 
-  orca.panels.handle('monitor.getBotAvatars', async () => {
+  orca.panels.handle('monitor.getBotAvatars', async (input) => {
     await ready
-    return { avatars: await avatarLoader.loadAll() }
+    return getBotAvatarsForSource({
+      source: input?.source,
+      forceRefresh: input?.forceRefresh
+    })
   })
 
   orca.panels.handle('monitor.saveCustomMachine', async (input) => {
@@ -502,7 +749,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('monitor.openWideDashboard', async (input) => {
     await ready
-    return openWideDashboard(input?.locale)
+    return openWideDashboard({ locale: input?.locale, source: input?.source })
   })
 
   orca.panels.handle('monitor.openWorkspace', async (input) => {

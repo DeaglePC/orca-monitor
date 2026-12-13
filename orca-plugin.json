@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "pulse-monitor",
   "name": "Orca Monitor",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Real-time per-bot and per-project token consumption, generation speed (tok/s), and multi-machine CPU, memory, network, and disk monitoring dashboard for Orca.",
   "icon": "assets/icon.png",
   "cover": {
@@ -156,8 +156,8 @@
       },
       {
         "key": "enablePeerTelemetryServer",
-        "title": "Expose LAN Telemetry Endpoint (Opt-in)",
-        "description": "Allow other Orca Monitor instances on your LAN to read this machine's CPU/Memory/Network/Disk with a bearer token.",
+        "title": "Expose LAN Telemetry & Token Endpoint (Opt-in)",
+        "description": "Allow other Orca Monitor instances on your LAN to view this machine's CPU/Memory/Network/Disk AND live Token Dashboard (bots, avatars, tok/s) with a Bearer Token.",
         "type": "boolean",
         "default": false
       },

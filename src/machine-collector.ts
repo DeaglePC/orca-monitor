@@ -7,11 +7,10 @@
 //   5. User-configured SSH or LAN HTTP telemetry peers (persisted in plugin storage)
 
 import * as fs from 'node:fs/promises'
-import * as http from 'node:http'
-import * as https from 'node:https'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { execFileAsync, getOrcaDataDir, OrcaCliRunner } from './orca-paths'
+import { fetchPeerJson, normalizePeerBaseUrl, resolvePeerEndpoint } from './peer-client'
 import type {
   CustomMachineConfig,
   DiskVolume,
@@ -19,6 +18,8 @@ import type {
   MachineHistory,
   MachineKind,
   MachineMetrics,
+  MachineStatus,
+  TokenSourceInfo,
   WorktreeResourceItem
 } from './types'
 
@@ -343,6 +344,77 @@ export class MachineCollector {
       fleet: this.buildFleetSummary(machines),
       machines
     }
+  }
+
+  getLocalMachineName(): string {
+    return this.localMachineName || os.hostname()
+  }
+
+  getHttpPeers(): Array<{
+    id: string
+    name: string
+    target: string
+    token?: string
+    status: MachineStatus
+    hostname: string | null
+  }> {
+    const out: Array<{
+      id: string
+      name: string
+      target: string
+      token?: string
+      status: MachineStatus
+      hostname: string | null
+    }> = []
+    for (const remote of this.discoveredRemotes) {
+      if (remote.probeMode !== 'http' || !remote.probeTarget) continue
+      const cached = this.machineCache.get(remote.id)
+      out.push({
+        id: remote.id,
+        name: remote.name || cached?.name || normalizePeerBaseUrl(remote.probeTarget),
+        target: remote.probeTarget,
+        token: remote.token,
+        status: cached?.status ?? 'offline',
+        hostname: cached?.name ?? remote.name ?? null
+      })
+    }
+    return out
+  }
+
+  getHttpPeerById(id: string): {
+    id: string
+    name: string
+    target: string
+    token?: string
+    status: MachineStatus
+    hostname: string | null
+  } | null {
+    return this.getHttpPeers().find((p) => p.id === id) ?? null
+  }
+
+  getTokenSources(): TokenSourceInfo[] {
+    const localName = this.getLocalMachineName()
+    const list: TokenSourceInfo[] = [
+      {
+        id: 'local',
+        name: localName,
+        kind: 'local',
+        status: 'online',
+        endpoint: null,
+        hostname: localName
+      }
+    ]
+    for (const peer of this.getHttpPeers()) {
+      list.push({
+        id: peer.id,
+        name: peer.name,
+        kind: 'lan-http',
+        status: peer.status === 'online' ? 'online' : peer.status === 'offline' ? 'offline' : 'unknown',
+        endpoint: normalizePeerBaseUrl(peer.target),
+        hostname: peer.hostname
+      })
+    }
+    return list
   }
 
   getLocalTelemetryForPeer(): PeerTelemetryResponse | null {
@@ -1423,9 +1495,8 @@ export class MachineCollector {
     now: number,
     timeoutMs: number
   ): Promise<MachineMetrics> {
-    const rawUrl = remote.probeTarget!.trim()
-    const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : `http://${rawUrl}`
-    const payload = await this.fetchJson<PeerTelemetryResponse>(url, remote.token, timeoutMs)
+    const url = resolvePeerEndpoint(remote.probeTarget!, '/telemetry')
+    const payload = await fetchPeerJson<PeerTelemetryResponse>(url, remote.token, timeoutMs)
     if (!payload || typeof payload.cpu?.usagePercent !== 'number') {
       throw new Error('Invalid telemetry JSON response from peer')
     }
@@ -1471,36 +1542,5 @@ export class MachineCollector {
       },
       customConfigId: remote.customConfigId
     }
-  }
-
-  private fetchJson<T>(url: string, token: string | undefined, timeoutMs: number): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      const mod = url.startsWith('https://') ? https : http
-      const headers: Record<string, string> = { Accept: 'application/json' }
-      if (token) headers.Authorization = `Bearer ${token}`
-      const req = mod.request(url, { method: 'GET', headers, timeout: timeoutMs }, (res) => {
-        const chunks: Buffer[] = []
-        res.on('data', (c) => chunks.push(c))
-        res.on('end', () => {
-          const text = Buffer.concat(chunks).toString('utf8')
-          if ((res.statusCode ?? 500) >= 400) {
-            reject(new Error(`HTTP ${res.statusCode}: ${text.slice(0, 120)}`))
-            return
-          }
-          try {
-            resolve(JSON.parse(text) as T)
-          } catch (e) {
-            reject(e)
-          }
-        })
-        res.on('error', reject)
-      })
-      req.on('timeout', () => {
-        req.destroy()
-        reject(new Error('HTTP telemetry probe timed out'))
-      })
-      req.on('error', reject)
-      req.end()
-    })
   }
 }

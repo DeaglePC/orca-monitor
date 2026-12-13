@@ -241,7 +241,23 @@
       titleCurveStyle: 'Smooth curve',
       titleBarStyle: 'Bar chart',
       titleLayoutTable: 'Table view',
-      titleLayoutGrid: 'Avatar card grid'
+      titleLayoutGrid: 'Avatar card grid',
+      localMachine: 'This Machine',
+      addRemoteLanOption: '+ Add Remote LAN Machine…',
+      titleSelectMachine: 'Switch token dashboard machine source',
+      viewingRemote: (name) => `Viewing Remote · ${name}`,
+      backToLocal: 'This Machine',
+      retryBtn: 'Retry',
+      viewTokensBtn: 'View Tokens',
+      copyUrlBtn: 'Copy URL',
+      copyTokenBtn: 'Copy Token',
+      toastCopiedUrl: 'Copied LAN endpoint URL',
+      toastCopiedToken: 'Copied Bearer Token',
+      toastCopyFailed: 'Unable to copy to clipboard',
+      remoteErrUnauthorized: 'Bearer Token rejected (401) — verify the token in Edit Probe.',
+      remoteErrUpgrade: 'Remote machine is running an older Orca Monitor without /tokens support — update it to v1.4.0+.',
+      remoteErrUnreachable: 'Cannot reach remote LAN peer — check that Orca Monitor is running and LAN Endpoint is enabled.',
+      peerBannerHint: 'Shares Machine Telemetry & Token Dashboard over LAN (Bearer Token required)'
     },
     'zh-CN': {
       wideBtn: '大屏',
@@ -370,7 +386,23 @@
       titleCurveStyle: '平滑曲线',
       titleBarStyle: '柱状图',
       titleLayoutTable: '清爽表格视图',
-      titleLayoutGrid: '头像卡片网格'
+      titleLayoutGrid: '头像卡片网格',
+      localMachine: '本机',
+      addRemoteLanOption: '+ 添加局域网机器…',
+      titleSelectMachine: '切换 Token 看板数据源机器',
+      viewingRemote: (name) => `正在查看远程 · ${name}`,
+      backToLocal: '切回本机',
+      retryBtn: '重试',
+      viewTokensBtn: '查看 Token',
+      copyUrlBtn: '复制地址',
+      copyTokenBtn: '复制 Token',
+      toastCopiedUrl: '已复制局域网探针地址',
+      toastCopiedToken: '已复制 Bearer Token',
+      toastCopyFailed: '复制到剪贴板失败',
+      remoteErrUnauthorized: 'Bearer Token 校验失败（401）— 请点击「编辑」核对对端 Token。',
+      remoteErrUpgrade: '对端机器的 Orca Monitor 版本较旧，暂不支持远程 Token 接口 — 请先更新至 v1.4.0+。',
+      remoteErrUnreachable: '无法连接远程局域网节点 — 请确认对端 Orca 正在运行且已开启 LAN 探针服务。',
+      peerBannerHint: '局域网内共享机器监控与 Token 看板数据（需携带 Bearer Token）'
     },
     'zh-TW': {
       wideBtn: '大螢幕',
@@ -499,7 +531,23 @@
       titleCurveStyle: '平滑曲線',
       titleBarStyle: '長條圖',
       titleLayoutTable: '清爽表格檢視',
-      titleLayoutGrid: '頭像卡片網格'
+      titleLayoutGrid: '頭像卡片網格',
+      localMachine: '本機',
+      addRemoteLanOption: '+ 新增區域網路機器…',
+      titleSelectMachine: '切換 Token 看板資料來源機器',
+      viewingRemote: (name) => `正在檢視遠端 · ${name}`,
+      backToLocal: '切回本機',
+      retryBtn: '重試',
+      viewTokensBtn: '檢視 Token',
+      copyUrlBtn: '複製位址',
+      copyTokenBtn: '複製 Token',
+      toastCopiedUrl: '已複製區域網路探針位址',
+      toastCopiedToken: '已複製 Bearer Token',
+      toastCopyFailed: '無法複製到剪貼簿',
+      remoteErrUnauthorized: 'Bearer Token 驗證失敗（401）— 請點擊「編輯」確認對端 Token。',
+      remoteErrUpgrade: '對端機器的 Orca Monitor 版本較舊，尚未支援遠端 Token 接口 — 請先更新至 v1.4.0+。',
+      remoteErrUnreachable: '無法連線遠端區域網路節點 — 請確認對端 Orca 正在執行且已開啟 LAN 探針服務。',
+      peerBannerHint: '於區域網路內共享機器監控與 Token 看板資料（需攜帶 Bearer Token）'
     },
     ja: {
       wideBtn: 'ワイド',
@@ -628,7 +676,23 @@
       titleCurveStyle: 'スムーズ曲線',
       titleBarStyle: '棒グラフ',
       titleLayoutTable: 'テーブル表示',
-      titleLayoutGrid: 'アバターグリッド'
+      titleLayoutGrid: 'アバターグリッド',
+      localMachine: 'このマシン',
+      addRemoteLanOption: '+ LAN マシンを追加…',
+      titleSelectMachine: 'トークン看板の接続先マシンを切替',
+      viewingRemote: (name) => `リモート表示中 · ${name}`,
+      backToLocal: 'ローカルへ戻る',
+      retryBtn: '再試行',
+      viewTokensBtn: 'トークン表示',
+      copyUrlBtn: 'URL をコピー',
+      copyTokenBtn: 'Token をコピー',
+      toastCopiedUrl: 'LAN エンドポイント URL をコピーしました',
+      toastCopiedToken: 'Bearer Token をコピーしました',
+      toastCopyFailed: 'クリップボードへのコピーに失敗しました',
+      remoteErrUnauthorized: 'Bearer Token が拒否されました (401) — 編集画面で Token を確認してください。',
+      remoteErrUpgrade: 'リモート側の Orca Monitor が旧バージョンのため /tokens に対応していません — v1.4.0+ へ更新してください。',
+      remoteErrUnreachable: 'LAN ピアに接続できません — リモート側で Orca Monitor が起動し LAN エンドポイントが有効か確認してください。',
+      peerBannerHint: 'LAN 経由でマシン監視とトークン看板を共有（Bearer Token 認証）'
     },
     ko: {
       wideBtn: '와이드',
@@ -757,7 +821,23 @@
       titleCurveStyle: '부드러운 곡선',
       titleBarStyle: '막대 차트',
       titleLayoutTable: '테이블 보기',
-      titleLayoutGrid: '아바타 카드 그리드'
+      titleLayoutGrid: '아바타 카드 그리드',
+      localMachine: '이 머신',
+      addRemoteLanOption: '+ 원격 LAN 머신 추가…',
+      titleSelectMachine: '토큰 대시보드 대상 머신 전환',
+      viewingRemote: (name) => `원격 보기 · ${name}`,
+      backToLocal: '로컬로 돌아가기',
+      retryBtn: '재시도',
+      viewTokensBtn: '토큰 보기',
+      copyUrlBtn: 'URL 복사',
+      copyTokenBtn: 'Token 복사',
+      toastCopiedUrl: 'LAN 엔드포인트 URL을 복사했습니다',
+      toastCopiedToken: 'Bearer Token을 복사했습니다',
+      toastCopyFailed: '클립보드 복사에 실패했습니다',
+      remoteErrUnauthorized: 'Bearer Token 인증 실패 (401) — 편집에서 토큰을 확인하세요.',
+      remoteErrUpgrade: '원격 머신의 Orca Monitor 버전이 낮아 /tokens를 지원하지 않습니다 — v1.4.0+로 업데이트하세요.',
+      remoteErrUnreachable: '원격 LAN 피어에 연결할 수 없습니다 — 원격 Orca 실행 여부 및 LAN 엔드포인트 설정을 확인하세요.',
+      peerBannerHint: 'LAN에서 머신 모니터링 및 토큰 대시보드 공유 (Bearer Token 필요)'
     },
     de: {
       wideBtn: 'Vollbild',
@@ -886,7 +966,23 @@
       titleCurveStyle: 'Glatte Kurve',
       titleBarStyle: 'Balkendiagramm',
       titleLayoutTable: 'Tabellenansicht',
-      titleLayoutGrid: 'Avatar-Kartenraster'
+      titleLayoutGrid: 'Avatar-Kartenraster',
+      localMachine: 'Dieses Gerät',
+      addRemoteLanOption: '+ LAN-Maschine hinzufügen…',
+      titleSelectMachine: 'Maschine für Token-Dashboard wählen',
+      viewingRemote: (name) => `Remote-Ansicht · ${name}`,
+      backToLocal: 'Lokal anzeigen',
+      retryBtn: 'Erneut versuchen',
+      viewTokensBtn: 'Tokens ansehen',
+      copyUrlBtn: 'URL kopieren',
+      copyTokenBtn: 'Token kopieren',
+      toastCopiedUrl: 'LAN-Endpunkt-URL kopiert',
+      toastCopiedToken: 'Bearer Token kopiert',
+      toastCopyFailed: 'Kopieren in Zwischenablage fehlgeschlagen',
+      remoteErrUnauthorized: 'Bearer Token abgelehnt (401) — Token in den Probe-Einstellungen prüfen.',
+      remoteErrUpgrade: 'Remote-Maschine nutzt eine ältere Orca-Monitor-Version ohne /tokens — bitte auf v1.4.0+ aktualisieren.',
+      remoteErrUnreachable: 'Remote-LAN-Peer nicht erreichbar — prüfen, ob Orca Monitor läuft und der LAN-Endpunkt aktiv ist.',
+      peerBannerHint: 'Teilt Systemmonitor & Token-Dashboard im LAN (Bearer Token erforderlich)'
     },
     fr: {
       wideBtn: 'Plein écran',
@@ -1015,7 +1111,23 @@
       titleCurveStyle: 'Courbe lissée',
       titleBarStyle: 'Histogramme',
       titleLayoutTable: 'Vue tableau',
-      titleLayoutGrid: 'Grille avatars'
+      titleLayoutGrid: 'Grille avatars',
+      localMachine: 'Cet appareil',
+      addRemoteLanOption: '+ Ajouter une machine LAN…',
+      titleSelectMachine: 'Choisir la machine pour le tableau de bord Tokens',
+      viewingRemote: (name) => `Vue distante · ${name}`,
+      backToLocal: 'Revenir en local',
+      retryBtn: 'Réessayer',
+      viewTokensBtn: 'Voir les tokens',
+      copyUrlBtn: "Copier l'URL",
+      copyTokenBtn: 'Copier le Token',
+      toastCopiedUrl: 'URL LAN copiée',
+      toastCopiedToken: 'Bearer Token copié',
+      toastCopyFailed: 'Impossible de copier dans le presse-papiers',
+      remoteErrUnauthorized: 'Bearer Token refusé (401) — vérifiez le jeton dans Modifier.',
+      remoteErrUpgrade: 'La machine distante exécute une version plus ancienne sans /tokens — mettez à jour vers v1.4.0+.',
+      remoteErrUnreachable: 'Pair LAN inaccessible — vérifiez que Orca Monitor tourne et que le point LAN est activé.',
+      peerBannerHint: 'Partage le moniteur matériel et le tableau Tokens sur le LAN (Bearer Token requis)'
     },
     es: {
       wideBtn: 'Amplia',
@@ -1144,7 +1256,23 @@
       titleCurveStyle: 'Curva suave',
       titleBarStyle: 'Gráfico de barras',
       titleLayoutTable: 'Vista de tabla',
-      titleLayoutGrid: 'Cuadrícula de avatares'
+      titleLayoutGrid: 'Cuadrícula de avatares',
+      localMachine: 'Este equipo',
+      addRemoteLanOption: '+ Añadir máquina LAN…',
+      titleSelectMachine: 'Cambiar máquina del panel de tokens',
+      viewingRemote: (name) => `Viendo remoto · ${name}`,
+      backToLocal: 'Volver a local',
+      retryBtn: 'Reintentar',
+      viewTokensBtn: 'Ver tokens',
+      copyUrlBtn: 'Copiar URL',
+      copyTokenBtn: 'Copiar Token',
+      toastCopiedUrl: 'URL LAN copiada',
+      toastCopiedToken: 'Bearer Token copiado',
+      toastCopyFailed: 'No se pudo copiar al portapapeles',
+      remoteErrUnauthorized: 'Bearer Token rechazado (401) — revisa el token en Editar.',
+      remoteErrUpgrade: 'La máquina remota usa una versión anterior sin /tokens — actualízala a v1.4.0+.',
+      remoteErrUnreachable: 'No se puede conectar al par LAN — comprueba que Orca Monitor esté activo y con LAN habilitado.',
+      peerBannerHint: 'Comparte telemetría de máquina y panel de tokens en LAN (requiere Bearer Token)'
     }
   };
 
@@ -1486,6 +1614,7 @@
     view: urlParams.get('view') === 'machines' ? 'machines' : 'tokens',
     range: urlParams.get('range') || '7d',
     agent: 'all',
+    source: urlParams.get('source') || 'local',
     metric: urlParams.get('metric') || 'tokens', // 'tokens' | 'speed' | 'cost' | 'hitRate'
     chartMode: urlParams.get('chart') || 'trend', // 'trend' | 'live' | 'heatmap'
     trendStyle: urlParams.get('style') === 'bar' ? 'bar' : 'curve', // 'curve' | 'bar'
@@ -1496,11 +1625,41 @@
     showAllRows: false,
     heroExpanded: urlParams.get('expand') === '1',
     expandedEntityKey: null,
-    avatars: {}, // botId -> data:image/...;base64,...
-    avatarsLoaded: false,
+    avatarsBySource: {}, // sourceId -> { botId -> data:image/...;base64,... }
+    avatarsLoadedBySource: {}, // sourceId -> boolean
     snapshot: null,
     loading: false
   };
+
+  function getActiveAvatars() {
+    return state.avatarsBySource[state.source] || {};
+  }
+
+  async function copyToClipboard(text) {
+    if (!text) return false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Fallback below for sandboxed frames
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
 
   let toastTimer = null;
   function showToast(msg, duration = 3500) {
@@ -1517,17 +1676,21 @@
   // ---------------------------------------------------------------------------
   let bootRetryCount = 0;
   let bootRetryTimer = null;
-  let lastAvatarAttempt = 0;
+  let lastAvatarAttemptBySource = {};
 
-  async function loadAvatarsOnce(force = false) {
-    if (state.avatarsLoaded && !force) return;
-    lastAvatarAttempt = Date.now();
+  async function loadAvatarsOnce(force = false, sourceId = state.source) {
+    const sid = sourceId || 'local';
+    if (state.avatarsLoadedBySource[sid] && !force) return;
+    lastAvatarAttemptBySource[sid] = Date.now();
     try {
-      const res = await bridge.request('monitor.getBotAvatars', {});
+      const res = await bridge.request('monitor.getBotAvatars', {
+        source: sid,
+        forceRefresh: force
+      });
       if (res && res.avatars) {
-        state.avatars = res.avatars;
-        state.avatarsLoaded = true;
-        if (state.snapshot && state.view === 'tokens') {
+        state.avatarsBySource[sid] = res.avatars;
+        state.avatarsLoadedBySource[sid] = true;
+        if (state.snapshot && state.source === sid && state.view === 'tokens') {
           renderActiveRibbon();
           renderBreakdown();
         }
@@ -1540,6 +1703,7 @@
   async function loadSnapshot(forceRefresh = false) {
     if (state.loading) return;
     state.loading = true;
+    const requestedSource = state.source || 'local';
     if (bootRetryTimer) {
       clearTimeout(bootRetryTimer);
       bootRetryTimer = null;
@@ -1550,13 +1714,16 @@
         bridge.request('monitor.getSnapshot', {
           range: state.range,
           agent: state.agent,
+          source: requestedSource,
           forceRefresh
         }),
-        loadAvatarsOnce(forceRefresh)
+        loadAvatarsOnce(forceRefresh, requestedSource)
       ]);
       bootRetryCount = 0;
       state.snapshot = snap;
+      if (snap.sourceId) state.source = snap.sourceId;
       applyStaticI18n();
+      syncSourceDropdown(snap.tokenSources || []);
       syncAgentDropdown(snap.availableAgents || []);
       renderAll();
     } catch (err) {
@@ -1585,15 +1752,25 @@
       if (!state.loading) void loadSnapshot(false);
       return;
     }
-    if (!state.avatarsLoaded && Date.now() - lastAvatarAttempt > 8000) {
-      void loadAvatarsOnce(false);
-    }
     const snap = state.snapshot;
+    // Always keep fleet / machines up-to-date regardless of active token source
+    if (tick.fleet) snap.fleet = tick.fleet;
+    if (tick.machines) snap.machines = tick.machines;
+
+    const tickSource = tick.sourceId || 'local';
+    if (tickSource !== state.source) {
+      if (state.view === 'machines') renderMachines();
+      return;
+    }
+
+    const lastAv = lastAvatarAttemptBySource[state.source] || 0;
+    if (!state.avatarsLoadedBySource[state.source] && Date.now() - lastAv > 8000) {
+      void loadAvatarsOnce(false, state.source);
+    }
+
     snap.generatedAt = tick.generatedAt;
     Object.assign(snap.summary, tick.summary);
     snap.activeStreams = tick.activeStreams || [];
-    snap.fleet = tick.fleet;
-    snap.machines = tick.machines || [];
 
     if (tick.speedPoint) {
       snap.speedSeries = snap.speedSeries || [];
@@ -1637,6 +1814,83 @@
     renderFooter();
   }
 
+  function syncSourceDropdown(sources) {
+    const sel = $('sourceSelect');
+    const wrap = $('sourceSelectWrap');
+    if (!sel) return;
+    const list = Array.isArray(sources) && sources.length
+      ? sources
+      : [{ id: 'local', name: t('localMachine'), kind: 'local', status: 'online', endpoint: null, hostname: null }];
+
+    sel.textContent = '';
+    for (const s of list) {
+      const o = document.createElement('option');
+      o.value = s.id;
+      if (s.kind === 'local') {
+        o.textContent = list.length > 1 && s.name ? `${t('localMachine')} (${s.name})` : t('localMachine');
+      } else {
+        o.textContent = s.status === 'offline' ? `${s.name} (${t('statusOffline')})` : s.name;
+      }
+      sel.appendChild(o);
+    }
+    const addOpt = document.createElement('option');
+    addOpt.value = '__add_remote__';
+    addOpt.textContent = t('addRemoteLanOption');
+    sel.appendChild(addOpt);
+
+    const hasSelected = list.some((s) => s.id === state.source);
+    sel.value = hasSelected ? state.source : 'local';
+    if (wrap) wrap.classList.toggle('is-remote', sel.value !== 'local');
+  }
+
+  function renderRemoteSourceBanner() {
+    const el = $('remoteSourceBanner');
+    const snap = state.snapshot;
+    if (!el || !snap || snap.sourceId === 'local') {
+      if (el) el.classList.add('is-hidden');
+      return;
+    }
+
+    const srcInfo = (snap.tokenSources || []).find((s) => s.id === snap.sourceId);
+    const endpoint = srcInfo?.endpoint || '';
+    const errRaw = snap.sourceError || '';
+    const isErr = Boolean(errRaw);
+
+    let errText = '';
+    if (isErr) {
+      if (errRaw.startsWith('peer_unauthorized:')) errText = t('remoteErrUnauthorized');
+      else if (errRaw.startsWith('peer_upgrade_required:')) errText = t('remoteErrUpgrade');
+      else errText = t('remoteErrUnreachable');
+    }
+
+    el.classList.remove('is-hidden');
+    el.classList.toggle('is-error', isErr);
+    el.innerHTML = `
+      <div class="remote-source-left">
+        <span class="remote-source-dot"></span>
+        <div class="remote-source-text">
+          <strong>${escHtml(t('viewingRemote')(snap.sourceName || snap.sourceId))}</strong>
+          ${endpoint ? `<span class="remote-source-endpoint mono">${escHtml(endpoint)}</span>` : ''}
+          ${isErr ? `<span>— ${escHtml(errText)}</span>` : ''}
+        </div>
+      </div>
+      <div class="remote-source-actions">
+        ${isErr ? `<button type="button" class="pill-btn is-compact" id="remoteRetryBtn">${escHtml(t('retryBtn'))}</button>` : ''}
+        <button type="button" class="pill-btn is-compact" id="remoteBackLocalBtn">${escHtml(t('backToLocal'))}</button>
+      </div>
+    `;
+
+    el.querySelector('#remoteRetryBtn')?.addEventListener('click', () => {
+      void loadSnapshot(true);
+    });
+    el.querySelector('#remoteBackLocalBtn')?.addEventListener('click', () => {
+      state.source = 'local';
+      state.agent = 'all';
+      state.expandedEntityKey = null;
+      void loadSnapshot(false);
+    });
+  }
+
   function syncAgentDropdown(agents) {
     const sel = $('agentSelect');
     if (!sel) return;
@@ -1661,7 +1915,9 @@
   // 6. Rendering — Header, Hero, Smooth Spline Charts, Heatmap, Avatars, Machines
   // ---------------------------------------------------------------------------
   function renderAll() {
+    syncSourceDropdown(state.snapshot?.tokenSources || []);
     renderHeaderLive();
+    renderRemoteSourceBanner();
     renderHero();
     renderChart();
     renderActiveRibbon();
@@ -2132,7 +2388,7 @@
       .slice(0, 8)
       .map((s) => {
         const running = s.state === 'running' || s.liveSpeedTps > 0;
-        const avSrc = s.entityKind === 'bot' ? state.avatars[s.entityId] : null;
+        const avSrc = s.entityKind === 'bot' ? getActiveAvatars()[s.entityId] : null;
         const iconHtml = avSrc
           ? `<img class="stream-avatar" src="${avSrc}" alt="" />`
           : `<span style="margin-left:3px;display:inline-flex;">${renderProviderLogoHtml(s.agent)}</span>`;
@@ -2167,7 +2423,7 @@
   }
 
   function renderBotAvatarHtml(bot, isLive) {
-    const src = state.avatars[bot.id];
+    const src = getActiveAvatars()[bot.id];
     const inner = src
       ? `<img class="avatar-img" src="${src}" alt="${escHtml(bot.name)}" loading="lazy" />`
       : `<div class="avatar-fallback" style="background:${fallbackGradient(bot.name)}">${escHtml(botInitials(bot.name))}</div>`;
@@ -2331,7 +2587,7 @@
                   <span>${sharePct >= 1 ? `${sharePct.toFixed(0)}%` : '<1%'} · ${escHtml(item.lastActiveAt ? fmtRelative(item.lastActiveAt) : `${fmtInt(item.requests)} req`)}</span>
                 </div>
               </button>
-              ${expanded ? renderDetailDrawer(item, item.workspaceId || null) : ''}
+              ${expanded ? renderDetailDrawer(item, state.source === 'local' ? item.workspaceId || null : null) : ''}
             </div>
           `;
         })
@@ -2417,7 +2673,7 @@
                 <span class="rank-time-val">${escHtml(item.lastActiveAt ? fmtRelative(item.lastActiveAt) : `${fmtInt(item.requests)} req`)}</span>
               </div>
             </button>
-            ${expanded ? renderDetailDrawer(item, item.workspaceId || null) : ''}
+            ${expanded ? renderDetailDrawer(item, state.source === 'local' ? item.workspaceId || null : null) : ''}
           </div>
         `;
       })
@@ -2565,9 +2821,26 @@
         const url = `http://${ip}:${s.peerTelemetryPort}/telemetry`;
         peerBanner.classList.remove('is-hidden');
         peerBanner.innerHTML = `
-          <span>${escHtml(t('peerBannerPrefix'))} <strong class="mono">${escHtml(url)}</strong></span>
-          <span class="mono">Token: ${escHtml(s.peerTelemetryToken.slice(0, 10))}…</span>
+          <div class="peer-banner-info">
+            <div class="peer-banner-line">
+              <span>${escHtml(t('peerBannerPrefix'))} <strong class="mono">${escHtml(url)}</strong></span>
+              <span class="mono">Token: ${escHtml(s.peerTelemetryToken.slice(0, 8))}…</span>
+            </div>
+            <div class="peer-banner-hint">${escHtml(t('peerBannerHint'))}</div>
+          </div>
+          <div class="peer-banner-actions">
+            <button type="button" class="pill-btn is-compact" id="copyPeerUrlBtn">${escHtml(t('copyUrlBtn'))}</button>
+            <button type="button" class="pill-btn is-compact is-accent" id="copyPeerTokenBtn">${escHtml(t('copyTokenBtn'))}</button>
+          </div>
         `;
+        peerBanner.querySelector('#copyPeerUrlBtn')?.addEventListener('click', async () => {
+          const ok = await copyToClipboard(url);
+          showToast(ok ? t('toastCopiedUrl') : t('toastCopyFailed'));
+        });
+        peerBanner.querySelector('#copyPeerTokenBtn')?.addEventListener('click', async () => {
+          const ok = await copyToClipboard(s.peerTelemetryToken);
+          showToast(ok ? t('toastCopiedToken') : t('toastCopyFailed'));
+        });
       } else {
         peerBanner.classList.add('is-hidden');
       }
@@ -2582,6 +2855,18 @@
     }
 
     grid.innerHTML = machines.map((m) => renderMachineCard(m)).join('');
+
+    grid.querySelectorAll('[data-view-tokens]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-view-tokens');
+        if (!id) return;
+        state.source = id;
+        state.agent = 'all';
+        state.expandedEntityKey = null;
+        switchToView('tokens');
+        void loadSnapshot(false);
+      });
+    });
 
     grid.querySelectorAll('[data-bind-machine]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2747,6 +3032,7 @@
             <div class="machine-specs mono">${escHtml(specParts.join(' · ') || 'Orca Node')}</div>
           </div>
           <div class="machine-head-actions">
+            ${m.probeMode === 'http' ? `<button type="button" class="pill-btn is-accent" data-view-tokens="${escHtml(m.id)}">${escHtml(t('viewTokensBtn'))}</button>` : ''}
             ${m.kind !== 'local' && !m.probeNote ? `<button type="button" class="pill-btn" data-bind-machine="${escHtml(m.id)}">${escHtml(t('editProbe'))}</button>` : ''}
             ${m.customConfigId ? `<button type="button" class="pill-btn" data-delete-custom="${escHtml(m.customConfigId)}">${escHtml(t('remove'))}</button>` : ''}
           </div>
@@ -2829,21 +3115,24 @@
     });
   }
 
+  function switchToView(view) {
+    state.view = view;
+    document.querySelectorAll('[data-view]').forEach((b) => {
+      const active = b.getAttribute('data-view') === view;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+    $('tokensView').classList.toggle('is-hidden', view !== 'tokens');
+    $('machinesView').classList.toggle('is-hidden', view !== 'machines');
+    $('tokenControls').classList.toggle('is-hidden', view !== 'tokens');
+    $('machineControls').classList.toggle('is-hidden', view !== 'machines');
+    if (view === 'tokens') renderChart();
+    else renderMachines();
+  }
+
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const view = btn.getAttribute('data-view');
-      state.view = view;
-      document.querySelectorAll('[data-view]').forEach((b) => {
-        const active = b.getAttribute('data-view') === view;
-        b.classList.toggle('is-active', active);
-        b.setAttribute('aria-selected', String(active));
-      });
-      $('tokensView').classList.toggle('is-hidden', view !== 'tokens');
-      $('machinesView').classList.toggle('is-hidden', view !== 'machines');
-      $('tokenControls').classList.toggle('is-hidden', view !== 'tokens');
-      $('machineControls').classList.toggle('is-hidden', view !== 'machines');
-      if (view === 'tokens') renderChart();
-      else renderMachines();
+      switchToView(btn.getAttribute('data-view'));
     });
   });
 
@@ -2855,6 +3144,23 @@
       document.querySelectorAll('[data-range]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-range') === r));
       void loadSnapshot(false);
     });
+  });
+
+  $('sourceSelect')?.addEventListener('change', (ev) => {
+    const val = ev.target.value;
+    if (val === '__add_remote__') {
+      ev.target.value = state.source || 'local';
+      switchToView('machines');
+      openMachineForm({ mode: 'http' });
+      return;
+    }
+    if (val === state.source) return;
+    state.source = val || 'local';
+    state.agent = 'all';
+    state.expandedEntityKey = null;
+    state.showAllRows = false;
+    $('sourceSelectWrap')?.classList.toggle('is-remote', state.source !== 'local');
+    void loadSnapshot(false);
   });
 
   $('agentSelect').addEventListener('change', (ev) => {
@@ -2937,7 +3243,8 @@
   $('wideBtn')?.addEventListener('click', async () => {
     try {
       const res = await bridge.request('monitor.openWideDashboard', {
-        locale: getLang()
+        locale: getLang(),
+        source: state.source
       });
       showToast(res.ok ? t('toastWideOpened') : res.message || t('toastWideOpened'));
     } catch (err) {
@@ -2951,6 +3258,7 @@
       const res = await bridge.request('monitor.exportCsv', {
         range: state.range,
         agent: state.agent,
+        source: state.source,
         kind
       });
       await bridge.saveCsv(res.filename, res.csv);
@@ -3048,7 +3356,9 @@
   bridge.onTick((tick) => applyLiveTick(tick));
   bridge.onSnapshot((snap) => {
     state.snapshot = snap;
+    if (snap.sourceId) state.source = snap.sourceId;
     applyStaticI18n();
+    syncAgentDropdown(snap.availableAgents || []);
     renderAll();
   });
 

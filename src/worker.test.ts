@@ -11,8 +11,10 @@ import {
   parseMacNetstat,
   parseMacVmStat
 } from './machine-collector'
+import { normalizePeerBaseUrl, RemotePeerTokenClient, resolvePeerEndpoint } from './peer-client'
 import { estimateCostUsd } from './pricing'
 import { TokenCollector } from './token-collector'
+import { WideDashboardServer } from './wide-server'
 import * as workerModule from './worker'
 
 afterEach(() => {
@@ -258,4 +260,200 @@ test('panel i18n covers all 8 languages with identical keys and follows Orca BCP
   assert.equal(normalizeLocale('fr-FR'), 'fr')
   assert.equal(normalizeLocale('es-419'), 'es')
   assert.equal(normalizeLocale('pt-BR'), 'en')
+})
+
+test('normalizePeerBaseUrl and resolvePeerEndpoint handle bare host, /telemetry, and /tokens URLs', () => {
+  assert.equal(normalizePeerBaseUrl('192.168.31.10:19680'), 'http://192.168.31.10:19680')
+  assert.equal(normalizePeerBaseUrl('http://192.168.31.10:19680/telemetry'), 'http://192.168.31.10:19680')
+  assert.equal(normalizePeerBaseUrl('http://192.168.31.10:19680/telemetry/'), 'http://192.168.31.10:19680')
+  assert.equal(normalizePeerBaseUrl('https://mac-mini.local:19680/tokens/tick'), 'https://mac-mini.local:19680')
+  assert.equal(resolvePeerEndpoint('http://192.168.31.10:19680/telemetry', '/tokens'), 'http://192.168.31.10:19680/tokens')
+  assert.equal(resolvePeerEndpoint('192.168.31.10:19680', '/avatars'), 'http://192.168.31.10:19680/avatars')
+})
+
+test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /avatars to another Orca Monitor worker', async () => {
+  const tmpRemote = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-monitor-remote-'))
+  const tmpClient = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-monitor-client-'))
+  const peerToken = 'test-lan-secret-token-1234567890'
+  let peerServer: WideDashboardServer | null = null
+
+  try {
+    // Prepare remote Mac Mini fixture with Codex JSONL usage + a mock bot avatar
+    const codexDir = path.join(tmpRemote, 'home', '.codex', 'sessions', '2026', '12', '13')
+    await fs.mkdir(codexDir, { recursive: true })
+    const nowIso = new Date().toISOString()
+    await fs.writeFile(
+      path.join(codexDir, 'rollout-remote.jsonl'),
+      [
+        JSON.stringify({ timestamp: nowIso, type: 'session_meta', payload: { id: 'rm-1', cwd: '/Users/dev/mac-app', model: 'gpt-5.3-codex' } }),
+        JSON.stringify({
+          timestamp: nowIso,
+          type: 'event_msg',
+          payload: {
+            type: 'token_count',
+            info: { total_token_usage: { input_tokens: 40000, cached_input_tokens: 30000, output_tokens: 2500, total_tokens: 42500 } }
+          }
+        })
+      ].join('\n')
+    )
+
+    const remoteTokens = new TokenCollector({ orcaDataDir: path.join(tmpRemote, 'orca'), homeDir: path.join(tmpRemote, 'home') })
+    await remoteTokens.refreshAll(true)
+    const remoteMachines = new MachineCollector({ orcaDataDir: path.join(tmpRemote, 'orca'), isRemoteProbeEnabled: () => false })
+    await remoteMachines.sampleAll(true)
+
+    const remoteUsage = remoteTokens.buildUsageView('7d', 'all')
+    peerServer = new WideDashboardServer({
+      getSnapshot: async () => {
+        throw new Error('not used')
+      },
+      getBotAvatars: async () => ({ sourceId: 'local', avatars: { 'bot-remote-1': 'data:image/png;base64,AAAA' } }),
+      saveCustomMachine: async () => {
+        throw new Error('not used')
+      },
+      deleteCustomMachine: async () => {
+        throw new Error('not used')
+      },
+      probeMachinesNow: async () => ({ ok: true, generatedAt: Date.now() }),
+      openWorkspace: async () => ({ ok: false }),
+      exportCsv: async () => ({ filename: 'x.csv', csv: '' }),
+      getPeerTelemetry: () => remoteMachines.getLocalTelemetryForPeer(),
+      getPeerTokenSnapshot: async (opts) => {
+        const view = remoteTokens.buildUsageView(opts.range || '7d', opts.agent || 'all')
+        return {
+          schemaVersion: 1,
+          generatedAt: Date.now(),
+          hostname: 'Mac-Mini-M4',
+          range: opts.range || '7d',
+          agentFilter: opts.agent || 'all',
+          availableAgents: view.availableAgents,
+          summary: view.summary,
+          trends: view.trends,
+          heatmap: view.heatmap,
+          speedSeries: view.speedSeries,
+          bots: view.bots,
+          projects: view.projects,
+          models: view.models,
+          activeStreams: view.activeStreams
+        }
+      },
+      getPeerTokenTick: async (opts) => {
+        const speedPoint = await remoteTokens.sampleLiveSpeed()
+        const view = remoteTokens.buildUsageView(opts.range || '7d', opts.agent || 'all')
+        return {
+          schemaVersion: 1,
+          generatedAt: Date.now(),
+          hostname: 'Mac-Mini-M4',
+          summary: {
+            totalTokens: view.summary.totalTokens,
+            liveSpeedTps: view.summary.liveSpeedTps,
+            liveOutputSpeedTps: view.summary.liveOutputSpeedTps,
+            avgSpeedTps: view.summary.avgSpeedTps,
+            peakSpeedTps: view.summary.peakSpeedTps,
+            activeStreams: view.summary.activeStreams,
+            costUsd: view.summary.costUsd,
+            requests: view.summary.requests,
+            cacheHitRate: view.summary.cacheHitRate
+          },
+          speedPoint,
+          activeStreams: view.activeStreams,
+          botLive: [],
+          projectLive: []
+        }
+      },
+      getPeerBotAvatars: async () => ({ avatars: { 'bot-remote-1': 'data:image/png;base64,AAAA' } })
+    })
+
+    // Bind ephemeral port on peer server
+    await peerServer.syncPeerTelemetryServer(true, 0, peerToken)
+    const peerPort = peerServer.getPeerServerPort()
+    assert.ok(peerPort > 0, 'Expected peer telemetry server to listen on an ephemeral port')
+
+    // Mount client worker (simulating Windows PC viewing Mac Mini over LAN)
+    let savedCustom: import('./types').CustomMachineConfig[] = []
+    const clientTokens = new TokenCollector({ orcaDataDir: tmpClient, homeDir: tmpClient })
+    const clientMachines = new MachineCollector({
+      orcaDataDir: tmpClient,
+      isRemoteProbeEnabled: () => true,
+      getCustomMachines: () => savedCustom
+    })
+    const clientAvatars = new BotAvatarLoader({ orcaDataDir: tmpClient, homeDir: tmpClient })
+    workerModule.setWorkerDepsForTest({
+      tokenCollector: clientTokens,
+      machineCollector: clientMachines,
+      avatarLoader: clientAvatars,
+      disablePolling: true
+    })
+
+    const host = mockHost({
+      results: {
+        'project.list': { projects: [] },
+        'workspace.list': { workspaces: [], truncated: false },
+        'agents.list': { agents: [] },
+        'agent.listSessions': { sessions: [], truncated: false }
+      }
+    })
+    const clientWorker = await mountWorker(workerModule, { host })
+
+    // Register Mac Mini LAN peer
+    const saved = await clientWorker.request('monitor.saveCustomMachine', {
+      id: 'mac-mini',
+      name: 'Mac Mini',
+      mode: 'http',
+      target: `http://127.0.0.1:${peerPort}/telemetry`,
+      token: peerToken
+    })
+    savedCustom = saved.machines
+
+    // Refresh local snapshot first -> should advertise Mac Mini in tokenSources
+    const localSnap = await clientWorker.request('monitor.getSnapshot', { range: '7d', source: 'local', forceRefresh: true })
+    assert.equal(localSnap.sourceId, 'local')
+    assert.equal(localSnap.summary.totalTokens, 0)
+    assert.ok(localSnap.tokenSources.some((s) => s.id === 'custom:mac-mini' && s.status === 'online'))
+
+    // Switch Token Dashboard to Mac Mini -> receives Mac Mini's 42,500 tokens & project!
+    const remoteSnap = await clientWorker.request('monitor.getSnapshot', { range: '7d', source: 'custom:mac-mini' })
+    assert.equal(remoteSnap.sourceId, 'custom:mac-mini')
+    assert.equal(remoteSnap.sourceName, 'Mac Mini')
+    assert.equal(remoteSnap.sourceKind, 'lan-http')
+    assert.equal(remoteSnap.sourceError, null)
+    assert.equal(remoteSnap.summary.totalTokens, remoteUsage.summary.totalTokens)
+    assert.equal(remoteSnap.summary.totalTokens, 42500)
+    assert.ok(remoteSnap.projects.some((p) => p.name === 'mac-app'))
+
+    // Fetch remote bot avatars over LAN
+    const remoteAv = await clientWorker.request('monitor.getBotAvatars', { source: 'custom:mac-mini' })
+    assert.equal(remoteAv.sourceId, 'custom:mac-mini')
+    assert.equal(remoteAv.avatars['bot-remote-1'], 'data:image/png;base64,AAAA')
+
+    // Export CSV for remote peer includes host slug in filename
+    const csv = await clientWorker.request('monitor.exportCsv', { range: '7d', source: 'custom:mac-mini', kind: 'projects' })
+    assert.ok(csv.filename.includes('mac-mini-projects-'))
+    assert.ok(csv.csv.includes('mac-app'))
+
+    // Direct tick client check & unauthorized token rejection check
+    const directClient = new RemotePeerTokenClient()
+    const tick = await directClient.fetchTokenTick(
+      { id: 'custom:mac-mini', name: 'Mac Mini', target: `http://127.0.0.1:${peerPort}/telemetry`, token: peerToken },
+      { range: '7d', agent: 'all' },
+      3000
+    )
+    assert.equal(tick.summary.totalTokens, 42500)
+
+    await assert.rejects(
+      () =>
+        directClient.fetchTokenSnapshot(
+          { id: 'custom:mac-mini', name: 'Mac Mini', target: `http://127.0.0.1:${peerPort}/telemetry`, token: 'wrong-token' },
+          { range: '7d', agent: 'all' },
+          3000
+        ),
+      /Unauthorized/
+    )
+
+    await clientWorker.deactivate()
+  } finally {
+    if (peerServer) await peerServer.close()
+    await fs.rm(tmpRemote, { recursive: true, force: true })
+    await fs.rm(tmpClient, { recursive: true, force: true })
+  }
 })

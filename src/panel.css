@@ -426,6 +426,106 @@ body.is-wide .topbar {
   width: 148px;
 }
 
+.source-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.source-icon {
+  position: absolute;
+  left: 8px;
+  color: var(--text-3);
+  pointer-events: none;
+  transition: color 140ms var(--ease-t3);
+}
+
+.source-select {
+  padding-left: 25px;
+  max-width: 172px;
+}
+
+.source-select-wrap.is-remote .source-icon {
+  color: var(--chart-usage);
+}
+
+.source-select-wrap.is-remote .source-select {
+  border-color: color-mix(in srgb, var(--chart-usage) 48%, var(--border));
+  background: color-mix(in srgb, var(--chart-usage) 9%, var(--bg-card));
+}
+
+.remote-source-banner {
+  margin: 10px 14px 10px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--chart-usage) 36%, var(--border));
+  background: color-mix(in srgb, var(--chart-usage) 8%, var(--bg-card));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--text-1);
+}
+
+body.is-wide .remote-source-banner {
+  margin: 12px 24px 10px;
+}
+
+.remote-source-banner.is-error {
+  border-color: color-mix(in srgb, var(--danger) 42%, var(--border));
+  background: color-mix(in srgb, var(--danger) 9%, var(--bg-card));
+}
+
+.remote-source-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.remote-source-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--chart-usage);
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--chart-usage) 22%, transparent);
+}
+
+.remote-source-banner.is-error .remote-source-dot {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent);
+}
+
+.remote-source-text {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.remote-source-endpoint {
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.remote-source-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pill-btn.is-compact {
+  height: 23px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
 /* ==================== MAIN SCROLL ==================== */
 .main-scroll {
   flex: 1;
@@ -1929,15 +2029,41 @@ body.is-wide .machine-form-drawer {
   margin: 12px 14px 0;
   padding: 9px 13px;
   border-radius: 9px;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
+  border: 1px solid color-mix(in srgb, var(--chart-usage) 32%, var(--border));
+  background: color-mix(in srgb, var(--chart-usage) 6%, var(--bg-card));
   font-size: 11px;
   color: var(--text-2);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.peer-banner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.peer-banner-line {
+  display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.peer-banner-hint {
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.peer-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 body.is-wide .peer-banner {
   margin: 14px 24px 0;

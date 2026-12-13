@@ -74,7 +74,7 @@
 | **📈 Smooth Monotone Charts & Heatmap** | Fritsch–Carlson monotone cubic Bezier spline area charts (with one-click Curve / Bar toggle), interactive glass hover tooltips, expandable input / output / cache-write / cache-read breakdown drawer, and 53-week GitHub-style activity heatmap. |
 | **🎨 Real Bot Avatars & Brand Logos** | Automatically loads your Orca bot avatars (`~/.orca/bots/*/avatar.*`) and renders crisp inline vector brand logos for **Antigravity**, **Codex (OpenAI)**, **Claude**, **Gemini**, and **OpenCode**. |
 | **🗂 Clean Table & Bento Grid Layouts** | Designed for large bot fleets (18+ bots): single-surface hairline table with a Top-5 proportional stacked bar, Top-8 pagination, instant search/sort, expandable detail drawers, and a one-click **Bento Avatar Grid** view. |
-| **🖥 Multi-Machine Resource Monitor** | Live **CPU, Memory, Network (↓/↑), and Disk (usage + I/O + IOPS)** across your local machine (macOS / Linux / Windows), Orca SSH & WSL targets (`orca host list`), saved remote Orca environments (`orca environment list`), paired Orca devices (`orca-devices.json`), and custom SSH / LAN HTTP telemetry peers — plus Orca App & per-worktree memory breakdown (`orca diagnostics memory`). |
+| **🖥 Multi-Machine Resource & Remote Token Monitor** | Live **CPU, Memory, Network (↓/↑), and Disk (usage + I/O + IOPS)** across your local machine (macOS / Linux / Windows), Orca SSH & WSL targets (`orca host list`), saved remote Orca environments (`orca environment list`), paired Orca devices (`orca-devices.json`), and custom SSH / LAN HTTP telemetry peers — **plus switch your Token Dashboard to any connected LAN machine** (e.g., inspect your Mac Mini's bots, real avatars, live `tok/s`, and trends straight from Windows!). |
 | **🌍 Auto-Follows Orca Language (8 Locales)** | Automatically tracks `window.orca.locale` live with zero configuration across **English, 简体中文, 繁體中文, 日本語, 한국어, Deutsch, Français, and Español**. |
 | **🖼 Sidebar + Full-Width Wide Dashboard** | Responsive right-sidebar panel plus a one-click **Wide** button (`Orca Monitor: Open Wide Dashboard`) that opens a full-width dashboard tab inside Orca over a session-token-authenticated loopback server (`127.0.0.1`). |
 | **📦 Zero Dependencies & CSV Export** | Pure TypeScript + vanilla HTML/CSS/SVG with zero runtime npm packages and zero build step. Export bot, project, or model breakdowns to CSV in one click. |
@@ -164,9 +164,13 @@ Orca Monitor automatically discovers machines connected to your Orca setup:
 1. **Local Machine** — zero setup on macOS (`vm_stat`, `netstat`, `df`, `iostat`, `ps`), Linux (`/proc/stat`, `/proc/meminfo`, `/proc/net/dev`, `/proc/diskstats`, `df`), and Windows, including **Orca App & per-worktree RAM diagnostics** (`orca diagnostics memory`).
 2. **SSH & WSL Hosts** — automatically discovered from `orca host list` and probed non-interactively (`BatchMode=yes`).
 3. **Remote Orca Environments** — discovered from `orca environment list`.
-4. **Paired Orca Devices & Cross-Platform LAN Peers** — paired devices from `orca-devices.json` appear automatically. Click **Bind Probe** to connect either:
-   - **SSH Mode** (Linux / macOS): enter an SSH config alias or `user@host`.
-   - **LAN Telemetry HTTP Mode** (Windows / macOS / Linux): on the remote machine, enable **Expose LAN Telemetry Endpoint** in *Settings → Plugins → Orca Monitor*, then paste its `http://<lan-ip>:19680/telemetry` URL and Bearer Token.
+4. **Paired Orca Devices & Cross-Platform LAN Peers (Hardware + Token Dashboard)** — paired devices from `orca-devices.json` appear automatically. Click **Bind Probe** (or **+ Add Remote LAN Machine…** in the Token Dashboard machine switcher) to connect:
+   - **SSH Mode** (Linux / macOS): enter an SSH config alias or `user@host` for CPU / RAM / Network / Disk.
+   - **LAN Telemetry & Token HTTP Mode** (Windows ↔ macOS ↔ Linux):
+     1. On the remote host (e.g. **Mac Mini**), enable **Expose LAN Telemetry & Token Endpoint** in *Settings → Plugins → Orca Monitor*.
+     2. Open the **Machines** tab on the host and click **Copy URL** & **Copy Token** in the LAN banner.
+     3. On your viewer machine (e.g. **Windows**), paste the URL & Bearer Token in **Add Machine** (`LAN Telemetry HTTP`) and click **Save & Probe**.
+     4. Switch to that machine from the **Token Dashboard machine selector** (or click **View Tokens** on its machine card) to browse its bots, real avatars, projects, models, trends, heatmap, and live `tok/s` in real time — and export its CSV!
 
 ---
 
@@ -220,7 +224,7 @@ Orca Monitor is **100% local-first** and sends zero telemetry to any external se
 - **Read-only data access**: Orca SQLite databases are opened strictly in `{ readOnly: true }` mode; Codex/Claude JSONL files are read incrementally from disk.
 - **Zero external network inside panels**: All SVG brand logos, charts, CSS, and bot avatars are rendered locally inside Orca's sandboxed frame.
 - **Authenticated loopback Wide Server**: Binds strictly to `127.0.0.1` on an ephemeral port and requires a random per-session token on every HTML, API, and SSE request.
-- **Opt-in LAN Telemetry**: Disabled by default (`enablePeerTelemetryServer: false`); when explicitly enabled, every `/telemetry` request requires a 128-bit Bearer Token.
+- **Opt-in LAN Telemetry & Token Endpoint**: Disabled by default (`enablePeerTelemetryServer: false`); when explicitly enabled, every `/telemetry`, `/tokens`, `/tokens/tick`, and `/avatars` request requires a 128-bit Bearer Token.
 
 ### Requested Capabilities
 

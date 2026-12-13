@@ -10,12 +10,12 @@ import type {
 declare module 'orca' {
   interface PluginRequests {
     'monitor.getSnapshot': {
-      input?: { range?: RangePreset; agent?: string; forceRefresh?: boolean }
+      input?: { range?: RangePreset; agent?: string; source?: string; forceRefresh?: boolean }
       output: DashboardSnapshot
     }
     'monitor.getBotAvatars': {
-      input?: Record<string, never>
-      output: { avatars: Record<string, string> }
+      input?: { source?: string; forceRefresh?: boolean }
+      output: { sourceId: string; avatars: Record<string, string> }
     }
     'monitor.saveCustomMachine': {
       input: {
@@ -37,7 +37,7 @@ declare module 'orca' {
       output: { ok: true; generatedAt: number }
     }
     'monitor.openWideDashboard': {
-      input?: { locale?: string }
+      input?: { locale?: string; source?: string }
       output: { ok: boolean; url: string | null; message: string }
     }
     'monitor.openWorkspace': {
@@ -45,7 +45,7 @@ declare module 'orca' {
       output: { ok: boolean; message?: string }
     }
     'monitor.exportCsv': {
-      input: { range?: RangePreset; agent?: string; kind: 'bots' | 'projects' | 'models' }
+      input: { range?: RangePreset; agent?: string; source?: string; kind: 'bots' | 'projects' | 'models' }
       output: { filename: string; csv: string }
     }
   }

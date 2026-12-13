@@ -7,11 +7,18 @@ import * as http from 'node:http'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { PeerTelemetryResponse } from './machine-collector'
-import type { CustomMachineConfig, DashboardSnapshot, LiveTickPayload, RangePreset } from './types'
+import type {
+  CustomMachineConfig,
+  DashboardSnapshot,
+  LiveTickPayload,
+  PeerTokenSnapshot,
+  PeerTokenTickResponse,
+  RangePreset
+} from './types'
 
 export interface WideServerHandlers {
-  getSnapshot(opts: { range?: RangePreset; agent?: string; forceRefresh?: boolean }): Promise<DashboardSnapshot>
-  getBotAvatars(): Promise<{ avatars: Record<string, string> }>
+  getSnapshot(opts: { range?: RangePreset; agent?: string; source?: string; forceRefresh?: boolean }): Promise<DashboardSnapshot>
+  getBotAvatars(opts?: { source?: string; forceRefresh?: boolean }): Promise<{ sourceId: string; avatars: Record<string, string> }>
   saveCustomMachine(input: {
     id?: string
     name: string
@@ -23,8 +30,11 @@ export interface WideServerHandlers {
   deleteCustomMachine(id: string): Promise<{ ok: true; machines: CustomMachineConfig[] }>
   probeMachinesNow(): Promise<{ ok: true; generatedAt: number }>
   openWorkspace(workspaceId: string): Promise<{ ok: boolean; message?: string }>
-  exportCsv(opts: { range?: RangePreset; agent?: string; kind: 'bots' | 'projects' | 'models' }): Promise<{ filename: string; csv: string }>
+  exportCsv(opts: { range?: RangePreset; agent?: string; source?: string; kind: 'bots' | 'projects' | 'models' }): Promise<{ filename: string; csv: string }>
   getPeerTelemetry(): PeerTelemetryResponse | null
+  getPeerTokenSnapshot(opts: { range?: RangePreset; agent?: string; forceRefresh?: boolean }): Promise<PeerTokenSnapshot>
+  getPeerTokenTick(opts: { range?: RangePreset; agent?: string }): Promise<PeerTokenTickResponse>
+  getPeerBotAvatars(): Promise<{ avatars: Record<string, string> }>
 }
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -71,15 +81,19 @@ export class WideDashboardServer {
     this.srcDir = path.dirname(fileURLToPath(import.meta.url))
   }
 
-  getWideUrl(locale?: string): string | null {
+  getWideUrl(opts?: { locale?: string; source?: string } | string): string | null {
     if (!this.server || !this.port) return null
-    const langParam = locale ? `&lang=${encodeURIComponent(locale)}` : ''
-    return `http://127.0.0.1:${this.port}/panel.html?token=${this.sessionToken}&mode=wide${langParam}`
+    const locale = typeof opts === 'string' ? opts : opts?.locale
+    const source = typeof opts === 'string' ? undefined : opts?.source
+    const qs = new URLSearchParams({ token: this.sessionToken, mode: 'wide' })
+    if (locale) qs.set('lang', locale)
+    if (source && source !== 'local') qs.set('source', source)
+    return `http://127.0.0.1:${this.port}/panel.html?${qs.toString()}`
   }
 
-  async ensureWideServer(locale?: string): Promise<string> {
+  async ensureWideServer(opts?: { locale?: string; source?: string } | string): Promise<string> {
     if (this.server && this.port) {
-      return this.getWideUrl(locale)!
+      return this.getWideUrl(opts)!
     }
 
     const server = http.createServer((req, res) => {
@@ -100,7 +114,7 @@ export class WideDashboardServer {
     })
 
     this.server = server
-    return this.getWideUrl(locale)!
+    return this.getWideUrl(opts)!
   }
 
   broadcastTick(payload: LiveTickPayload): void {
@@ -131,21 +145,7 @@ export class WideDashboardServer {
     }
 
     const server = http.createServer((req, res) => {
-      const auth = String(req.headers.authorization || '')
-      if (auth !== `Bearer ${token}`) {
-        res.writeHead(401, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ error: 'unauthorized' }))
-        return
-      }
-      const reqUrl = new URL(req.url || '/', 'http://127.0.0.1')
-      if (req.method === 'GET' && reqUrl.pathname === '/telemetry') {
-        const data = this.handlers.getPeerTelemetry()
-        res.writeHead(data ? 200 : 503, { 'Content-Type': 'application/json; charset=utf-8' })
-        res.end(JSON.stringify(data ?? { error: 'not_ready' }))
-        return
-      }
-      res.writeHead(404, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ error: 'not_found' }))
+      void this.handlePeerRequest(req, res, token)
     })
 
     try {
@@ -153,10 +153,79 @@ export class WideDashboardServer {
         server.on('error', reject)
         server.listen(port, '0.0.0.0', () => resolve())
       })
+      const addr = server.address()
       this.peerServer = server
-      this.peerPort = port
+      this.peerPort = addr && typeof addr === 'object' ? addr.port : port
     } catch {
       // Port busy or unavailable; keep running cleanly
+    }
+  }
+
+  getPeerServerPort(): number {
+    return this.peerPort
+  }
+
+  private async handlePeerRequest(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    token: string
+  ): Promise<void> {
+    const auth = String(req.headers.authorization || '')
+    if (auth !== `Bearer ${token}`) {
+      res.writeHead(401, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: 'unauthorized' }))
+      return
+    }
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1')
+    const pathname = reqUrl.pathname.replace(/\/+$/, '') || '/'
+    if (req.method !== 'GET') {
+      res.writeHead(405, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: 'method_not_allowed' }))
+      return
+    }
+
+    try {
+      if (pathname === '/telemetry') {
+        const data = this.handlers.getPeerTelemetry()
+        res.writeHead(data ? 200 : 503, { 'Content-Type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify(data ? { ...data, supportsTokenDashboard: true } : { error: 'not_ready' }))
+        return
+      }
+      if (pathname === '/tokens') {
+        const rangeParam = reqUrl.searchParams.get('range') as RangePreset | null
+        const agentParam = reqUrl.searchParams.get('agent') || 'all'
+        const forceRefresh = reqUrl.searchParams.get('forceRefresh') === '1'
+        const data = await this.handlers.getPeerTokenSnapshot({
+          range: rangeParam || '7d',
+          agent: agentParam,
+          forceRefresh
+        })
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify(data))
+        return
+      }
+      if (pathname === '/tokens/tick') {
+        const rangeParam = reqUrl.searchParams.get('range') as RangePreset | null
+        const agentParam = reqUrl.searchParams.get('agent') || 'all'
+        const data = await this.handlers.getPeerTokenTick({
+          range: rangeParam || '7d',
+          agent: agentParam
+        })
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify(data))
+        return
+      }
+      if (pathname === '/avatars') {
+        const data = await this.handlers.getPeerBotAvatars()
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify(data))
+        return
+      }
+      res.writeHead(404, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: 'not_found' }))
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }))
     }
   }
 
@@ -219,10 +288,14 @@ export class WideDashboardServer {
           output = await this.handlers.getSnapshot({
             range: input?.range as RangePreset | undefined,
             agent: input?.agent as string | undefined,
+            source: typeof input?.source === 'string' ? input.source : undefined,
             forceRefresh: Boolean(input?.forceRefresh)
           })
         } else if (name === 'monitor.getBotAvatars') {
-          output = await this.handlers.getBotAvatars()
+          output = await this.handlers.getBotAvatars({
+            source: typeof input?.source === 'string' ? input.source : undefined,
+            forceRefresh: Boolean(input?.forceRefresh)
+          })
         } else if (name === 'monitor.saveCustomMachine') {
           output = await this.handlers.saveCustomMachine(
             input as Parameters<WideServerHandlers['saveCustomMachine']>[0]
@@ -237,6 +310,7 @@ export class WideDashboardServer {
           output = await this.handlers.exportCsv({
             range: input?.range as RangePreset | undefined,
             agent: input?.agent as string | undefined,
+            source: typeof input?.source === 'string' ? input.source : undefined,
             kind: (input?.kind as 'bots' | 'projects' | 'models') || 'bots'
           })
         } else {

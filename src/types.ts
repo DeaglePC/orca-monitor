@@ -276,8 +276,50 @@ export interface MonitorSettingsSnapshot {
   peerTelemetryToken: string | null
 }
 
+export interface TokenSourceInfo {
+  id: string // 'local' or remote machine id (e.g. 'paired:...', 'custom:...', 'env:...')
+  name: string
+  kind: 'local' | 'lan-http'
+  status: 'online' | 'offline' | 'unknown'
+  endpoint: string | null
+  hostname: string | null
+}
+
+export interface PeerTokenSnapshot {
+  schemaVersion: 1
+  generatedAt: number
+  hostname: string
+  range: RangePreset
+  agentFilter: string
+  availableAgents: string[]
+  summary: TokenSummary
+  trends: TrendBucket[]
+  heatmap: HeatmapDay[]
+  speedSeries: SpeedSample[]
+  bots: BotUsageRow[]
+  projects: ProjectUsageRow[]
+  models: ModelUsageRow[]
+  activeStreams: ActiveStreamItem[]
+}
+
+export interface PeerTokenTickResponse {
+  schemaVersion: 1
+  generatedAt: number
+  hostname: string
+  summary: LiveTickPayload['summary']
+  speedPoint: SpeedSample
+  activeStreams: ActiveStreamItem[]
+  botLive: LiveTickPayload['botLive']
+  projectLive: LiveTickPayload['projectLive']
+}
+
 export interface DashboardSnapshot {
   generatedAt: number
+  sourceId: string
+  sourceName: string
+  sourceKind: 'local' | 'lan-http'
+  sourceError: string | null
+  tokenSources: TokenSourceInfo[]
   range: RangePreset
   agentFilter: string // 'all' | 'antigravity' | 'codex' | 'claude' | ...
   availableAgents: string[]
@@ -298,6 +340,7 @@ export interface DashboardSnapshot {
 
 export interface LiveTickPayload {
   generatedAt: number
+  sourceId: string
   summary: Pick<
     TokenSummary,
     | 'totalTokens'
