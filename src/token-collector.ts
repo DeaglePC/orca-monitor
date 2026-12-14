@@ -785,8 +785,8 @@ export class TokenCollector {
       }
     }
 
-    const buildEntityComposition = (agg: EntityAgg | undefined): TokenComposition | undefined => {
-      if (!agg || agg.totalTokens <= 0) return undefined
+    const buildEntityComposition = (agg: EntityAgg | undefined): TokenComposition | null => {
+      if (!agg || agg.totalTokens <= 0) return null
       if (agg.compAttributed > 0) {
         return scaleCompositionToTarget(
           [agg.compTool, agg.compReasoning, agg.compLlm, agg.compUser, agg.compSystem],
@@ -794,7 +794,7 @@ export class TokenCollector {
           agg.compToolCalls
         )
       }
-      return undefined
+      return null
     }
 
     // Build Bot rows (include all known Orca bots even if 0 in selected range, unless agentFilter excludes them)

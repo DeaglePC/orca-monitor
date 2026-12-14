@@ -81,7 +81,7 @@ export interface BotUsageRow {
   lastActiveAt: number | null
   sparkline: number[]
   outputEstimated: boolean
-  composition?: TokenComposition
+  composition: TokenComposition | null
 }
 
 export interface ProjectUsageRow {
@@ -111,7 +111,7 @@ export interface ProjectUsageRow {
   lastActiveAt: number | null
   sparkline: number[]
   outputEstimated: boolean
-  composition?: TokenComposition
+  composition: TokenComposition | null
 }
 
 export interface ModelUsageRow {
@@ -324,7 +324,7 @@ export interface PeerTokenSnapshot {
   agentFilter: string
   availableAgents: string[]
   summary: TokenSummary
-  breakdown?: TokenBreakdownSummary
+  breakdown?: TokenBreakdownSummary | null
   trends: TrendBucket[]
   heatmap: HeatmapDay[]
   speedSeries: SpeedSample[]
@@ -356,7 +356,7 @@ export interface DashboardSnapshot {
   agentFilter: string // 'all' | 'antigravity' | 'codex' | 'claude' | ...
   availableAgents: string[]
   summary: TokenSummary
-  breakdown?: TokenBreakdownSummary
+  breakdown: TokenBreakdownSummary | null
   trends: TrendBucket[]
   heatmap: HeatmapDay[]
   speedSeries: SpeedSample[]

@@ -619,6 +619,31 @@ test('TokenCollector attributes token composition across tool calls, reasoning, 
     const codexProj = view.projects.find((p) => p.name === 'comp-codex')
     assert.ok(codexProj && codexProj.composition && codexProj.composition.totalAttributed === 100_000)
     assert.equal(codexProj.composition.toolCallCount, 1)
+
+    // Strict JSON check: zero undefined / NaN / Infinity values anywhere (Orca IPC rejects non-JSON)
+    const assertStrictJson = (val: unknown, loc = 'root'): void => {
+      if (val === null) return
+      const kind = typeof val
+      if (kind === 'string' || kind === 'boolean') return
+      if (kind === 'number') {
+        assert.ok(Number.isFinite(val), `Non-finite number at ${loc}: ${String(val)}`)
+        return
+      }
+      assert.equal(kind, 'object', `Non-JSON value (${kind}) at ${loc}`)
+      if (Array.isArray(val)) {
+        val.forEach((item, idx) => assertStrictJson(item, `${loc}[${idx}]`))
+        return
+      }
+      for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+        assert.notEqual(v, undefined, `Own property with undefined value at ${loc}.${k}`)
+        assertStrictJson(v, `${loc}.${k}`)
+      }
+    }
+
+    assertStrictJson(view, 'usageView')
+    // Also verify empty/zero-token range returns strict JSON (composition: null, never undefined)
+    const emptyView = collector.buildUsageView('today', 'nonexistent-agent')
+    assertStrictJson(emptyView, 'emptyView')
   } finally {
     await fs.rm(tmpBase, { recursive: true, force: true })
   }

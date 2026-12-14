@@ -287,7 +287,7 @@ export default function activate(orca: OrcaWorkerApi): void {
           agentFilter: activeAgent,
           availableAgents: remoteSnap.availableAgents || [],
           summary: remoteSnap.summary,
-          breakdown: remoteSnap.breakdown,
+          breakdown: remoteSnap.breakdown ?? null,
           trends: remoteSnap.trends || [],
           heatmap: remoteSnap.heatmap || [],
           speedSeries: remoteSnap.speedSeries || [],
@@ -315,6 +315,7 @@ export default function activate(orca: OrcaWorkerApi): void {
           agentFilter: activeAgent,
           availableAgents: [],
           summary: emptyTokenSummary(),
+          breakdown: null,
           trends: [],
           heatmap: [],
           speedSeries: [],
@@ -711,15 +712,20 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   })
 
+  function toStrictJson<T>(value: T): T {
+    return JSON.parse(JSON.stringify(value)) as T
+  }
+
   orca.panels.handle('monitor.getSnapshot', async (input) => {
     await ready
     try {
-      return await buildSnapshot({
+      const snap = await buildSnapshot({
         range: input?.range,
         agent: input?.agent,
         source: input?.source,
         forceRefresh: input?.forceRefresh
       })
+      return toStrictJson(snap)
     } catch (err) {
       orca.log(`getSnapshot error: ${err instanceof Error ? err.message : String(err)}`)
       throw err
@@ -774,7 +780,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.commands.register('pulse-monitor.refresh', async () => {
     await ready
-    const snap = await buildSnapshot({ forceRefresh: true })
+    const snap = toStrictJson(await buildSnapshot({ forceRefresh: true }))
     orca.panels.post('monitor.snapshot', snap)
     return `Refreshed ${snap.bots.length} bots, ${snap.projects.length} projects, ${snap.machines.length} machines.`
   })
