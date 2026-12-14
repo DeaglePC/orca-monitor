@@ -257,7 +257,23 @@
       remoteErrUnauthorized: 'Bearer Token rejected (401) — verify the token in Edit Probe.',
       remoteErrUpgrade: 'Remote machine is running an older Orca Monitor without /tokens support — update it to v1.4.0+.',
       remoteErrUnreachable: 'Cannot reach remote LAN peer — check that Orca Monitor is running and LAN Endpoint is enabled.',
-      peerBannerHint: 'Shares Machine Telemetry & Token Dashboard over LAN (Bearer Token required)'
+      peerBannerHint: 'Shares Machine Telemetry & Token Dashboard over LAN (Bearer Token required)',
+      compTitle: 'Token Share',
+      compModeContent: 'By Source',
+      compModeBilling: 'Billing',
+      compModeTools: 'Top Tools',
+      compToolCalls: 'Tool Calls',
+      compReasoning: 'Reasoning',
+      compLlmOutput: 'LLM Output',
+      compUserPrompt: 'User Prompt',
+      compSystemContext: 'System & Skills',
+      compToolCallCount: (n) => `${n} tool calls`,
+      compEstHint: 'Est. from session payloads',
+      compBillingHint: 'Exact API token billing',
+      compToolsShare: (calls, pct) => `${calls} calls · ${pct}% of total`,
+      compNoTools: 'No tool calls recorded in this range',
+      compCalls: (n) => `${n} calls`,
+      detailCompLabel: 'Consumption Share'
     },
     'zh-CN': {
       wideBtn: '大屏',
@@ -402,7 +418,23 @@
       remoteErrUnauthorized: 'Bearer Token 校验失败（401）— 请点击「编辑」核对对端 Token。',
       remoteErrUpgrade: '对端机器的 Orca Monitor 版本较旧，暂不支持远程 Token 接口 — 请先更新至 v1.4.0+。',
       remoteErrUnreachable: '无法连接远程局域网节点 — 请确认对端 Orca 正在运行且已开启 LAN 探针服务。',
-      peerBannerHint: '局域网内共享机器监控与 Token 看板数据（需携带 Bearer Token）'
+      peerBannerHint: '局域网内共享机器监控与 Token 看板数据（需携带 Bearer Token）',
+      compTitle: 'Token 消耗占比',
+      compModeContent: '按来源构成',
+      compModeBilling: '按计费项',
+      compModeTools: 'Top 工具',
+      compToolCalls: '工具调用',
+      compReasoning: '思考推理',
+      compLlmOutput: 'LLM 回复',
+      compUserPrompt: '用户输入',
+      compSystemContext: '系统与指令',
+      compToolCallCount: (n) => `${n} 次工具调用`,
+      compEstHint: '按会话载荷估算',
+      compBillingHint: '精确 API 计费统计',
+      compToolsShare: (calls, pct) => `${calls} 次调用 · 占总消耗 ${pct}%`,
+      compNoTools: '当前时间范围内暂无工具调用记录',
+      compCalls: (n) => `${n} 次`,
+      detailCompLabel: '消耗构成'
     },
     'zh-TW': {
       wideBtn: '大螢幕',
@@ -547,7 +579,23 @@
       remoteErrUnauthorized: 'Bearer Token 驗證失敗（401）— 請點擊「編輯」確認對端 Token。',
       remoteErrUpgrade: '對端機器的 Orca Monitor 版本較舊，尚未支援遠端 Token 接口 — 請先更新至 v1.4.0+。',
       remoteErrUnreachable: '無法連線遠端區域網路節點 — 請確認對端 Orca 正在執行且已開啟 LAN 探針服務。',
-      peerBannerHint: '於區域網路內共享機器監控與 Token 看板資料（需攜帶 Bearer Token）'
+      peerBannerHint: '於區域網路內共享機器監控與 Token 看板資料（需攜帶 Bearer Token）',
+      compTitle: 'Token 消耗佔比',
+      compModeContent: '依來源構成',
+      compModeBilling: '依計費項',
+      compModeTools: 'Top 工具',
+      compToolCalls: '工具呼叫',
+      compReasoning: '思考推理',
+      compLlmOutput: 'LLM 回覆',
+      compUserPrompt: '使用者輸入',
+      compSystemContext: '系統與指令',
+      compToolCallCount: (n) => `${n} 次工具呼叫`,
+      compEstHint: '依工作階段載荷估算',
+      compBillingHint: '精確 API 計費統計',
+      compToolsShare: (calls, pct) => `${calls} 次呼叫 · 佔總消耗 ${pct}%`,
+      compNoTools: '目前時間範圍內尚無工具呼叫紀錄',
+      compCalls: (n) => `${n} 次`,
+      detailCompLabel: '消耗構成'
     },
     ja: {
       wideBtn: 'ワイド',
@@ -692,7 +740,23 @@
       remoteErrUnauthorized: 'Bearer Token が拒否されました (401) — 編集画面で Token を確認してください。',
       remoteErrUpgrade: 'リモート側の Orca Monitor が旧バージョンのため /tokens に対応していません — v1.4.0+ へ更新してください。',
       remoteErrUnreachable: 'LAN ピアに接続できません — リモート側で Orca Monitor が起動し LAN エンドポイントが有効か確認してください。',
-      peerBannerHint: 'LAN 経由でマシン監視とトークン看板を共有（Bearer Token 認証）'
+      peerBannerHint: 'LAN 経由でマシン監視とトークン看板を共有（Bearer Token 認証）',
+      compTitle: 'トークン内訳',
+      compModeContent: 'ソース別',
+      compModeBilling: '課金別',
+      compModeTools: 'Top ツール',
+      compToolCalls: 'ツール呼び出し',
+      compReasoning: '推論・思考',
+      compLlmOutput: 'LLM 応答',
+      compUserPrompt: 'ユーザー入力',
+      compSystemContext: 'システム・指示',
+      compToolCallCount: (n) => `${n} 回ツール呼び出し`,
+      compEstHint: 'セッション負荷から推定',
+      compBillingHint: 'API 正確課金集計',
+      compToolsShare: (calls, pct) => `${calls} 回 · 全体の ${pct}%`,
+      compNoTools: 'この期間にツール呼び出し記録はありません',
+      compCalls: (n) => `${n} 回`,
+      detailCompLabel: '消費内訳'
     },
     ko: {
       wideBtn: '와이드',
@@ -837,7 +901,23 @@
       remoteErrUnauthorized: 'Bearer Token 인증 실패 (401) — 편집에서 토큰을 확인하세요.',
       remoteErrUpgrade: '원격 머신의 Orca Monitor 버전이 낮아 /tokens를 지원하지 않습니다 — v1.4.0+로 업데이트하세요.',
       remoteErrUnreachable: '원격 LAN 피어에 연결할 수 없습니다 — 원격 Orca 실행 여부 및 LAN 엔드포인트 설정을 확인하세요.',
-      peerBannerHint: 'LAN에서 머신 모니터링 및 토큰 대시보드 공유 (Bearer Token 필요)'
+      peerBannerHint: 'LAN에서 머신 모니터링 및 토큰 대시보드 공유 (Bearer Token 필요)',
+      compTitle: '토큰 소비 비중',
+      compModeContent: '출처별',
+      compModeBilling: '과금별',
+      compModeTools: 'Top 도구',
+      compToolCalls: '도구 호출',
+      compReasoning: '추론/사고',
+      compLlmOutput: 'LLM 응답',
+      compUserPrompt: '사용자 입력',
+      compSystemContext: '시스템/지침',
+      compToolCallCount: (n) => `도구 호출 ${n}회`,
+      compEstHint: '세션 페이로드 기반 추정',
+      compBillingHint: '정확한 API 과금 집계',
+      compToolsShare: (calls, pct) => `${calls}회 호출 · 전체의 ${pct}%`,
+      compNoTools: '이 기간에 기록된 도구 호출이 없습니다',
+      compCalls: (n) => `${n}회`,
+      detailCompLabel: '소비 구성'
     },
     de: {
       wideBtn: 'Vollbild',
@@ -982,7 +1062,23 @@
       remoteErrUnauthorized: 'Bearer Token abgelehnt (401) — Token in den Probe-Einstellungen prüfen.',
       remoteErrUpgrade: 'Remote-Maschine nutzt eine ältere Orca-Monitor-Version ohne /tokens — bitte auf v1.4.0+ aktualisieren.',
       remoteErrUnreachable: 'Remote-LAN-Peer nicht erreichbar — prüfen, ob Orca Monitor läuft und der LAN-Endpunkt aktiv ist.',
-      peerBannerHint: 'Teilt Systemmonitor & Token-Dashboard im LAN (Bearer Token erforderlich)'
+      peerBannerHint: 'Teilt Systemmonitor & Token-Dashboard im LAN (Bearer Token erforderlich)',
+      compTitle: 'Token-Anteile',
+      compModeContent: 'Nach Quelle',
+      compModeBilling: 'Abrechnung',
+      compModeTools: 'Top-Tools',
+      compToolCalls: 'Tool-Aufrufe',
+      compReasoning: 'Reasoning',
+      compLlmOutput: 'LLM-Antwort',
+      compUserPrompt: 'Nutzer-Prompt',
+      compSystemContext: 'System & Regeln',
+      compToolCallCount: (n) => `${n} Tool-Aufrufe`,
+      compEstHint: 'Aus Sitzungsdaten geschätzt',
+      compBillingHint: 'Exakte API-Abrechnung',
+      compToolsShare: (calls, pct) => `${calls} Aufrufe · ${pct}% gesamt`,
+      compNoTools: 'Keine Tool-Aufrufe in diesem Zeitraum',
+      compCalls: (n) => `${n}×`,
+      detailCompLabel: 'Verbrauchsanteil'
     },
     fr: {
       wideBtn: 'Plein écran',
@@ -1127,7 +1223,23 @@
       remoteErrUnauthorized: 'Bearer Token refusé (401) — vérifiez le jeton dans Modifier.',
       remoteErrUpgrade: 'La machine distante exécute une version plus ancienne sans /tokens — mettez à jour vers v1.4.0+.',
       remoteErrUnreachable: 'Pair LAN inaccessible — vérifiez que Orca Monitor tourne et que le point LAN est activé.',
-      peerBannerHint: 'Partage le moniteur matériel et le tableau Tokens sur le LAN (Bearer Token requis)'
+      peerBannerHint: 'Partage le moniteur matériel et le tableau Tokens sur le LAN (Bearer Token requis)',
+      compTitle: 'Répartition Tokens',
+      compModeContent: 'Par source',
+      compModeBilling: 'Facturation',
+      compModeTools: 'Top outils',
+      compToolCalls: 'Appels outils',
+      compReasoning: 'Raisonnement',
+      compLlmOutput: 'Réponse LLM',
+      compUserPrompt: 'Prompt utilisateur',
+      compSystemContext: 'Système & règles',
+      compToolCallCount: (n) => `${n} appels outils`,
+      compEstHint: 'Estimé depuis les sessions',
+      compBillingHint: 'Facturation API exacte',
+      compToolsShare: (calls, pct) => `${calls} appels · ${pct}% du total`,
+      compNoTools: 'Aucun appel outil sur cette période',
+      compCalls: (n) => `${n}×`,
+      detailCompLabel: 'Répartition'
     },
     es: {
       wideBtn: 'Amplia',
@@ -1272,7 +1384,23 @@
       remoteErrUnauthorized: 'Bearer Token rechazado (401) — revisa el token en Editar.',
       remoteErrUpgrade: 'La máquina remota usa una versión anterior sin /tokens — actualízala a v1.4.0+.',
       remoteErrUnreachable: 'No se puede conectar al par LAN — comprueba que Orca Monitor esté activo y con LAN habilitado.',
-      peerBannerHint: 'Comparte telemetría de máquina y panel de tokens en LAN (requiere Bearer Token)'
+      peerBannerHint: 'Comparte telemetría de máquina y panel de tokens en LAN (requiere Bearer Token)',
+      compTitle: 'Desglose de Tokens',
+      compModeContent: 'Por origen',
+      compModeBilling: 'Facturación',
+      compModeTools: 'Top herramientas',
+      compToolCalls: 'Llamadas de herramientas',
+      compReasoning: 'Razonamiento',
+      compLlmOutput: 'Respuesta LLM',
+      compUserPrompt: 'Prompt usuario',
+      compSystemContext: 'Sistema y reglas',
+      compToolCallCount: (n) => `${n} llamadas`,
+      compEstHint: 'Est. por carga de sesión',
+      compBillingHint: 'Facturación API exacta',
+      compToolsShare: (calls, pct) => `${calls} llamadas · ${pct}% del total`,
+      compNoTools: 'Sin llamadas de herramientas en este periodo',
+      compCalls: (n) => `${n}×`,
+      detailCompLabel: 'Composición'
     }
   };
 
@@ -1618,6 +1746,7 @@
     metric: urlParams.get('metric') || 'tokens', // 'tokens' | 'speed' | 'cost' | 'hitRate'
     chartMode: urlParams.get('chart') || 'trend', // 'trend' | 'live' | 'heatmap'
     trendStyle: urlParams.get('style') === 'bar' ? 'bar' : 'curve', // 'curve' | 'bar'
+    compositionMode: ['content', 'billing', 'tools'].includes(urlParams.get('comp')) ? urlParams.get('comp') : 'content',
     layout: urlParams.get('layout') === 'grid' ? 'grid' : 'table', // 'table' | 'grid'
     tab: urlParams.get('tab') || 'bots', // 'bots' | 'projects' | 'models'
     search: '',
@@ -1921,6 +2050,7 @@
     renderHero();
     renderChart();
     renderActiveRibbon();
+    renderComposition();
     renderBreakdown();
     renderMachines();
     renderFooter();
@@ -2450,6 +2580,215 @@
 
   const DIST_COLORS = ['#38bdf8', '#a78bfa', '#fb923c', '#34d399', '#f472b6', '#64748b'];
 
+  function fmtSharePct(pct) {
+    if (!pct || pct <= 0) return '0%';
+    if (pct < 0.1) return '<0.1%';
+    return `${pct.toFixed(1)}%`;
+  }
+
+  function buildContentSegments(comp) {
+    const total = Math.max(1, comp.totalAttributed || 0);
+    return [
+      { key: 'toolCalls', label: t('compToolCalls'), value: comp.toolCalls || 0, color: '#fb923c' },
+      { key: 'reasoning', label: t('compReasoning'), value: comp.reasoning || 0, color: '#a78bfa' },
+      { key: 'llmOutput', label: t('compLlmOutput'), value: comp.llmOutput || 0, color: '#38bdf8' },
+      { key: 'userPrompt', label: t('compUserPrompt'), value: comp.userPrompt || 0, color: '#34d399' },
+      { key: 'systemContext', label: t('compSystemContext'), value: comp.systemContext || 0, color: '#94a3b8' }
+    ].map((s) => ({ ...s, pct: (s.value / total) * 100 }));
+  }
+
+  function renderComposition() {
+    const section = $('compositionSection');
+    const body = $('compositionBody');
+    const meta = $('compositionMeta');
+    const snap = state.snapshot;
+    if (!section || !body || !snap) return;
+
+    const totalTokens = snap.summary?.totalTokens || 0;
+    const bd = snap.breakdown;
+    const billing = bd?.billing || {
+      cacheRead: snap.summary?.cacheReadTokens || 0,
+      freshInput: snap.summary?.freshInputTokens || 0,
+      output: snap.summary?.outputTokens || 0,
+      cacheWrite: snap.summary?.cacheWriteTokens || 0
+    };
+    const billingTotal = billing.cacheRead + billing.freshInput + billing.output + billing.cacheWrite;
+    const comp = bd?.composition || null;
+    const hasContent = Boolean(comp && comp.totalAttributed > 0);
+
+    if (totalTokens <= 0 && billingTotal <= 0 && !hasContent) {
+      section.classList.add('is-hidden');
+      return;
+    }
+
+    section.classList.remove('is-hidden');
+    let mode = state.compositionMode;
+    if (mode === 'content' && !hasContent && billingTotal > 0 && !bd) {
+      // Graceful fallback when viewing an older v1.4.x LAN peer without breakdown telemetry
+      mode = 'billing';
+    }
+    syncCompModeButtons(mode);
+
+    if (mode === 'content') {
+      if (!hasContent) {
+        if (meta) meta.textContent = t('compEstHint');
+        body.innerHTML = `<div class="comp-empty">${escHtml(t('noData'))}</div>`;
+        return;
+      }
+      const segs = buildContentSegments(comp);
+      const barSegs = segs.filter((s) => s.value > 0);
+      if (meta) {
+        const callsPart = comp.toolCallCount > 0 ? `${t('compToolCallCount')(fmtInt(comp.toolCallCount))} · ` : '';
+        meta.textContent = `${callsPart}${t('compEstHint')}`;
+      }
+      body.innerHTML = `
+        <div class="comp-bar">
+          ${barSegs
+            .map(
+              (s) =>
+                `<div class="comp-seg" style="width:${s.pct.toFixed(2)}%;background:${s.color}" title="${escHtml(s.label)} · ${escHtml(fmtSharePct(s.pct))} (${escHtml(fmtInt(s.value))})"></div>`
+            )
+            .join('')}
+        </div>
+        <div class="comp-legend-grid">
+          ${segs
+            .map(
+              (s) => `
+            <div class="comp-item" title="${escHtml(s.label)}: ${escHtml(fmtInt(s.value))} tokens">
+              <div class="comp-item-top">
+                <span class="comp-dot" style="background:${s.color}"></span>
+                <span class="comp-label">${escHtml(s.label)}</span>
+              </div>
+              <div class="comp-item-vals mono">
+                <span class="comp-pct">${escHtml(fmtSharePct(s.pct))}</span>
+                <span class="comp-tok">${escHtml(fmtTokens(s.value))}</span>
+              </div>
+            </div>`
+            )
+            .join('')}
+        </div>
+      `;
+      return;
+    }
+
+    if (mode === 'billing') {
+      const denom = Math.max(1, billingTotal);
+      const segs = [
+        { label: t('subCacheRead'), value: billing.cacheRead, color: '#a78bfa' },
+        { label: t('subFreshInput'), value: billing.freshInput, color: '#38bdf8' },
+        { label: t('subOutput'), value: billing.output, color: '#34d399' },
+        { label: t('subCacheWrite'), value: billing.cacheWrite, color: '#fb923c' }
+      ].map((s) => ({ ...s, pct: (s.value / denom) * 100 }));
+      const barSegs = segs.filter((s) => s.value > 0);
+      if (meta) meta.textContent = t('compBillingHint');
+      body.innerHTML = `
+        <div class="comp-bar">
+          ${barSegs
+            .map(
+              (s) =>
+                `<div class="comp-seg" style="width:${s.pct.toFixed(2)}%;background:${s.color}" title="${escHtml(s.label)} · ${escHtml(fmtSharePct(s.pct))} (${escHtml(fmtInt(s.value))})"></div>`
+            )
+            .join('')}
+        </div>
+        <div class="comp-legend-grid is-four">
+          ${segs
+            .map(
+              (s) => `
+            <div class="comp-item" title="${escHtml(s.label)}: ${escHtml(fmtInt(s.value))} tokens">
+              <div class="comp-item-top">
+                <span class="comp-dot" style="background:${s.color}"></span>
+                <span class="comp-label">${escHtml(s.label)}</span>
+              </div>
+              <div class="comp-item-vals mono">
+                <span class="comp-pct">${escHtml(fmtSharePct(s.pct))}</span>
+                <span class="comp-tok">${escHtml(fmtTokens(s.value))}</span>
+              </div>
+            </div>`
+            )
+            .join('')}
+        </div>
+      `;
+      return;
+    }
+
+    // Top Tools mode
+    const tools = (bd?.topTools || []).filter((x) => x.tokens > 0 || x.calls > 0);
+    if (!tools.length) {
+      if (meta) meta.textContent = t('compEstHint');
+      body.innerHTML = `<div class="comp-empty">${escHtml(t('compNoTools'))}</div>`;
+      return;
+    }
+
+    const totalToolShare = comp && comp.totalAttributed > 0 ? ((comp.toolCalls / comp.totalAttributed) * 100).toFixed(1) : '0.0';
+    if (meta) {
+      meta.textContent = t('compToolsShare')(fmtInt(comp?.toolCallCount || 0), totalToolShare);
+    }
+
+    const maxToolTok = Math.max(1, ...tools.map((x) => x.tokens || 0));
+    body.innerHTML = `
+      <div class="comp-tools-grid">
+        ${tools
+          .slice(0, 8)
+          .map((item) => {
+            const barW = Math.max(4, Math.round(((item.tokens || 0) / maxToolTok) * 100));
+            return `
+              <div class="comp-tool-row" title="${escHtml(item.name)} · ${escHtml(fmtInt(item.calls))} · ${escHtml(fmtInt(item.tokens))} tokens">
+                <div class="comp-tool-top">
+                  <div class="comp-tool-ident">
+                    <span class="comp-tool-name mono">${escHtml(item.name)}</span>
+                    <span class="comp-tool-calls mono">${escHtml(t('compCalls')(fmtInt(item.calls)))}</span>
+                  </div>
+                  <div class="comp-tool-vals mono">
+                    <span class="comp-tool-tok">${escHtml(fmtTokens(item.tokens))}</span>
+                    <span class="comp-tool-pct">${escHtml(fmtSharePct(item.sharePercent))}</span>
+                  </div>
+                </div>
+                <div class="comp-tool-track">
+                  <div class="comp-tool-fill" style="width:${barW}%"></div>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+  }
+
+  function renderEntityCompositionHtml(comp) {
+    if (!comp || !comp.totalAttributed || comp.totalAttributed <= 0) return '';
+    const segs = buildContentSegments(comp).filter((s) => s.value > 0);
+    if (!segs.length) return '';
+    const callsLabel = comp.toolCallCount > 0 ? t('compToolCallCount')(fmtInt(comp.toolCallCount)) : t('compEstHint');
+    return `
+      <div class="detail-comp-strip">
+        <div class="detail-comp-head">
+          <span>${escHtml(t('detailCompLabel'))}</span>
+          <span class="mono">${escHtml(callsLabel)}</span>
+        </div>
+        <div class="detail-comp-bar">
+          ${segs
+            .map(
+              (s) =>
+                `<div class="comp-seg" style="width:${s.pct.toFixed(2)}%;background:${s.color}" title="${escHtml(s.label)} · ${escHtml(fmtSharePct(s.pct))}"></div>`
+            )
+            .join('')}
+        </div>
+        <div class="detail-comp-legend">
+          ${segs
+            .map(
+              (s) => `
+            <span class="detail-comp-chip">
+              <span class="comp-dot" style="background:${s.color}"></span>
+              <span>${escHtml(s.label)}</span>
+              <span class="mono" style="color:var(--text-1);font-weight:600;">${escHtml(fmtSharePct(s.pct))}</span>
+            </span>`
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+  }
+
   function renderDistributionStrip(items) {
     const total = items.reduce((sum, x) => sum + (x.totalTokens || 0), 0);
     if (total <= 0 || items.length < 2) return '';
@@ -2717,6 +3056,7 @@
           <div class="detail-kv"><span class="detail-k">${escHtml(t('requestsLabel'))}</span><span class="detail-v">${escHtml(fmtInt(item.requests))}</span></div>
           <div class="detail-kv"><span class="detail-k">${escHtml(t('metricEstCost'))}</span><span class="detail-v">${escHtml(fmtMoney(item.costUsd, 4))}</span></div>
         </div>
+        ${renderEntityCompositionHtml(item.composition)}
         <div class="detail-footer">
           <span class="mono">${escHtml(item.path || (item.hostId ? `host: ${item.hostId}` : ''))}</span>
           ${workspaceId ? `<button type="button" class="pill-btn" data-open-ws="${escHtml(workspaceId)}">${escHtml(t('openInOrca'))}</button>` : ''}
@@ -3115,6 +3455,12 @@
     });
   }
 
+  function syncCompModeButtons(activeMode = state.compositionMode) {
+    document.querySelectorAll('[data-comp-mode]').forEach((b) => {
+      b.classList.toggle('is-active', b.getAttribute('data-comp-mode') === activeMode);
+    });
+  }
+
   function switchToView(view) {
     state.view = view;
     document.querySelectorAll('[data-view]').forEach((b) => {
@@ -3199,6 +3545,16 @@
       state.trendStyle = btn.getAttribute('data-trend-style');
       syncTrendStyleButtons();
       renderChart();
+    });
+  });
+
+  document.querySelectorAll('[data-comp-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = btn.getAttribute('data-comp-mode');
+      if (!m || m === state.compositionMode) return;
+      state.compositionMode = m;
+      syncCompModeButtons();
+      renderComposition();
     });
   });
 
@@ -3336,6 +3692,7 @@
   syncMetricButtons();
   syncChartModeButtons();
   syncTrendStyleButtons();
+  syncCompModeButtons();
   syncLayoutButtons();
   if (state.heroExpanded) {
     $('heroExpandBtn').setAttribute('aria-expanded', 'true');

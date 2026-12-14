@@ -25,6 +25,35 @@ export interface TokenSummary {
   outputHasEstimate: boolean
 }
 
+export interface TokenComposition {
+  toolCalls: number // Tool call arguments + tool execution results
+  reasoning: number // Chain-of-thought / reasoning tokens
+  llmOutput: number // Direct assistant text responses
+  userPrompt: number // User prompts & pasted context
+  systemContext: number // System prompts, skills, developer instructions & tool schemas
+  totalAttributed: number
+  toolCallCount: number
+  estimated: boolean
+}
+
+export interface ToolUsageItem {
+  name: string
+  calls: number
+  tokens: number
+  sharePercent: number // 0..100 share among all tool tokens
+}
+
+export interface TokenBreakdownSummary {
+  composition: TokenComposition
+  billing: {
+    cacheRead: number
+    freshInput: number
+    output: number
+    cacheWrite: number
+  }
+  topTools: ToolUsageItem[]
+}
+
 export interface BotUsageRow {
   id: string
   name: string
@@ -52,6 +81,7 @@ export interface BotUsageRow {
   lastActiveAt: number | null
   sparkline: number[]
   outputEstimated: boolean
+  composition?: TokenComposition
 }
 
 export interface ProjectUsageRow {
@@ -81,6 +111,7 @@ export interface ProjectUsageRow {
   lastActiveAt: number | null
   sparkline: number[]
   outputEstimated: boolean
+  composition?: TokenComposition
 }
 
 export interface ModelUsageRow {
@@ -293,6 +324,7 @@ export interface PeerTokenSnapshot {
   agentFilter: string
   availableAgents: string[]
   summary: TokenSummary
+  breakdown?: TokenBreakdownSummary
   trends: TrendBucket[]
   heatmap: HeatmapDay[]
   speedSeries: SpeedSample[]
@@ -324,6 +356,7 @@ export interface DashboardSnapshot {
   agentFilter: string // 'all' | 'antigravity' | 'codex' | 'claude' | ...
   availableAgents: string[]
   summary: TokenSummary
+  breakdown?: TokenBreakdownSummary
   trends: TrendBucket[]
   heatmap: HeatmapDay[]
   speedSeries: SpeedSample[]

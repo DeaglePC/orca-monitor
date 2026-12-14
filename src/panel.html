@@ -255,6 +255,24 @@
           </div>
         </section>
 
+        <!-- Token Consumption Composition Breakdown (Tool Calls / Reasoning / LLM / Prompt / System + Billing + Top Tools) -->
+        <section id="compositionSection" class="panel-section composition-section is-hidden" aria-label="Token Share">
+          <div class="composition-card">
+            <div class="comp-head">
+              <div class="comp-head-left">
+                <span class="comp-title" data-i18n="compTitle">Token Share</span>
+                <div class="segmented comp-mode-switcher" role="tablist" aria-label="Composition View">
+                  <button type="button" class="seg-btn is-active" data-comp-mode="content" data-i18n="compModeContent">By Source</button>
+                  <button type="button" class="seg-btn" data-comp-mode="billing" data-i18n="compModeBilling">Billing</button>
+                  <button type="button" class="seg-btn" data-comp-mode="tools" data-i18n="compModeTools">Top Tools</button>
+                </div>
+              </div>
+              <div id="compositionMeta" class="comp-meta mono"></div>
+            </div>
+            <div id="compositionBody" class="comp-body"></div>
+          </div>
+        </section>
+
         <!-- Tabbed Breakdown: Bots (with Avatars!) / Projects / Models -->
         <section class="panel-section breakdown-section">
           <div class="breakdown-head">

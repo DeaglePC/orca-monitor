@@ -328,6 +328,7 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
           agentFilter: opts.agent || 'all',
           availableAgents: view.availableAgents,
           summary: view.summary,
+          breakdown: view.breakdown,
           trends: view.trends,
           heatmap: view.heatmap,
           speedSeries: view.speedSeries,
@@ -419,6 +420,8 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     assert.equal(remoteSnap.sourceError, null)
     assert.equal(remoteSnap.summary.totalTokens, remoteUsage.summary.totalTokens)
     assert.equal(remoteSnap.summary.totalTokens, 42500)
+    assert.ok(remoteSnap.breakdown)
+    assert.equal(remoteSnap.breakdown.billing.cacheRead, 30000)
     assert.ok(remoteSnap.projects.some((p) => p.name === 'mac-app'))
 
     // Fetch remote bot avatars over LAN
@@ -501,6 +504,121 @@ test('TokenCollector measures output generation speed strictly from outputTokens
     assert.equal(view.summary.avgSpeedTps, 80)
     assert.equal(view.summary.peakSpeedTps, 80)
     assert.ok(view.summary.avgSpeedTps < 200, 'Cached prompt tokens must never inflate generation speed')
+  } finally {
+    await fs.rm(tmpBase, { recursive: true, force: true })
+  }
+})
+
+test('TokenCollector attributes token composition across tool calls, reasoning, LLM output, user prompt, system, and top tools', async () => {
+  const tmpBase = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-monitor-comp-'))
+  try {
+    const orcaDir = path.join(tmpBase, 'orca')
+    const homeDir = path.join(tmpBase, 'home')
+    const codexDir = path.join(homeDir, '.codex', 'sessions', '2026', '12', '15')
+    const claudeDir = path.join(homeDir, '.claude', 'projects', 'demo-comp')
+    await fs.mkdir(orcaDir, { recursive: true })
+    await fs.mkdir(codexDir, { recursive: true })
+    await fs.mkdir(claudeDir, { recursive: true })
+
+    const nowIso = new Date().toISOString()
+
+    // 1. Codex session with heavy shell tool output + reasoning + assistant text + user prompt + developer system instructions
+    await fs.writeFile(
+      path.join(codexDir, 'rollout-comp.jsonl'),
+      [
+        JSON.stringify({ timestamp: nowIso, type: 'session_meta', payload: { id: 'codex-comp-1', cwd: '/tmp/comp-codex', model: 'gpt-5.3-codex' } }),
+        JSON.stringify({ timestamp: nowIso, type: 'response_item', payload: { type: 'message', role: 'developer', content: 'S'.repeat(1000) } }),
+        JSON.stringify({ timestamp: nowIso, type: 'response_item', payload: { type: 'message', role: 'user', content: 'U'.repeat(500) } }),
+        JSON.stringify({ timestamp: nowIso, type: 'response_item', payload: { type: 'reasoning', summary: [{ text: 'R'.repeat(1500) }] } }),
+        JSON.stringify({ timestamp: nowIso, type: 'response_item', payload: { type: 'custom_tool_call', call_id: 'c1', name: 'shell', input: 'ls -la' } }),
+        JSON.stringify({ timestamp: nowIso, type: 'response_item', payload: { type: 'custom_tool_call_output', call_id: 'c1', output: 'O'.repeat(6000) } }),
+        JSON.stringify({ timestamp: nowIso, type: 'response_item', payload: { type: 'message', role: 'assistant', content: 'A'.repeat(1000) } }),
+        JSON.stringify({
+          timestamp: nowIso,
+          type: 'event_msg',
+          payload: {
+            type: 'token_count',
+            info: { total_token_usage: { input_tokens: 90_000, cached_input_tokens: 70_000, output_tokens: 10_000, total_tokens: 100_000 } }
+          }
+        })
+      ].join('\n')
+    )
+
+    // 2. Claude session with read_file tool_use + tool_result + thinking + text
+    await fs.writeFile(
+      path.join(claudeDir, 'claude-comp-1.jsonl'),
+      [
+        JSON.stringify({
+          timestamp: nowIso,
+          type: 'user',
+          sessionId: 'claude-comp-1',
+          cwd: '/tmp/comp-claude',
+          message: { role: 'user', content: 'Check the config file' }
+        }),
+        JSON.stringify({
+          timestamp: nowIso,
+          type: 'assistant',
+          sessionId: 'claude-comp-1',
+          cwd: '/tmp/comp-claude',
+          message: {
+            id: 'm1',
+            model: 'claude-sonnet-4-5',
+            content: [
+              { type: 'thinking', thinking: 'T'.repeat(2000) },
+              { type: 'tool_use', id: 'tu1', name: 'read_file', input: { path: '/tmp/a.ts' } },
+              { type: 'text', text: 'Here is what I found.' }
+            ],
+            usage: { input_tokens: 5_000, cache_read_input_tokens: 10_000, cache_creation_input_tokens: 2_000, output_tokens: 3_000 }
+          }
+        }),
+        JSON.stringify({
+          timestamp: nowIso,
+          type: 'user',
+          sessionId: 'claude-comp-1',
+          cwd: '/tmp/comp-claude',
+          message: {
+            role: 'user',
+            content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'F'.repeat(8000) }]
+          }
+        })
+      ].join('\n')
+    )
+
+    const collector = new TokenCollector({ orcaDataDir: orcaDir, homeDir })
+    await collector.refreshAll(true)
+    const view = collector.buildUsageView('7d', 'all')
+
+    assert.equal(view.summary.totalTokens, 120_000)
+    const comp = view.breakdown.composition
+    assert.equal(comp.totalAttributed, 120_000)
+    assert.equal(comp.toolCallCount, 2)
+    assert.equal(comp.estimated, true)
+    assert.ok(comp.toolCalls > comp.reasoning, 'Tool calls should be the largest contributor')
+    assert.ok(comp.reasoning > 0, 'Reasoning tokens should be attributed')
+    assert.ok(comp.llmOutput > 0, 'LLM output tokens should be attributed')
+    assert.ok(comp.userPrompt > 0, 'User prompt tokens should be attributed')
+    assert.ok(comp.systemContext > 0, 'System context tokens should be attributed')
+    assert.equal(
+      comp.toolCalls + comp.reasoning + comp.llmOutput + comp.userPrompt + comp.systemContext,
+      comp.totalAttributed
+    )
+
+    // Billing matches exact API accounting
+    assert.equal(view.breakdown.billing.cacheRead, 80_000)
+    assert.equal(view.breakdown.billing.freshInput, 25_000)
+    assert.equal(view.breakdown.billing.output, 13_000)
+    assert.equal(view.breakdown.billing.cacheWrite, 2_000)
+
+    // Top tools includes both shell and read_file with exact call counts
+    const shellTool = view.breakdown.topTools.find((t) => t.name === 'shell')
+    const readTool = view.breakdown.topTools.find((t) => t.name === 'read_file')
+    assert.ok(shellTool && shellTool.calls === 1 && shellTool.tokens > 0)
+    assert.ok(readTool && readTool.calls === 1 && readTool.tokens > 0)
+
+    // Per-project composition is attached
+    const codexProj = view.projects.find((p) => p.name === 'comp-codex')
+    assert.ok(codexProj && codexProj.composition && codexProj.composition.totalAttributed === 100_000)
+    assert.equal(codexProj.composition.toolCallCount, 1)
   } finally {
     await fs.rm(tmpBase, { recursive: true, force: true })
   }

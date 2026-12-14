@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "pulse-monitor",
   "name": "Orca Monitor",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Real-time per-bot and per-project token consumption, generation speed (tok/s), and multi-machine CPU, memory, network, and disk monitoring dashboard for Orca.",
   "icon": "assets/icon.png",
   "cover": {

@@ -979,6 +979,266 @@ body.is-wide .chart-card {
   color: var(--success-text);
 }
 
+/* ==================== TOKEN COMPOSITION BREAKDOWN CARD ==================== */
+.composition-section {
+  padding-top: 2px;
+  padding-bottom: 10px;
+}
+
+.composition-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: 12px 14px 13px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+body.is-wide .composition-card {
+  padding: 14px 18px 15px;
+}
+
+.comp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.comp-head-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.comp-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+.comp-meta {
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.comp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.comp-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  gap: 2px;
+}
+
+.comp-seg {
+  height: 100%;
+  min-width: 3px;
+  border-radius: 999px;
+  transition: width 260ms var(--ease-t3), opacity 140ms var(--ease-t3);
+}
+
+.comp-seg:hover {
+  opacity: 0.86;
+}
+
+.comp-legend-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 12px;
+}
+
+@media (max-width: 519px) {
+  .comp-legend-grid:not(.is-four) .comp-item:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .comp-legend-grid:not(.is-four) .comp-item:last-child:nth-child(odd) .comp-item-vals {
+    padding-left: 0;
+    gap: 8px;
+  }
+}
+
+@media (min-width: 520px) {
+  .comp-legend-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .comp-legend-grid.is-four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 700px) {
+  .comp-legend-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .comp-legend-grid.is-four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.comp-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg-sidebar) 65%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  min-width: 0;
+}
+
+.comp-item-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.comp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.comp-label {
+  font-size: 10.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.comp-item-vals {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding-left: 12px;
+}
+
+.comp-pct {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+}
+
+.comp-tok {
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* Top Tools horizontal bar grid */
+.comp-tools-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px 18px;
+}
+
+@media (min-width: 680px) {
+  .comp-tools-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.comp-tool-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.comp-tool-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.comp-tool-ident {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.comp-tool-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.comp-tool-calls {
+  font-size: 10px;
+  color: var(--text-3);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.comp-tool-vals {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.comp-tool-tok {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.comp-tool-pct {
+  font-size: 10px;
+  color: var(--text-3);
+  min-width: 34px;
+  text-align: right;
+}
+
+.comp-tool-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.comp-tool-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fb923c, #f97316);
+  transition: width 260ms var(--ease-t3);
+}
+
+.comp-empty {
+  padding: 10px 4px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
 /* ==================== BREAKDOWN TABS & AVATAR LEADERBOARD ==================== */
 .breakdown-section {
   padding-top: 6px;
@@ -1641,6 +1901,48 @@ body.is-wide .chart-card {
   font-size: 12px;
   font-weight: 600;
   color: var(--text-1);
+}
+
+/* Mini per-Bot / per-Project Token Composition inside expandable drawer */
+.detail-comp-strip {
+  padding-top: 7px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.detail-comp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.detail-comp-bar {
+  display: flex;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  gap: 1.5px;
+}
+
+.detail-comp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 10px;
+  color: var(--text-2);
+}
+
+.detail-comp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .detail-footer {

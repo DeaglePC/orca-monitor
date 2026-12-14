@@ -21,7 +21,10 @@ import type {
   ProjectUsageRow,
   RangePreset,
   SpeedSample,
+  TokenBreakdownSummary,
+  TokenComposition,
   TokenSummary,
+  ToolUsageItem,
   TrendBucket
 } from './types'
 
@@ -93,10 +96,22 @@ interface ActiveSessionState {
   liveOutputSpeedTps: number
 }
 
+interface SessionContentStats {
+  sessionId: string
+  toolBytes: number
+  reasoningBytes: number
+  llmBytes: number
+  userBytes: number
+  systemBytes: number
+  toolCalls: number
+  tools: Array<{ name: string; calls: number; bytes: number }>
+}
+
 interface CachedFileEntry {
   mtimeMs: number
   size: number
   events: TokenEventRecord[]
+  contentStats?: SessionContentStats
   latestTotals?: {
     sessionId: string
     timestamp: number
@@ -187,6 +202,7 @@ export class TokenCollector {
   private projectsByPathDesc: ProjectMeta[] = []
 
   private events: TokenEventRecord[] = []
+  private sessionContentStats = new Map<string, SessionContentStats>()
   private lastFullRefreshAt = 0
   private refreshingFull: Promise<void> | null = null
   private samplingLive: Promise<SpeedSample> | null = null
@@ -237,7 +253,7 @@ export class TokenCollector {
       try {
         await this.loadRegistries()
 
-        const [codexJsonResult, codexJsonlResult, claudeEvents, journalEvents] = await Promise.all([
+        const [codexJsonResult, codexJsonlResult, claudeResult, journalResult] = await Promise.all([
           this.loadOrcaCodexUsageJson(),
           this.scanCodexJsonlFiles(),
           this.scanClaudeJsonlFiles(),
@@ -249,6 +265,17 @@ export class TokenCollector {
         const mergedEvents: TokenEventRecord[] = []
         const coveredCodexSessionIds = new Set<string>()
         const coveredCodexWorkspaces = new Set<string>()
+        const mergedContentStats = new Map<string, SessionContentStats>()
+
+        for (const [sid, st] of journalResult.contentStats.entries()) {
+          mergedContentStats.set(sid, st)
+        }
+        for (const [sid, st] of claudeResult.contentStats.entries()) {
+          mergedContentStats.set(sid, st)
+        }
+        for (const [sid, st] of codexJsonlResult.contentStats.entries()) {
+          mergedContentStats.set(sid, st)
+        }
 
         for (const ev of codexJsonlResult.events) {
           coveredCodexSessionIds.add(ev.sessionId)
@@ -262,12 +289,12 @@ export class TokenCollector {
         }
 
         // 2. Claude JSONL events
-        for (const ev of claudeEvents) {
+        for (const ev of claudeResult.events) {
           mergedEvents.push(ev)
         }
 
         // 3. Orca journal turns (Antigravity + any other provider; skip Codex if covered by exact Codex sources)
-        for (const ev of journalEvents) {
+        for (const ev of journalResult.events) {
           if (
             ev.provider === 'codex' &&
             (coveredCodexSessionIds.size > 0 || (ev.workspaceId && coveredCodexWorkspaces.has(ev.workspaceId)))
@@ -284,6 +311,7 @@ export class TokenCollector {
         }
 
         this.events = mergedEvents
+        this.sessionContentStats = mergedContentStats
         this.lastFullRefreshAt = Date.now()
       } finally {
         this.refreshingFull = null
@@ -457,6 +485,7 @@ export class TokenCollector {
   buildUsageView(range: RangePreset, agentFilter = 'all'): {
     availableAgents: string[]
     summary: TokenSummary
+    breakdown: TokenBreakdownSummary
     trends: TrendBucket[]
     heatmap: HeatmapDay[]
     speedSeries: SpeedSample[]
@@ -534,6 +563,13 @@ export class TokenCollector {
       agents: Set<string>
       models: Map<string, number>
       outputEstimated: boolean
+      compTool: number
+      compReasoning: number
+      compLlm: number
+      compUser: number
+      compSystem: number
+      compToolCalls: number
+      compAttributed: number
     }
 
     const makeAgg = (): EntityAgg => ({
@@ -553,8 +589,34 @@ export class TokenCollector {
       peakSpeedTps: 0,
       agents: new Set<string>(),
       models: new Map<string, number>(),
-      outputEstimated: false
+      outputEstimated: false,
+      compTool: 0,
+      compReasoning: 0,
+      compLlm: 0,
+      compUser: 0,
+      compSystem: 0,
+      compToolCalls: 0,
+      compAttributed: 0
     })
+
+    // Precompute per-session total tokens across all time so tool call counts scale accurately per time range
+    const allTokensBySession = new Map<string, number>()
+    for (const ev of this.events) {
+      if (ev.sessionId) {
+        allTokensBySession.set(ev.sessionId, (allTokensBySession.get(ev.sessionId) ?? 0) + ev.totalTokens)
+      }
+    }
+
+    const globalComp = { tool: 0, reasoning: 0, llm: 0, user: 0, system: 0, toolCalls: 0, attributed: 0 }
+    const globalTools = new Map<string, { calls: number; tokens: number }>()
+    const countedSessionCalls = new Set<string>()
+    const countedEntitySessionCalls = new Set<string>()
+    const filteredTokensBySession = new Map<string, number>()
+    for (const ev of filtered) {
+      if (ev.sessionId) {
+        filteredTokensBySession.set(ev.sessionId, (filteredTokensBySession.get(ev.sessionId) ?? 0) + ev.totalTokens)
+      }
+    }
 
     const botAgg = new Map<string, EntityAgg>()
     const projAgg = new Map<string, EntityAgg>()
@@ -605,6 +667,61 @@ export class TokenCollector {
       }
       this.accumulateEntity(agg, ev, evTps)
 
+      // Proportional semantic content attribution (Tool Calls / Reasoning / LLM Output / User Prompt / System)
+      const cStats = ev.sessionId ? this.sessionContentStats.get(ev.sessionId) : undefined
+      if (cStats) {
+        const sumBytes =
+          cStats.toolBytes + cStats.reasoningBytes + cStats.llmBytes + cStats.userBytes + cStats.systemBytes
+        if (sumBytes > 0) {
+          const evTool = ev.totalTokens * (cStats.toolBytes / sumBytes)
+          const evReas = ev.totalTokens * (cStats.reasoningBytes / sumBytes)
+          const evLlm = ev.totalTokens * (cStats.llmBytes / sumBytes)
+          const evUser = ev.totalTokens * (cStats.userBytes / sumBytes)
+          const evSys = ev.totalTokens * (cStats.systemBytes / sumBytes)
+
+          globalComp.tool += evTool
+          globalComp.reasoning += evReas
+          globalComp.llm += evLlm
+          globalComp.user += evUser
+          globalComp.system += evSys
+          globalComp.attributed += ev.totalTokens
+
+          agg.compTool += evTool
+          agg.compReasoning += evReas
+          agg.compLlm += evLlm
+          agg.compUser += evUser
+          agg.compSystem += evSys
+          agg.compAttributed += ev.totalTokens
+
+          const ratio = Math.min(
+            1,
+            (filteredTokensBySession.get(ev.sessionId) ?? ev.totalTokens) /
+              Math.max(1, allTokensBySession.get(ev.sessionId) ?? ev.totalTokens)
+          )
+
+          if (!countedSessionCalls.has(ev.sessionId)) {
+            countedSessionCalls.add(ev.sessionId)
+            globalComp.toolCalls += Math.round(cStats.toolCalls * ratio)
+          }
+          const entSessKey = `${ev.entityKind}:${ev.entityId}:${ev.sessionId}`
+          if (!countedEntitySessionCalls.has(entSessKey)) {
+            countedEntitySessionCalls.add(entSessKey)
+            agg.compToolCalls += Math.round(cStats.toolCalls * ratio)
+          }
+
+          if (cStats.tools.length > 0 && evTool > 0) {
+            const totalNamedToolBytes = cStats.tools.reduce((acc, item) => acc + item.bytes, 0)
+            if (totalNamedToolBytes > 0) {
+              for (const tool of cStats.tools) {
+                const cur = globalTools.get(tool.name) ?? { calls: 0, tokens: 0 }
+                cur.tokens += evTool * (tool.bytes / totalNamedToolBytes)
+                globalTools.set(tool.name, cur)
+              }
+            }
+          }
+        }
+      }
+
       const mKey = `${ev.provider}::${ev.model}`
       let mAgg = modelAgg.get(mKey)
       if (!mAgg) {
@@ -612,6 +729,72 @@ export class TokenCollector {
         modelAgg.set(mKey, mAgg)
       }
       this.accumulateEntity(mAgg, ev, evTps)
+    }
+
+    // Populate per-tool call counts once per filtered session (scaled cleanly to active time range)
+    for (const sid of countedSessionCalls) {
+      const cStats = this.sessionContentStats.get(sid)
+      if (!cStats || cStats.tools.length === 0) continue
+      const ratio = Math.min(
+        1,
+        (filteredTokensBySession.get(sid) ?? 0) / Math.max(1, allTokensBySession.get(sid) ?? 1)
+      )
+      for (const tool of cStats.tools) {
+        const cur = globalTools.get(tool.name)
+        if (cur) cur.calls += Math.max(1, Math.round(tool.calls * ratio))
+      }
+    }
+
+    const scaleCompositionToTarget = (
+      raw: [number, number, number, number, number],
+      targetTotal: number,
+      toolCallCount: number
+    ): TokenComposition => {
+      const rawSum = raw[0] + raw[1] + raw[2] + raw[3] + raw[4]
+      const target = Math.max(0, Math.round(targetTotal))
+      if (rawSum <= 0 || target <= 0) {
+        return {
+          toolCalls: 0,
+          reasoning: 0,
+          llmOutput: 0,
+          userPrompt: 0,
+          systemContext: 0,
+          totalAttributed: 0,
+          toolCallCount,
+          estimated: true
+        }
+      }
+      const exact = raw.map((v) => (Math.max(0, v) / rawSum) * target)
+      const floored = exact.map((v) => Math.floor(v))
+      let rem = target - floored.reduce((a, b) => a + b, 0)
+      const order = exact
+        .map((v, idx) => ({ idx, frac: v - floored[idx] }))
+        .sort((a, b) => b.frac - a.frac)
+      for (let i = 0; i < rem && i < order.length; i++) {
+        floored[order[i].idx] += 1
+      }
+      return {
+        toolCalls: floored[0],
+        reasoning: floored[1],
+        llmOutput: floored[2],
+        userPrompt: floored[3],
+        systemContext: floored[4],
+        totalAttributed: target,
+        toolCallCount,
+        estimated: true
+      }
+    }
+
+    const buildEntityComposition = (agg: EntityAgg | undefined): TokenComposition | undefined => {
+      if (!agg || agg.totalTokens <= 0) return undefined
+      if (agg.compAttributed > 0) {
+        return scaleCompositionToTarget(
+          [agg.compTool, agg.compReasoning, agg.compLlm, agg.compUser, agg.compSystem],
+          agg.totalTokens,
+          agg.compToolCalls
+        )
+      }
+      return undefined
     }
 
     // Build Bot rows (include all known Orca bots even if 0 in selected range, unless agentFilter excludes them)
@@ -657,7 +840,8 @@ export class TokenCollector {
           : 0,
         lastActiveAt: agg?.lastActiveAt ?? null,
         sparkline: (this.entitySparklines.get(sparkKey) ?? []).slice(),
-        outputEstimated: agg?.outputEstimated ?? false
+        outputEstimated: agg?.outputEstimated ?? false,
+        composition: buildEntityComposition(agg)
       })
     }
 
@@ -692,7 +876,8 @@ export class TokenCollector {
         cacheHitRate: computeCacheHitRate(agg.freshInputTokens, agg.cacheWriteTokens, agg.cacheReadTokens),
         lastActiveAt: agg.lastActiveAt,
         sparkline: (this.entitySparklines.get(sparkKey) ?? []).slice(),
-        outputEstimated: agg.outputEstimated
+        outputEstimated: agg.outputEstimated,
+        composition: buildEntityComposition(agg)
       })
     }
 
@@ -746,7 +931,8 @@ export class TokenCollector {
           : 0,
         lastActiveAt: agg?.lastActiveAt ?? null,
         sparkline: (this.entitySparklines.get(sparkKey) ?? []).slice(),
-        outputEstimated: agg?.outputEstimated ?? false
+        outputEstimated: agg?.outputEstimated ?? false,
+        composition: buildEntityComposition(agg)
       })
     }
 
@@ -785,7 +971,8 @@ export class TokenCollector {
         cacheHitRate: computeCacheHitRate(agg.freshInputTokens, agg.cacheWriteTokens, agg.cacheReadTokens),
         lastActiveAt: agg.lastActiveAt,
         sparkline: (this.entitySparklines.get(sparkKey) ?? []).slice(),
-        outputEstimated: agg.outputEstimated
+        outputEstimated: agg.outputEstimated,
+        composition: buildEntityComposition(agg)
       })
     }
 
@@ -844,9 +1031,65 @@ export class TokenCollector {
       outputHasEstimate
     }
 
+    let globalComposition: TokenComposition
+    if (globalComp.attributed > 0 && sumTotal > 0) {
+      globalComposition = scaleCompositionToTarget(
+        [globalComp.tool, globalComp.reasoning, globalComp.llm, globalComp.user, globalComp.system],
+        sumTotal,
+        globalComp.toolCalls
+      )
+    } else {
+      // Fallback when no transcript payload weights exist (e.g. minimal archived usage only)
+      const reasoning = sumReasoning
+      const llmOutput = Math.max(0, sumOutput - sumReasoning)
+      const systemContext = sumInput
+      globalComposition = {
+        toolCalls: 0,
+        reasoning,
+        llmOutput,
+        userPrompt: 0,
+        systemContext,
+        totalAttributed: reasoning + llmOutput + systemContext,
+        toolCallCount: 0,
+        estimated: true
+      }
+    }
+
+    const totalToolTokensRaw = Array.from(globalTools.values()).reduce((acc, x) => acc + x.tokens, 0)
+    const toolScale =
+      totalToolTokensRaw > 0 && globalComposition.toolCalls > 0
+        ? globalComposition.toolCalls / totalToolTokensRaw
+        : 1
+    const topTools: ToolUsageItem[] = Array.from(globalTools.entries())
+      .map(([name, info]) => {
+        const scaledTok = Math.round(info.tokens * toolScale)
+        return {
+          name,
+          calls: info.calls,
+          tokens: scaledTok,
+          sharePercent:
+            totalToolTokensRaw > 0 ? Math.round((info.tokens / totalToolTokensRaw) * 1000) / 10 : 0
+        }
+      })
+      .filter((x) => x.tokens > 0)
+      .sort((a, b) => b.tokens - a.tokens)
+      .slice(0, 8)
+
+    const breakdown: TokenBreakdownSummary = {
+      composition: globalComposition,
+      billing: {
+        cacheRead: sumCacheRead,
+        freshInput: sumFreshInput,
+        output: sumOutput,
+        cacheWrite: sumCacheWrite
+      },
+      topTools
+    }
+
     return {
       availableAgents,
       summary,
+      breakdown,
       trends: this.buildTrendBuckets(filtered, range, now),
       heatmap: this.buildHeatmapDays(heatmapAllAgent, now),
       speedSeries: this.getSpeedSeries(),
@@ -1414,8 +1657,12 @@ export class TokenCollector {
   // 2. Orca agent-session-domain.db (Antigravity + Native Chat Turns)
   // ---------------------------------------------------------------------------
 
-  private async loadOrcaJournalTurns(): Promise<TokenEventRecord[]> {
+  private async loadOrcaJournalTurns(): Promise<{
+    events: TokenEventRecord[]
+    contentStats: Map<string, SessionContentStats>
+  }> {
     const dbPath = path.join(this.orcaDataDir, 'agent-session-domain.db')
+    const contentStats = new Map<string, SessionContentStats>()
     const rows = await querySqliteReadonly<{
       session_id: string
       payload_json: string
@@ -1427,21 +1674,74 @@ export class TokenCollector {
        LEFT JOIN agent_session_records r ON r.session_id = i.session_id
        WHERE i.kind = 'turn'`
     )
-    if (rows.length === 0) return []
+    if (rows.length === 0) return { events: [], contentStats }
 
-    // Also pull aggregate assistant/reasoning block bytes per session to estimate output tokens
-    // when providers (like Antigravity ACP) report context inputTokens but omit outputTokens.
-    const msgLenRows = await querySqliteReadonly<{ session_id: string; out_chars: number; turn_cnt: number }>(
-      dbPath,
-      `SELECT session_id,
-              SUM(CASE WHEN kind = 'message' AND json_extract(payload_json, '$.body.role') IN ('assistant', 'reasoning')
-                       THEN COALESCE(length(json_extract(payload_json, '$.body.blocks')), 0)
-                       ELSE 0 END) AS out_chars,
-              SUM(CASE WHEN kind = 'turn' THEN 1 ELSE 0 END) AS turn_cnt
-       FROM journal_items
-       WHERE kind IN ('message', 'turn')
-       GROUP BY session_id`
-    )
+    // Pull per-session semantic payload weights (Tool Calls / Reasoning / LLM Output / User Prompt / System)
+    // plus assistant+reasoning output bytes for output token estimation when ACP omits outputTokens.
+    const [msgLenRows, toolRows] = await Promise.all([
+      querySqliteReadonly<{
+        session_id: string
+        out_chars: number
+        turn_cnt: number
+        tool_bytes: number
+        llm_bytes: number
+        reasoning_bytes: number
+        user_bytes: number
+        sys_bytes: number
+        tool_calls: number
+      }>(
+        dbPath,
+        `SELECT session_id,
+                SUM(CASE WHEN kind = 'message' AND json_extract(payload_json, '$.body.role') IN ('assistant', 'reasoning')
+                         THEN COALESCE(length(json_extract(payload_json, '$.body.blocks')), 0)
+                         ELSE 0 END) AS out_chars,
+                SUM(CASE WHEN kind = 'turn' THEN 1 ELSE 0 END) AS turn_cnt,
+                SUM(CASE WHEN kind = 'tool-call'
+                         THEN COALESCE(length(json_extract(payload_json, '$.body.input')), 0) + COALESCE(length(json_extract(payload_json, '$.body.output')), 0)
+                         WHEN kind = 'diff' THEN length(payload_json)
+                         ELSE 0 END) AS tool_bytes,
+                SUM(CASE WHEN kind = 'message' AND json_extract(payload_json, '$.body.role') = 'assistant'
+                         THEN COALESCE(length(json_extract(payload_json, '$.body.blocks')), 0)
+                         ELSE 0 END) AS llm_bytes,
+                SUM(CASE WHEN kind = 'message' AND json_extract(payload_json, '$.body.role') = 'reasoning'
+                         THEN COALESCE(length(json_extract(payload_json, '$.body.blocks')), 0)
+                         ELSE 0 END) AS reasoning_bytes,
+                SUM(CASE WHEN kind = 'message' AND json_extract(payload_json, '$.body.role') = 'user'
+                         THEN COALESCE(length(json_extract(payload_json, '$.body.blocks')), 0)
+                         ELSE 0 END) AS user_bytes,
+                SUM(CASE WHEN (kind = 'message' AND json_extract(payload_json, '$.body.role') = 'system')
+                           OR kind IN ('agent-start', 'bot-item-note')
+                         THEN length(payload_json)
+                         ELSE 0 END) AS sys_bytes,
+                SUM(CASE WHEN kind = 'tool-call' THEN 1 ELSE 0 END) AS tool_calls
+         FROM journal_items
+         WHERE kind IN ('message', 'turn', 'tool-call', 'diff', 'agent-start', 'bot-item-note')
+         GROUP BY session_id`
+      ),
+      querySqliteReadonly<{ session_id: string; tool_name: string; calls: number; bytes: number }>(
+        dbPath,
+        `SELECT session_id,
+                COALESCE(json_extract(payload_json, '$.body.name'), 'tool') AS tool_name,
+                COUNT(*) AS calls,
+                SUM(COALESCE(length(json_extract(payload_json, '$.body.input')), 0) + COALESCE(length(json_extract(payload_json, '$.body.output')), 0)) AS bytes
+         FROM journal_items
+         WHERE kind = 'tool-call'
+         GROUP BY session_id, tool_name`
+      )
+    ])
+
+    const toolsBySession = new Map<string, Array<{ name: string; calls: number; bytes: number }>>()
+    for (const tr of toolRows) {
+      const name = String(tr.tool_name || 'tool').trim() || 'tool'
+      const arr = toolsBySession.get(tr.session_id) ?? []
+      arr.push({
+        name,
+        calls: Math.max(0, Number(tr.calls) || 0),
+        bytes: Math.max(1, Number(tr.bytes) || 0)
+      })
+      toolsBySession.set(tr.session_id, arr)
+    }
+
     const estOutPerTurnBySession = new Map<string, number>()
     for (const r of msgLenRows) {
       const turns = Math.max(1, Number(r.turn_cnt) || 1)
@@ -1449,6 +1749,24 @@ export class TokenCollector {
       // Block array JSON overhead ~15%, average ~3.5 chars/token across mixed CJK/code/English
       const netChars = chars * 0.85
       estOutPerTurnBySession.set(r.session_id, Math.round(netChars / 3.5 / turns))
+
+      const tb = Math.max(0, Number(r.tool_bytes) || 0)
+      const lb = Math.max(0, Number(r.llm_bytes) || 0)
+      const rb = Math.max(0, Number(r.reasoning_bytes) || 0)
+      const ub = Math.max(0, Number(r.user_bytes) || 0)
+      const sb = Math.max(0, Number(r.sys_bytes) || 0)
+      if (tb + lb + rb + ub + sb > 0) {
+        contentStats.set(r.session_id, {
+          sessionId: r.session_id,
+          toolBytes: tb,
+          llmBytes: lb,
+          reasoningBytes: rb,
+          userBytes: ub,
+          systemBytes: sb,
+          toolCalls: Math.max(0, Number(r.tool_calls) || 0),
+          tools: toolsBySession.get(r.session_id) ?? []
+        })
+      }
     }
 
     const events: TokenEventRecord[] = []
@@ -1594,7 +1912,7 @@ export class TokenCollector {
       })
     }
 
-    return events
+    return { events, contentStats }
   }
 
   // ---------------------------------------------------------------------------
@@ -1686,10 +2004,14 @@ export class TokenCollector {
     }
   }
 
-  private async scanCodexJsonlFiles(): Promise<{ events: TokenEventRecord[] }> {
+  private async scanCodexJsonlFiles(): Promise<{
+    events: TokenEventRecord[]
+    contentStats: Map<string, SessionContentStats>
+  }> {
     const rootDir = path.join(this.homeDir, '.codex', 'sessions')
     const files = await this.collectJsonlFiles(rootDir, 4, 200)
     const allEvents: TokenEventRecord[] = []
+    const contentStats = new Map<string, SessionContentStats>()
 
     for (const file of files) {
       try {
@@ -1697,6 +2019,7 @@ export class TokenCollector {
         const cached = this.codexFileCache.get(file)
         if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
           for (const ev of cached.events) allEvents.push(ev)
+          if (cached.contentStats) contentStats.set(cached.contentStats.sessionId, cached.contentStats)
           continue
         }
 
@@ -1705,19 +2028,22 @@ export class TokenCollector {
           mtimeMs: st.mtimeMs,
           size: st.size,
           events: parsed.events,
+          contentStats: parsed.contentStats,
           latestTotals: parsed.latestTotals
         })
         for (const ev of parsed.events) allEvents.push(ev)
+        if (parsed.contentStats) contentStats.set(parsed.contentStats.sessionId, parsed.contentStats)
       } catch {
         // skip unreadable file
       }
     }
 
-    return { events: allEvents }
+    return { events: allEvents, contentStats }
   }
 
   private async parseCodexJsonlFile(filePath: string): Promise<{
     events: TokenEventRecord[]
+    contentStats?: SessionContentStats
     latestTotals?: CachedFileEntry['latestTotals']
   }> {
     const content = await fs.readFile(filePath, 'utf8')
@@ -1729,18 +2055,31 @@ export class TokenCollector {
     let prevTotal = { input: 0, cached: 0, cacheWrite: 0, output: 0, reasoning: 0, total: 0 }
     let prevTs: number | null = null
 
-    // Bucket per-event deltas into individual events (or 5-minute windows if huge) so trends are accurate
+    let toolBytes = 0
+    let reasoningBytes = 0
+    let llmBytes = 0
+    let userBytes = 0
+    let systemBytes = 0
+    let toolCallsCount = 0
+    const callIdToTool = new Map<string, string>()
+    const toolMap = new Map<string, { calls: number; bytes: number }>()
+
+    // Bucket per-event deltas into individual events so trends are accurate
     const events: TokenEventRecord[] = []
     let latestTotals: CachedFileEntry['latestTotals'] | undefined
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim()
       if (!line) continue
-      if (
-        !line.includes('"token_count"') &&
-        !line.includes('"session_meta"') &&
-        !line.includes('"turn_context"')
-      ) {
+      const isMetaOrToken =
+        line.includes('"token_count"') ||
+        line.includes('"session_meta"') ||
+        line.includes('"turn_context"')
+      const isContentItem =
+        line.includes('"response_item"') ||
+        line.includes('"compacted"') ||
+        line.includes('"world_state"')
+      if (!isMetaOrToken && !isContentItem) {
         continue
       }
 
@@ -1752,6 +2091,14 @@ export class TokenCollector {
           cwd?: string
           model?: string
           type?: string
+          role?: string
+          name?: string
+          call_id?: string
+          arguments?: unknown
+          input?: unknown
+          output?: unknown
+          content?: unknown
+          summary?: unknown
           info?: {
             total_token_usage?: {
               input_tokens?: number
@@ -1787,6 +2134,54 @@ export class TokenCollector {
       if (obj.type === 'turn_context' && obj.payload) {
         if (obj.payload.cwd) cwd = obj.payload.cwd
         if (obj.payload.model) model = obj.payload.model
+        continue
+      }
+      if (obj.type === 'compacted' || obj.type === 'world_state') {
+        systemBytes += Math.max(0, line.length - 80)
+        continue
+      }
+      if (obj.type === 'response_item' && obj.payload) {
+        const p = obj.payload
+        const pType = p.type || ''
+        if (pType === 'custom_tool_call' || pType === 'function_call' || pType === 'web_search_call') {
+          const tName = p.name || (pType === 'web_search_call' ? 'web_search' : 'tool')
+          const sz = Math.max(
+            20,
+            typeof p.arguments === 'string'
+              ? p.arguments.length
+              : typeof p.input === 'string'
+                ? p.input.length
+                : line.length
+          )
+          toolBytes += sz
+          toolCallsCount += 1
+          if (p.call_id) callIdToTool.set(p.call_id, tName)
+          const cur = toolMap.get(tName) ?? { calls: 0, bytes: 0 }
+          cur.calls += 1
+          cur.bytes += sz
+          toolMap.set(tName, cur)
+        } else if (pType === 'custom_tool_call_output' || pType === 'function_call_output') {
+          const tName = (p.call_id && callIdToTool.get(p.call_id)) || 'tool'
+          const sz = Math.max(
+            10,
+            typeof p.output === 'string' ? p.output.length : Math.max(0, line.length - 120)
+          )
+          toolBytes += sz
+          const cur = toolMap.get(tName) ?? { calls: 0, bytes: 0 }
+          cur.bytes += sz
+          toolMap.set(tName, cur)
+        } else if (pType === 'reasoning') {
+          reasoningBytes += Math.max(0, line.length - 100)
+        } else if (pType === 'agent_message') {
+          llmBytes += Math.max(0, line.length - 80)
+        } else if (pType === 'additional_tools') {
+          systemBytes += Math.max(0, line.length - 80)
+        } else if (pType === 'message') {
+          const sz = Math.max(0, line.length - 100)
+          if (p.role === 'assistant') llmBytes += sz
+          else if (p.role === 'user') userBytes += sz
+          else systemBytes += sz
+        }
         continue
       }
       if (obj.type !== 'event_msg' || obj.payload?.type !== 'token_count') continue
@@ -1901,17 +2296,35 @@ export class TokenCollector {
       })
     }
 
-    return { events, latestTotals }
+    const contentStats: SessionContentStats | undefined =
+      toolBytes + reasoningBytes + llmBytes + userBytes + systemBytes > 0
+        ? {
+            sessionId,
+            toolBytes,
+            reasoningBytes,
+            llmBytes,
+            userBytes,
+            systemBytes,
+            toolCalls: toolCallsCount,
+            tools: Array.from(toolMap.entries()).map(([name, v]) => ({ name, calls: v.calls, bytes: v.bytes }))
+          }
+        : undefined
+
+    return { events, contentStats, latestTotals }
   }
 
   // ---------------------------------------------------------------------------
   // 4. Local ~/.claude/projects/*/*.jsonl
   // ---------------------------------------------------------------------------
 
-  private async scanClaudeJsonlFiles(): Promise<TokenEventRecord[]> {
+  private async scanClaudeJsonlFiles(): Promise<{
+    events: TokenEventRecord[]
+    contentStats: Map<string, SessionContentStats>
+  }> {
     const rootDir = path.join(this.homeDir, '.claude', 'projects')
     const files = await this.collectJsonlFiles(rootDir, 3, 250)
     const allEvents: TokenEventRecord[] = []
+    const contentStats = new Map<string, SessionContentStats>()
 
     for (const file of files) {
       try {
@@ -1919,6 +2332,7 @@ export class TokenCollector {
         const cached = this.claudeFileCache.get(file)
         if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
           for (const ev of cached.events) allEvents.push(ev)
+          if (cached.contentStats) contentStats.set(cached.contentStats.sessionId, cached.contentStats)
           continue
         }
         const parsed = await this.parseClaudeJsonlFile(file)
@@ -1926,18 +2340,21 @@ export class TokenCollector {
           mtimeMs: st.mtimeMs,
           size: st.size,
           events: parsed.events,
+          contentStats: parsed.contentStats,
           latestTotals: parsed.latestTotals
         })
         for (const ev of parsed.events) allEvents.push(ev)
+        if (parsed.contentStats) contentStats.set(parsed.contentStats.sessionId, parsed.contentStats)
       } catch {
         // skip
       }
     }
-    return allEvents
+    return { events: allEvents, contentStats }
   }
 
   private async parseClaudeJsonlFile(filePath: string): Promise<{
     events: TokenEventRecord[]
+    contentStats?: SessionContentStats
     latestTotals?: CachedFileEntry['latestTotals']
   }> {
     const content = await fs.readFile(filePath, 'utf8')
@@ -1961,16 +2378,40 @@ export class TokenCollector {
 
     let lastCwd: string | null = null
     let lastModel = 'claude'
+    let toolBytes = 0
+    let reasoningBytes = 0
+    let llmBytes = 0
+    let userBytes = 0
+    let systemBytes = 0
+    let toolCallsCount = 0
+    const toolUseIdToName = new Map<string, string>()
+    const seenToolUseIds = new Set<string>()
+    const toolMap = new Map<string, { calls: number; bytes: number }>()
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim()
-      if (!line || !line.includes('"usage"')) continue
+      if (!line) continue
+      if (!line.includes('"usage"') && !line.includes('"content"')) continue
       let obj: {
         timestamp?: string
+        type?: string
         cwd?: string
         message?: {
           id?: string
+          role?: string
           model?: string
+          content?:
+            | string
+            | Array<{
+                type?: string
+                id?: string
+                name?: string
+                tool_use_id?: string
+                text?: string
+                thinking?: string
+                input?: unknown
+                content?: unknown
+              }>
           usage?: {
             input_tokens?: number
             output_tokens?: number
@@ -1983,6 +2424,57 @@ export class TokenCollector {
         obj = JSON.parse(line)
       } catch {
         continue
+      }
+
+      if (obj.cwd) lastCwd = obj.cwd
+
+      // Track semantic content blocks (tool_use, tool_result, thinking, assistant text, user text, system)
+      const msgRole = obj.message?.role || obj.type || ''
+      const msgContent = obj.message?.content
+      if (typeof msgContent === 'string' && msgContent.length > 0) {
+        if (msgRole === 'user') userBytes += msgContent.length
+        else if (msgRole === 'assistant') llmBytes += msgContent.length
+        else systemBytes += msgContent.length
+      } else if (Array.isArray(msgContent)) {
+        for (const blk of msgContent) {
+          const bType = blk?.type || ''
+          if (bType === 'tool_use') {
+            const tId = blk.id || `line-${i}`
+            if (!seenToolUseIds.has(tId)) {
+              seenToolUseIds.add(tId)
+              const tName = blk.name || 'tool'
+              const sz = Math.max(20, blk.input ? JSON.stringify(blk.input).length : 40)
+              toolBytes += sz
+              toolCallsCount += 1
+              if (blk.id) toolUseIdToName.set(blk.id, tName)
+              const cur = toolMap.get(tName) ?? { calls: 0, bytes: 0 }
+              cur.calls += 1
+              cur.bytes += sz
+              toolMap.set(tName, cur)
+            }
+          } else if (bType === 'tool_result') {
+            const tName = (blk.tool_use_id && toolUseIdToName.get(blk.tool_use_id)) || 'tool'
+            const sz =
+              typeof blk.content === 'string'
+                ? blk.content.length
+                : blk.content
+                  ? JSON.stringify(blk.content).length
+                  : 0
+            if (sz > 0) {
+              toolBytes += sz
+              const cur = toolMap.get(tName) ?? { calls: 0, bytes: 0 }
+              cur.bytes += sz
+              toolMap.set(tName, cur)
+            }
+          } else if (bType === 'thinking') {
+            reasoningBytes += (blk.thinking || blk.text || '').length
+          } else if (bType === 'text') {
+            const sz = (blk.text || '').length
+            if (msgRole === 'assistant') llmBytes += sz
+            else if (msgRole === 'user') userBytes += sz
+            else systemBytes += sz
+          }
+        }
       }
 
       const usage = obj.message?.usage
@@ -2085,7 +2577,21 @@ export class TokenCollector {
           }
         : undefined
 
-    return { events, latestTotals }
+    const contentStats: SessionContentStats | undefined =
+      toolBytes + reasoningBytes + llmBytes + userBytes + systemBytes > 0
+        ? {
+            sessionId,
+            toolBytes,
+            reasoningBytes,
+            llmBytes,
+            userBytes,
+            systemBytes,
+            toolCalls: toolCallsCount,
+            tools: Array.from(toolMap.entries()).map(([name, v]) => ({ name, calls: v.calls, bytes: v.bytes }))
+          }
+        : undefined
+
+    return { events, contentStats, latestTotals }
   }
 
   // ---------------------------------------------------------------------------
@@ -2285,8 +2791,12 @@ export class TokenCollector {
               mtimeMs: st.mtimeMs,
               size: st.size,
               events: parsed.events,
+              contentStats: parsed.contentStats,
               latestTotals: parsed.latestTotals
             })
+            if (parsed.contentStats) {
+              this.sessionContentStats.set(parsed.contentStats.sessionId, parsed.contentStats)
+            }
             latest = parsed.latestTotals
           }
           if (!latest) continue
