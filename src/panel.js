@@ -1466,7 +1466,18 @@
     if (agentSel && agentSel.options.length > 0 && agentSel.options[0].value === 'all') {
       agentSel.options[0].textContent = t('allAgents');
     }
+    syncSelectPillLabel('sourceSelect', 'sourceSelectLabel');
+    syncSelectPillLabel('agentSelect', 'agentSelectLabel');
+    syncSelectPillLabel('sortSelect', 'sortSelectLabel');
     syncMachineFormMode();
+  }
+
+  function syncSelectPillLabel(selectId, labelId) {
+    const sel = $(selectId);
+    const lbl = $(labelId);
+    if (!sel || !lbl) return;
+    const opt = sel.options[sel.selectedIndex] || sel.options[0];
+    if (opt) lbl.textContent = opt.textContent || '';
   }
 
   function syncLocaleIfChanged() {
@@ -1970,6 +1981,7 @@
     const hasSelected = list.some((s) => s.id === state.source);
     sel.value = hasSelected ? state.source : 'local';
     if (wrap) wrap.classList.toggle('is-remote', sel.value !== 'local');
+    syncSelectPillLabel('sourceSelect', 'sourceSelectLabel');
   }
 
   function renderRemoteSourceBanner() {
@@ -2028,6 +2040,7 @@
     const currentVals = Array.from(sel.options).map((o) => o.value);
     if (currentVals.join(',') === opts.join(',')) {
       if (sel.options[0]) sel.options[0].textContent = t('allAgents');
+      syncSelectPillLabel('agentSelect', 'agentSelectLabel');
       return;
     }
     sel.textContent = '';
@@ -2038,6 +2051,7 @@
       sel.appendChild(o);
     }
     sel.value = opts.includes(prev) ? prev : 'all';
+    syncSelectPillLabel('agentSelect', 'agentSelectLabel');
   }
 
   // ---------------------------------------------------------------------------
@@ -3496,6 +3510,7 @@
     const val = ev.target.value;
     if (val === '__add_remote__') {
       ev.target.value = state.source || 'local';
+      syncSelectPillLabel('sourceSelect', 'sourceSelectLabel');
       switchToView('machines');
       openMachineForm({ mode: 'http' });
       return;
@@ -3506,11 +3521,13 @@
     state.expandedEntityKey = null;
     state.showAllRows = false;
     $('sourceSelectWrap')?.classList.toggle('is-remote', state.source !== 'local');
+    syncSelectPillLabel('sourceSelect', 'sourceSelectLabel');
     void loadSnapshot(false);
   });
 
   $('agentSelect').addEventListener('change', (ev) => {
     state.agent = ev.target.value;
+    syncSelectPillLabel('agentSelect', 'agentSelectLabel');
     void loadSnapshot(false);
   });
 
@@ -3589,6 +3606,7 @@
 
   $('sortSelect').addEventListener('change', (ev) => {
     state.sort = ev.target.value;
+    syncSelectPillLabel('sortSelect', 'sortSelectLabel');
     renderBreakdown();
   });
 

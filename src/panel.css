@@ -426,32 +426,93 @@ body.is-wide .topbar {
   width: 148px;
 }
 
-.source-select-wrap {
+/* Auto-sizing tactile select pill (hugs active option label cleanly, crisp SVG chevron across OSes) */
+.select-pill {
   position: relative;
   display: inline-flex;
   align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 7px 0 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-1);
+  font-size: 11.5px;
+  font-weight: 500;
+  box-shadow: var(--inset-highlight);
+  cursor: pointer;
+  max-width: 184px;
+  transition: border-color 140ms var(--ease-t3), background-color 140ms var(--ease-t3);
 }
 
-.source-icon {
-  position: absolute;
-  left: 8px;
+.select-pill:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+}
+
+.select-pill:focus-within {
+  border-color: var(--action-bg);
+}
+
+.select-leading-icon {
   color: var(--text-3);
+  flex-shrink: 0;
   pointer-events: none;
   transition: color 140ms var(--ease-t3);
 }
 
-.source-select {
-  padding-left: 25px;
-  max-width: 172px;
+.select-pill-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  line-height: 1;
 }
 
-.source-select-wrap.is-remote .source-icon {
-  color: var(--chart-usage);
+.select-chevron {
+  color: var(--text-3);
+  flex-shrink: 0;
+  pointer-events: none;
+  transition: color 140ms var(--ease-t3);
 }
 
-.source-select-wrap.is-remote .source-select {
+.select-pill:hover .select-chevron {
+  color: var(--text-2);
+}
+
+.select-pill-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-1);
+  background: var(--bg-elevated);
+}
+
+.select-pill-native option {
+  color: var(--text-1);
+  background: var(--bg-elevated);
+}
+
+.source-select-wrap {
+  padding-left: 8px;
+}
+
+.source-select-wrap.is-remote {
   border-color: color-mix(in srgb, var(--chart-usage) 48%, var(--border));
   background: color-mix(in srgb, var(--chart-usage) 9%, var(--bg-card));
+}
+
+.source-select-wrap.is-remote .source-icon,
+.source-select-wrap.is-remote .select-chevron {
+  color: var(--chart-usage);
 }
 
 .remote-source-banner {

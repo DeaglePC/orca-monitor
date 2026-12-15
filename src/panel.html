@@ -95,19 +95,29 @@
             <button type="button" class="seg-btn" data-range="30d" data-i18n="range30d">30d</button>
             <button type="button" class="seg-btn" data-range="all" data-i18n="rangeAll">All</button>
           </div>
-          <div class="source-select-wrap" id="sourceSelectWrap" data-i18n-title="titleSelectMachine" title="Select Machine">
-            <svg class="source-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <div class="select-pill source-select-wrap" id="sourceSelectWrap" data-i18n-title="titleSelectMachine" title="Select Machine">
+            <svg class="select-leading-icon source-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="3" width="20" height="14" rx="2"></rect>
               <line x1="8" y1="21" x2="16" y2="21"></line>
               <line x1="12" y1="17" x2="12" y2="21"></line>
             </svg>
-            <select id="sourceSelect" class="compact-select source-select" aria-label="Machine Source">
+            <span id="sourceSelectLabel" class="select-pill-label" data-i18n="localMachine">This Machine</span>
+            <svg class="select-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+            <select id="sourceSelect" class="select-pill-native" aria-label="Machine Source">
               <option value="local" data-i18n="localMachine">This Machine</option>
             </select>
           </div>
-          <select id="agentSelect" class="compact-select" aria-label="Agent Filter">
-            <option value="all" data-i18n="allAgents">All Agents</option>
-          </select>
+          <div class="select-pill" id="agentSelectWrap">
+            <span id="agentSelectLabel" class="select-pill-label" data-i18n="allAgents">All Agents</span>
+            <svg class="select-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+            <select id="agentSelect" class="select-pill-native" aria-label="Agent Filter">
+              <option value="all" data-i18n="allAgents">All Agents</option>
+            </select>
+          </div>
         </div>
 
         <div id="machineControls" class="filter-controls is-hidden">
@@ -313,12 +323,18 @@
                 </button>
               </div>
               <input id="searchInput" type="search" class="compact-input" placeholder="Search name / model..." />
-              <select id="sortSelect" class="compact-select" aria-label="Sort By">
-                <option value="tokens">By Tokens</option>
-                <option value="speed">By Live Speed</option>
-                <option value="cost">By Cost</option>
-                <option value="recent">By Recent</option>
-              </select>
+              <div class="select-pill" id="sortSelectWrap">
+                <span id="sortSelectLabel" class="select-pill-label" data-i18n="sortTokens">By Tokens</span>
+                <svg class="select-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+                <select id="sortSelect" class="select-pill-native" aria-label="Sort By">
+                  <option value="tokens">By Tokens</option>
+                  <option value="speed">By Live Speed</option>
+                  <option value="cost">By Cost</option>
+                  <option value="recent">By Recent</option>
+                </select>
+              </div>
             </div>
           </div>
 
