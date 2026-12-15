@@ -42,13 +42,13 @@
   <tr><th width="50%">浅色 · 白天</th><th width="50%">深色 · 夜晚</th></tr>
   <tr><td colspan="2" align="center"><strong>全宽看板、指标环比、趋势与消耗构成</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/dashboard-light-zh-CN.jpg"><img src="./assets/screenshots/dashboard-light-zh-CN.jpg" alt="全宽看板、指标环比、趋势与消耗构成 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/dashboard-dark-zh-CN.jpg"><img src="./assets/screenshots/dashboard-dark-zh-CN.jpg" alt="全宽看板、指标环比、趋势与消耗构成 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/dashboard-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/dashboard-light-zh-CN.jpg" alt="全宽看板、指标环比、趋势与消耗构成 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/dashboard-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/dashboard-dark-zh-CN.jpg" alt="全宽看板、指标环比、趋势与消耗构成 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>紧凑侧栏按费用排序，金额下方保留 Token 数</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/sidebar-light-zh-CN.jpg"><img src="./assets/screenshots/sidebar-light-zh-CN.jpg" alt="紧凑侧栏按费用排序，金额下方保留 Token 数 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/sidebar-dark-zh-CN.jpg"><img src="./assets/screenshots/sidebar-dark-zh-CN.jpg" alt="紧凑侧栏按费用排序，金额下方保留 Token 数 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-light-zh-CN.jpg" alt="紧凑侧栏按费用排序，金额下方保留 Token 数 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-dark-zh-CN.jpg" alt="紧凑侧栏按费用排序，金额下方保留 Token 数 · 深色" width="100%" /></a></td>
   </tr>
 </table>
 
@@ -58,18 +58,18 @@
   <tr><th width="50%">浅色 · 白天</th><th width="50%">深色 · 夜晚</th></tr>
   <tr><td colspan="2" align="center"><strong>机器、引擎与时间筛选，展开消耗构成和列表工具</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/filters-light-zh-CN.jpg"><img src="./assets/screenshots/filters-light-zh-CN.jpg" alt="机器、引擎与时间筛选，展开消耗构成和列表工具 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/filters-dark-zh-CN.jpg"><img src="./assets/screenshots/filters-dark-zh-CN.jpg" alt="机器、引擎与时间筛选，展开消耗构成和列表工具 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-light-zh-CN.jpg" alt="机器、引擎与时间筛选，展开消耗构成和列表工具 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-dark-zh-CN.jpg" alt="机器、引擎与时间筛选，展开消耗构成和列表工具 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>输入、输出、缓存读写、环比和预计节省额</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/metrics-light-zh-CN.jpg"><img src="./assets/screenshots/metrics-light-zh-CN.jpg" alt="输入、输出、缓存读写、环比和预计节省额 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/metrics-dark-zh-CN.jpg"><img src="./assets/screenshots/metrics-dark-zh-CN.jpg" alt="输入、输出、缓存读写、环比和预计节省额 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-light-zh-CN.jpg" alt="输入、输出、缓存读写、环比和预计节省额 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-dark-zh-CN.jpg" alt="输入、输出、缓存读写、环比和预计节省额 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>本机日预算和月预算，含临近与超限状态</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/budget-light-zh-CN.jpg"><img src="./assets/screenshots/budget-light-zh-CN.jpg" alt="本机日预算和月预算，含临近与超限状态 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/budget-dark-zh-CN.jpg"><img src="./assets/screenshots/budget-dark-zh-CN.jpg" alt="本机日预算和月预算，含临近与超限状态 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-light-zh-CN.jpg" alt="本机日预算和月预算，含临近与超限状态 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-dark-zh-CN.jpg" alt="本机日预算和月预算，含临近与超限状态 · 深色" width="100%" /></a></td>
   </tr>
 </table>
 
@@ -81,28 +81,28 @@
   <tr><th width="50%">浅色 · 白天</th><th width="50%">深色 · 夜晚</th></tr>
   <tr><td colspan="2" align="center"><strong>悬停查看峰值当天的用量、速度和费用</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/tooltip-light-zh-CN.jpg"><img src="./assets/screenshots/tooltip-light-zh-CN.jpg" alt="悬停查看峰值当天的用量、速度和费用 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/tooltip-dark-zh-CN.jpg"><img src="./assets/screenshots/tooltip-dark-zh-CN.jpg" alt="悬停查看峰值当天的用量、速度和费用 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-light-zh-CN.jpg" alt="悬停查看峰值当天的用量、速度和费用 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-dark-zh-CN.jpg" alt="悬停查看峰值当天的用量、速度和费用 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>选中日期后查看会话、常用工具、复制 ID 与跳转入口</strong></td></tr>
   <tr>
     <td width="50%" valign="top"><a href="./assets/screenshots/sessions-light-zh-CN.jpg"><img src="./assets/screenshots/sessions-light-zh-CN.jpg" alt="选中日期后查看会话、常用工具、复制 ID 与跳转入口 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/sessions-dark-zh-CN.jpg"><img src="./assets/screenshots/sessions-dark-zh-CN.jpg" alt="选中日期后查看会话、常用工具、复制 ID 与跳转入口 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sessions-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sessions-dark-zh-CN.jpg" alt="选中日期后查看会话、常用工具、复制 ID 与跳转入口 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>费用柱状图与按计费项拆分的 Token 数</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/billing-light-zh-CN.jpg"><img src="./assets/screenshots/billing-light-zh-CN.jpg" alt="费用柱状图与按计费项拆分的 Token 数 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/billing-dark-zh-CN.jpg"><img src="./assets/screenshots/billing-dark-zh-CN.jpg" alt="费用柱状图与按计费项拆分的 Token 数 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-light-zh-CN.jpg" alt="费用柱状图与按计费项拆分的 Token 数 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-dark-zh-CN.jpg" alt="费用柱状图与按计费项拆分的 Token 数 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>实时输出、移动平均值、活跃流与工具排行</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/tools-light-zh-CN.jpg"><img src="./assets/screenshots/tools-light-zh-CN.jpg" alt="实时输出、移动平均值、活跃流与工具排行 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/tools-dark-zh-CN.jpg"><img src="./assets/screenshots/tools-dark-zh-CN.jpg" alt="实时输出、移动平均值、活跃流与工具排行 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-light-zh-CN.jpg" alt="实时输出、移动平均值、活跃流与工具排行 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-dark-zh-CN.jpg" alt="实时输出、移动平均值、活跃流与工具排行 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>53 周缓存命中率热力图，斜线代表未覆盖日期</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/heatmap-light-zh-CN.jpg"><img src="./assets/screenshots/heatmap-light-zh-CN.jpg" alt="53 周缓存命中率热力图，斜线代表未覆盖日期 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/heatmap-dark-zh-CN.jpg"><img src="./assets/screenshots/heatmap-dark-zh-CN.jpg" alt="53 周缓存命中率热力图，斜线代表未覆盖日期 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-light-zh-CN.jpg" alt="53 周缓存命中率热力图，斜线代表未覆盖日期 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-dark-zh-CN.jpg" alt="53 周缓存命中率热力图，斜线代表未覆盖日期 · 深色" width="100%" /></a></td>
   </tr>
 </table>
 
@@ -114,23 +114,23 @@
   <tr><th width="50%">浅色 · 白天</th><th width="50%">深色 · 夜晚</th></tr>
   <tr><td colspan="2" align="center"><strong>Bot 行内明细和消耗构成</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/bot-detail-light-zh-CN.jpg"><img src="./assets/screenshots/bot-detail-light-zh-CN.jpg" alt="Bot 行内明细和消耗构成 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/bot-detail-dark-zh-CN.jpg"><img src="./assets/screenshots/bot-detail-dark-zh-CN.jpg" alt="Bot 行内明细和消耗构成 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-light-zh-CN.jpg" alt="Bot 行内明细和消耗构成 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-dark-zh-CN.jpg" alt="Bot 行内明细和消耗构成 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Bot 头像网格与实时速度</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/grid-light-zh-CN.jpg"><img src="./assets/screenshots/grid-light-zh-CN.jpg" alt="Bot 头像网格与实时速度 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/grid-dark-zh-CN.jpg"><img src="./assets/screenshots/grid-dark-zh-CN.jpg" alt="Bot 头像网格与实时速度 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-light-zh-CN.jpg" alt="Bot 头像网格与实时速度 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-dark-zh-CN.jpg" alt="Bot 头像网格与实时速度 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>项目列表、工作区路径和项目明细</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/project-light-zh-CN.jpg"><img src="./assets/screenshots/project-light-zh-CN.jpg" alt="项目列表、工作区路径和项目明细 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/project-dark-zh-CN.jpg"><img src="./assets/screenshots/project-dark-zh-CN.jpg" alt="项目列表、工作区路径和项目明细 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-light-zh-CN.jpg" alt="项目列表、工作区路径和项目明细 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-dark-zh-CN.jpg" alt="项目列表、工作区路径和项目明细 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>模型搜索结果及导出范围</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/models-light-zh-CN.jpg"><img src="./assets/screenshots/models-light-zh-CN.jpg" alt="模型搜索结果及导出范围 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/models-dark-zh-CN.jpg"><img src="./assets/screenshots/models-dark-zh-CN.jpg" alt="模型搜索结果及导出范围 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-light-zh-CN.jpg" alt="模型搜索结果及导出范围 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-dark-zh-CN.jpg" alt="模型搜索结果及导出范围 · 深色" width="100%" /></a></td>
   </tr>
 </table>
 
@@ -142,38 +142,38 @@
   <tr><th width="50%">浅色 · 白天</th><th width="50%">深色 · 夜晚</th></tr>
   <tr><td colspan="2" align="center"><strong>多机资源卡片、Orca 进程与工作树内存</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/machines-light-zh-CN.jpg"><img src="./assets/screenshots/machines-light-zh-CN.jpg" alt="多机资源卡片、Orca 进程与工作树内存 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/machines-dark-zh-CN.jpg"><img src="./assets/screenshots/machines-dark-zh-CN.jpg" alt="多机资源卡片、Orca 进程与工作树内存 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machines-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machines-light-zh-CN.jpg" alt="多机资源卡片、Orca 进程与工作树内存 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machines-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machines-dark-zh-CN.jpg" alt="多机资源卡片、Orca 进程与工作树内存 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>异常优先、紧凑列表、展开详情和移除确认</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/machine-list-light-zh-CN.jpg"><img src="./assets/screenshots/machine-list-light-zh-CN.jpg" alt="异常优先、紧凑列表、展开详情和移除确认 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/machine-list-dark-zh-CN.jpg"><img src="./assets/screenshots/machine-list-dark-zh-CN.jpg" alt="异常优先、紧凑列表、展开详情和移除确认 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-light-zh-CN.jpg" alt="异常优先、紧凑列表、展开详情和移除确认 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-dark-zh-CN.jpg" alt="异常优先、紧凑列表、展开详情和移除确认 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>局域网连接测试成功</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/probe-light-zh-CN.jpg"><img src="./assets/screenshots/probe-light-zh-CN.jpg" alt="局域网连接测试成功 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/probe-dark-zh-CN.jpg"><img src="./assets/screenshots/probe-dark-zh-CN.jpg" alt="局域网连接测试成功 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-light-zh-CN.jpg" alt="局域网连接测试成功 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-dark-zh-CN.jpg" alt="局域网连接测试成功 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>SSH 测试失败与行内反馈</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/connection-light-zh-CN.jpg"><img src="./assets/screenshots/connection-light-zh-CN.jpg" alt="SSH 测试失败与行内反馈 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/connection-dark-zh-CN.jpg"><img src="./assets/screenshots/connection-dark-zh-CN.jpg" alt="SSH 测试失败与行内反馈 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-light-zh-CN.jpg" alt="SSH 测试失败与行内反馈 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-dark-zh-CN.jpg" alt="SSH 测试失败与行内反馈 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>局域网共享、复制地址和令牌</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/lan-light-zh-CN.jpg"><img src="./assets/screenshots/lan-light-zh-CN.jpg" alt="局域网共享、复制地址和令牌 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/lan-dark-zh-CN.jpg"><img src="./assets/screenshots/lan-dark-zh-CN.jpg" alt="局域网共享、复制地址和令牌 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-light-zh-CN.jpg" alt="局域网共享、复制地址和令牌 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-dark-zh-CN.jpg" alt="局域网共享、复制地址和令牌 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>远程 Token 看板的数据源提示</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/remote-light-zh-CN.jpg"><img src="./assets/screenshots/remote-light-zh-CN.jpg" alt="远程 Token 看板的数据源提示 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/remote-dark-zh-CN.jpg"><img src="./assets/screenshots/remote-dark-zh-CN.jpg" alt="远程 Token 看板的数据源提示 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-light-zh-CN.jpg" alt="远程 Token 看板的数据源提示 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-dark-zh-CN.jpg" alt="远程 Token 看板的数据源提示 · 深色" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>远端断开、重试和返回本机</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/offline-light-zh-CN.jpg"><img src="./assets/screenshots/offline-light-zh-CN.jpg" alt="远端断开、重试和返回本机 · 浅色" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/offline-dark-zh-CN.jpg"><img src="./assets/screenshots/offline-dark-zh-CN.jpg" alt="远端断开、重试和返回本机 · 深色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-light-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-light-zh-CN.jpg" alt="远端断开、重试和返回本机 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-dark-zh-CN.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-dark-zh-CN.jpg" alt="远端断开、重试和返回本机 · 深色" width="100%" /></a></td>
   </tr>
 </table>
 
@@ -252,7 +252,7 @@ flowchart LR
 
 ## 🚀 安装方式
 
-**从旧版升级到 v1.6.1** 后，插件显示为 **Pulse Monitor for Orca**，窄侧栏显示简称 **Pulse Monitor**。仓库地址、插件 ID（`DeaglePC.pulse-monitor`）、设置和命令 ID 都保持不变。通过 GitHub 安装的用户可直接使用下方的更新命令。
+自 v1.6.1 起，插件显示为 **Pulse Monitor for Orca**，窄侧栏显示简称 **Pulse Monitor**。仓库地址、插件 ID（`DeaglePC.pulse-monitor`）、设置和命令 ID 都保持不变。通过 GitHub 安装的用户可直接使用下方的更新命令。
 
 ### 方式一：直接从 GitHub 安装（推荐）
 
@@ -414,6 +414,8 @@ npx playwright install chromium
 node scripts/gallery.cjs test
 node scripts/gallery.cjs
 ```
+
+脚本会把插件清单中的 4 张截图写入 `assets/screenshots/`，其余 80 张写入 `node_modules/.cache/pulse-monitor/gallery/`。README 从固定的 Git 提交加载这 80 张原图，查看完整图集需要联网。插件运行时不会下载这些图片。
 
 ---
 

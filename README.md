@@ -47,8 +47,8 @@ Explore 21 views in light and dark themes. These screenshots use the real panel 
   </tr>
   <tr><td colspan="2" align="center"><strong>Compact sidebar sorted by cost with token counts below each amount</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/sidebar-light-en.jpg"><img src="./assets/screenshots/sidebar-light-en.jpg" alt="Compact sidebar sorted by cost with token counts below each amount · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/sidebar-dark-en.jpg"><img src="./assets/screenshots/sidebar-dark-en.jpg" alt="Compact sidebar sorted by cost with token counts below each amount · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-light-en.jpg" alt="Compact sidebar sorted by cost with token counts below each amount · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-dark-en.jpg" alt="Compact sidebar sorted by cost with token counts below each amount · dark" width="100%" /></a></td>
   </tr>
 </table>
 
@@ -58,18 +58,18 @@ Explore 21 views in light and dark themes. These screenshots use the real panel 
   <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
   <tr><td colspan="2" align="center"><strong>Machine, agent and range filters with expanded breakdown and list controls</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/filters-light-en.jpg"><img src="./assets/screenshots/filters-light-en.jpg" alt="Machine, agent and range filters with expanded breakdown and list controls · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/filters-dark-en.jpg"><img src="./assets/screenshots/filters-dark-en.jpg" alt="Machine, agent and range filters with expanded breakdown and list controls · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-light-en.jpg" alt="Machine, agent and range filters with expanded breakdown and list controls · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-dark-en.jpg" alt="Machine, agent and range filters with expanded breakdown and list controls · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Input, output, cache reads and writes, comparisons and estimated savings</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/metrics-light-en.jpg"><img src="./assets/screenshots/metrics-light-en.jpg" alt="Input, output, cache reads and writes, comparisons and estimated savings · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/metrics-dark-en.jpg"><img src="./assets/screenshots/metrics-dark-en.jpg" alt="Input, output, cache reads and writes, comparisons and estimated savings · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-light-en.jpg" alt="Input, output, cache reads and writes, comparisons and estimated savings · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-dark-en.jpg" alt="Input, output, cache reads and writes, comparisons and estimated savings · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Daily and monthly budgets, including warning and over-limit states</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/budget-light-en.jpg"><img src="./assets/screenshots/budget-light-en.jpg" alt="Daily and monthly budgets, including warning and over-limit states · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/budget-dark-en.jpg"><img src="./assets/screenshots/budget-dark-en.jpg" alt="Daily and monthly budgets, including warning and over-limit states · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-light-en.jpg" alt="Daily and monthly budgets, including warning and over-limit states · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-dark-en.jpg" alt="Daily and monthly budgets, including warning and over-limit states · dark" width="100%" /></a></td>
   </tr>
 </table>
 
@@ -81,28 +81,28 @@ Explore 21 views in light and dark themes. These screenshots use the real panel 
   <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
   <tr><td colspan="2" align="center"><strong>Trend tooltip with usage, speed and cost at a peak</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/tooltip-light-en.jpg"><img src="./assets/screenshots/tooltip-light-en.jpg" alt="Trend tooltip with usage, speed and cost at a peak · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/tooltip-dark-en.jpg"><img src="./assets/screenshots/tooltip-dark-en.jpg" alt="Trend tooltip with usage, speed and cost at a peak · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-light-en.jpg" alt="Trend tooltip with usage, speed and cost at a peak · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-dark-en.jpg" alt="Trend tooltip with usage, speed and cost at a peak · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Selected day with session details, tools, ID copying and workspace navigation</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/sessions-light-en.jpg"><img src="./assets/screenshots/sessions-light-en.jpg" alt="Selected day with session details, tools, ID copying and workspace navigation · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/sessions-dark-en.jpg"><img src="./assets/screenshots/sessions-dark-en.jpg" alt="Selected day with session details, tools, ID copying and workspace navigation · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sessions-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sessions-light-en.jpg" alt="Selected day with session details, tools, ID copying and workspace navigation · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sessions-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sessions-dark-en.jpg" alt="Selected day with session details, tools, ID copying and workspace navigation · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Cost bars with token counts by billing category</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/billing-light-en.jpg"><img src="./assets/screenshots/billing-light-en.jpg" alt="Cost bars with token counts by billing category · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/billing-dark-en.jpg"><img src="./assets/screenshots/billing-dark-en.jpg" alt="Cost bars with token counts by billing category · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-light-en.jpg" alt="Cost bars with token counts by billing category · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-dark-en.jpg" alt="Cost bars with token counts by billing category · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Live rate, moving average, active streams and top tools</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/tools-light-en.jpg"><img src="./assets/screenshots/tools-light-en.jpg" alt="Live rate, moving average, active streams and top tools · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/tools-dark-en.jpg"><img src="./assets/screenshots/tools-dark-en.jpg" alt="Live rate, moving average, active streams and top tools · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-light-en.jpg" alt="Live rate, moving average, active streams and top tools · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-dark-en.jpg" alt="Live rate, moving average, active streams and top tools · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>53-week cache hit heatmap with hatching for dates outside known coverage</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/heatmap-light-en.jpg"><img src="./assets/screenshots/heatmap-light-en.jpg" alt="53-week cache hit heatmap with hatching for dates outside known coverage · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/heatmap-dark-en.jpg"><img src="./assets/screenshots/heatmap-dark-en.jpg" alt="53-week cache hit heatmap with hatching for dates outside known coverage · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-light-en.jpg" alt="53-week cache hit heatmap with hatching for dates outside known coverage · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-dark-en.jpg" alt="53-week cache hit heatmap with hatching for dates outside known coverage · dark" width="100%" /></a></td>
   </tr>
 </table>
 
@@ -114,23 +114,23 @@ Explore 21 views in light and dark themes. These screenshots use the real panel 
   <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
   <tr><td colspan="2" align="center"><strong>Expanded bot metrics and its estimated token mix</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/bot-detail-light-en.jpg"><img src="./assets/screenshots/bot-detail-light-en.jpg" alt="Expanded bot metrics and its estimated token mix · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/bot-detail-dark-en.jpg"><img src="./assets/screenshots/bot-detail-dark-en.jpg" alt="Expanded bot metrics and its estimated token mix · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-light-en.jpg" alt="Expanded bot metrics and its estimated token mix · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-dark-en.jpg" alt="Expanded bot metrics and its estimated token mix · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Bot grid with live speeds</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/grid-light-en.jpg"><img src="./assets/screenshots/grid-light-en.jpg" alt="Bot grid with live speeds · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/grid-dark-en.jpg"><img src="./assets/screenshots/grid-dark-en.jpg" alt="Bot grid with live speeds · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-light-en.jpg" alt="Bot grid with live speeds · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-dark-en.jpg" alt="Bot grid with live speeds · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Project rankings, workspace path and detail drawer</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/project-light-en.jpg"><img src="./assets/screenshots/project-light-en.jpg" alt="Project rankings, workspace path and detail drawer · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/project-dark-en.jpg"><img src="./assets/screenshots/project-dark-en.jpg" alt="Project rankings, workspace path and detail drawer · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-light-en.jpg" alt="Project rankings, workspace path and detail drawer · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-dark-en.jpg" alt="Project rankings, workspace path and detail drawer · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Model search results with the CSV row count</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/models-light-en.jpg"><img src="./assets/screenshots/models-light-en.jpg" alt="Model search results with the CSV row count · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/models-dark-en.jpg"><img src="./assets/screenshots/models-dark-en.jpg" alt="Model search results with the CSV row count · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-light-en.jpg" alt="Model search results with the CSV row count · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-dark-en.jpg" alt="Model search results with the CSV row count · dark" width="100%" /></a></td>
   </tr>
 </table>
 
@@ -142,38 +142,38 @@ Explore 21 views in light and dark themes. These screenshots use the real panel 
   <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
   <tr><td colspan="2" align="center"><strong>Machine cards with resource charts, Orca processes and worktree memory</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/machines-light-en.jpg"><img src="./assets/screenshots/machines-light-en.jpg" alt="Machine cards with resource charts, Orca processes and worktree memory · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machines-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machines-light-en.jpg" alt="Machine cards with resource charts, Orca processes and worktree memory · light" width="100%" /></a></td>
     <td width="50%" valign="top"><a href="./assets/screenshots/machines-dark-en.jpg"><img src="./assets/screenshots/machines-dark-en.jpg" alt="Machine cards with resource charts, Orca processes and worktree memory · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Issue-first list, expanded metrics and removal confirmation</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/machine-list-light-en.jpg"><img src="./assets/screenshots/machine-list-light-en.jpg" alt="Issue-first list, expanded metrics and removal confirmation · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/machine-list-dark-en.jpg"><img src="./assets/screenshots/machine-list-dark-en.jpg" alt="Issue-first list, expanded metrics and removal confirmation · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-light-en.jpg" alt="Issue-first list, expanded metrics and removal confirmation · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-dark-en.jpg" alt="Issue-first list, expanded metrics and removal confirmation · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Successful LAN connection test</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/probe-light-en.jpg"><img src="./assets/screenshots/probe-light-en.jpg" alt="Successful LAN connection test · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/probe-dark-en.jpg"><img src="./assets/screenshots/probe-dark-en.jpg" alt="Successful LAN connection test · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-light-en.jpg" alt="Successful LAN connection test · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-dark-en.jpg" alt="Successful LAN connection test · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>SSH connection error beside the form</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/connection-light-en.jpg"><img src="./assets/screenshots/connection-light-en.jpg" alt="SSH connection error beside the form · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/connection-dark-en.jpg"><img src="./assets/screenshots/connection-dark-en.jpg" alt="SSH connection error beside the form · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-light-en.jpg" alt="SSH connection error beside the form · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-dark-en.jpg" alt="SSH connection error beside the form · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>LAN sharing controls for copying the endpoint and token</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/lan-light-en.jpg"><img src="./assets/screenshots/lan-light-en.jpg" alt="LAN sharing controls for copying the endpoint and token · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/lan-dark-en.jpg"><img src="./assets/screenshots/lan-dark-en.jpg" alt="LAN sharing controls for copying the endpoint and token · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-light-en.jpg" alt="LAN sharing controls for copying the endpoint and token · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-dark-en.jpg" alt="LAN sharing controls for copying the endpoint and token · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Remote dashboard source indicator</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/remote-light-en.jpg"><img src="./assets/screenshots/remote-light-en.jpg" alt="Remote dashboard source indicator · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/remote-dark-en.jpg"><img src="./assets/screenshots/remote-dark-en.jpg" alt="Remote dashboard source indicator · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-light-en.jpg" alt="Remote dashboard source indicator · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-dark-en.jpg" alt="Remote dashboard source indicator · dark" width="100%" /></a></td>
   </tr>
   <tr><td colspan="2" align="center"><strong>Disconnected peer with retry and local fallback controls</strong></td></tr>
   <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/offline-light-en.jpg"><img src="./assets/screenshots/offline-light-en.jpg" alt="Disconnected peer with retry and local fallback controls · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/offline-dark-en.jpg"><img src="./assets/screenshots/offline-dark-en.jpg" alt="Disconnected peer with retry and local fallback controls · dark" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-light-en.jpg" alt="Disconnected peer with retry and local fallback controls · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-dark-en.jpg" alt="Disconnected peer with retry and local fallback controls · dark" width="100%" /></a></td>
   </tr>
 </table>
 
@@ -252,7 +252,7 @@ flowchart LR
 
 ## 🚀 Installation
 
-**Upgrading to v1.6.1?** The new display name is **Pulse Monitor for Orca**. The compact sidebar shows **Pulse Monitor**. The repository, plugin ID (`DeaglePC.pulse-monitor`), settings and command IDs are unchanged. If you installed from GitHub, use the update command below.
+Since v1.6.1 the display name is **Pulse Monitor for Orca**. The compact sidebar shows **Pulse Monitor**. The repository, plugin ID (`DeaglePC.pulse-monitor`), settings and command IDs are unchanged. If you installed from GitHub, use the update command below.
 
 ### Option 1: Install from GitHub (Recommended)
 
@@ -415,6 +415,8 @@ npx playwright install chromium
 node scripts/gallery.cjs test
 node scripts/gallery.cjs
 ```
+
+The four screenshots in the plugin manifest are written to `assets/screenshots/`. The remaining 80 go to `node_modules/.cache/pulse-monitor/gallery/`. The README links to those images at a fixed Git revision, so viewing the full gallery requires a connection. The plugin itself never fetches them.
 
 ---
 
