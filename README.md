@@ -292,10 +292,10 @@ Once installed, open the **Pulse Monitor for Orca** panel from Orca's right side
 
 Choose cards or a compact list. **Issues first** prioritizes devices that need attention. Process-only readings are labeled separately and excluded from whole-host resource totals. Test SSH or LAN before saving. If a peer disconnects, the dashboard keeps the loaded history and clears its live speed.
 
-Pulse Monitor discovers hosts configured in Orca. You can also add a machine manually.
+**As of v1.6.3, remote discovery and probes are off by default.** To monitor other machines, open *Settings → Plugins → Pulse Monitor for Orca* on the viewer and enable **Probe Remote Machines**. This lets Pulse Monitor periodically query the hosts and environments configured in Orca and any saved HTTP peers. Local monitoring works with this setting off. Sharing this machine on the LAN has a separate switch.
 
-1. **Local Machine** — zero setup on macOS (`vm_stat`, `netstat`, `df`, `iostat`, `ps`), Linux (`/proc/stat`, `/proc/meminfo`, `/proc/net/dev`, `/proc/diskstats`, `df`), and Windows, including **Orca App & per-worktree RAM diagnostics** (`orca diagnostics memory`).
-2. **SSH & WSL Hosts** — automatically discovered from `orca host list` and probed non-interactively (`BatchMode=yes`).
+1. **Local Machine** — no setup required on macOS, Linux or Windows. The plugin uses `orca diagnostics memory` for Orca and worktree memory usage.
+2. **SSH & WSL Hosts** — discovered through `orca host list` after opt-in. SSH runs non-interactively with `BatchMode=yes` and `StrictHostKeyChecking=yes`. Verify the host key independently before the first probe. Unknown or changed keys block the connection. WSL probes use the configured distribution name.
 3. **Remote Orca Environments** — discovered from `orca environment list`.
 4. **Paired Orca Devices & Cross-Platform LAN Peers (Hardware + Token Dashboard)** — paired devices from `orca-devices.json` appear automatically. Click **Bind Probe** (or **+ Add Remote LAN Machine…** in the Token Dashboard machine switcher) to connect:
    - **SSH Mode** (Linux / macOS): enter an SSH config alias or `user@host` for CPU / RAM / Network / Disk.
@@ -335,7 +335,7 @@ You can also override the language manually anytime in **Settings → Plugins �
 | `language` | `auto` | Dashboard UI language (`auto` follows Orca's UI locale, or pick any of the 8 supported languages). |
 | `refreshIntervalSec` | `2` | Live polling interval in seconds (`1–30`) for token speed and local machine metrics. |
 | `currency` | `USD` | Currency for estimated token costs (`USD` `$` or `CNY` `¥`). |
-| `remoteProbeEnabled` | `true` | Automatically probe SSH, WSL, remote Orca environments, and configured HTTP telemetry peers. |
+| `remoteProbeEnabled` | `false` | Enable discovery and probes for SSH, WSL, remote Orca environments, and configured HTTP telemetry peers. |
 | `remoteProbeTimeoutSec` | `4` | Per-machine timeout (`2–15` seconds) for remote telemetry probes. |
 | `orcaCliPath` | `""` | Optional custom path to the `orca` CLI executable (leave empty for auto-detection). |
 | `enablePeerTelemetryServer` | `false` | Opt-in HTTP server exposing this machine's telemetry on your LAN, protected by a random Bearer Token. |
@@ -366,12 +366,13 @@ Open **Settings → Plugins → Pulse Monitor for Orca**. All alerts start disab
 
 ## 🔒 Privacy & Permissions
 
-The plugin reads local usage data and communicates with the peers you configure. It does not send analytics to third-party services.
+Pulse Monitor collects usage and resource metrics locally. It does not send analytics to third parties.
 
-- **Read-only data access**: Orca SQLite databases are opened strictly in `{ readOnly: true }` mode; Codex/Claude JSONL files are read incrementally from disk.
-- **Zero external network inside panels**: All SVG brand logos, charts, CSS, and bot avatars are rendered locally inside Orca's sandboxed frame.
-- **Authenticated loopback Wide Server**: Binds strictly to `127.0.0.1` on an ephemeral port and requires a random per-session token on every HTML, API, and SSE request.
-- **Opt-in LAN Telemetry & Token Endpoint**: Disabled by default (`enablePeerTelemetryServer: false`); when explicitly enabled, every `/telemetry`, `/tokens`, `/tokens/tick`, and `/avatars` request requires a 128-bit Bearer Token.
+- **Local data.** The worker reads `orca-profile-index.json`, `orca-codex-usage.json`, and the read-only SQLite databases `profile-state.db` and `agent-session-domain.db`. It reads local session logs under `~/.codex/sessions/` and `~/.claude/projects/`. It looks for `avatar.*` in bot workspaces and `~/.orca/bots/*/`. With remote discovery enabled it also reads `orca-devices.json`.
+- **System commands.** Depending on the platform, the worker may run `orca` for diagnostics and discovery, `sqlite3` as a read-only fallback, and `vm_stat`, `sysctl`, `netstat`, `df` and `iostat` for resource metrics. Linux also uses `/proc/meminfo` and `/proc/net/dev`. On macOS, `sips` may create a temporary avatar thumbnail that the worker removes after reading.
+- **Remote monitoring.** Only after opt-in can the worker run `ssh` or `wsl` for system metrics, query remote Orca environments, or contact configured HTTP peers. The peer client and panel accept only inline Base64 PNG, JPEG and WebP avatars. The panel never loads a peer-supplied image URL.
+- **Wide dashboard.** The server listens on a random port at `127.0.0.1`. The page, API and live event stream require a random session token.
+- **LAN sharing.** The server is off by default. When you enable sharing, every request to `/telemetry`, `/tokens`, `/tokens/tick` or `/avatars` requires the generated 128-bit Bearer token.
 
 The LAN endpoint uses HTTP. Share it only on a trusted network and keep its token private. An authorized viewer can read machine metrics, bots, avatars, project paths, models, session IDs and tool names for a selected day. Session details exclude message text, tool arguments and results. Budgets and alert thresholds stay local.
 

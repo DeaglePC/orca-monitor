@@ -121,6 +121,17 @@ export function fetchPeerJson<T>(url: string, token: string | undefined, timeout
 
 const AVATAR_CACHE_TTL_MS = 60_000
 
+// Match the local thumbnail limit (64 KiB, base64-encoded). The isolated
+// panel independently applies this allowlist at the rendering boundary.
+function isAvatarUri(value: unknown): value is string {
+  const maxBytes = 64 * 1024
+  if (typeof value !== 'string' || value.length > 24 + Math.ceil(maxBytes / 3) * 4) return false
+  const match = /^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value)
+  if (!match || match[1].length % 4 !== 0) return false
+  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0
+  return match[1].length / 4 * 3 - padding <= maxBytes
+}
+
 export class RemotePeerTokenClient {
   private avatarCache = new Map<string, { fetchedAt: number; avatars: Record<string, string> }>()
 
@@ -172,11 +183,14 @@ export class RemotePeerTokenClient {
       return cached.avatars
     }
     const url = resolvePeerEndpoint(peer.target, '/avatars')
-    const res = await fetchPeerJson<{ avatars?: Record<string, string> }>(url, peer.token, Math.max(timeoutMs, 6_000))
+    const res = await fetchPeerJson<{ avatars?: Record<string, unknown> }>(url, peer.token, Math.max(timeoutMs, 6_000))
     if (!res?.avatars || typeof res.avatars !== 'object' || Array.isArray(res.avatars)) {
       throw new PeerRequestError('peer_invalid_response', 'Invalid avatar response from peer')
     }
-    const avatars = res.avatars
+    const avatars: Record<string, string> = Object.create(null)
+    for (const [id, uri] of Object.entries(res.avatars)) {
+      if (isAvatarUri(uri)) avatars[id] = uri
+    }
     this.avatarCache.set(cacheKey, { fetchedAt: Date.now(), avatars })
     return avatars
   }

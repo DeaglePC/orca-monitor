@@ -84,7 +84,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     language: 'auto',
     refreshIntervalSec: 2,
     currency: 'USD',
-    remoteProbeEnabled: true,
+    remoteProbeEnabled: false,
     remoteProbeTimeoutSec: 4,
     enablePeerTelemetryServer: false,
     peerTelemetryPort: 19680,
@@ -144,7 +144,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         language: ((s.language as UiLanguage) || 'auto'),
         refreshIntervalSec: Math.max(1, Math.min(30, Number(s.refreshIntervalSec) || 2)),
         currency: ((s.currency as CurrencyCode) || 'USD'),
-        remoteProbeEnabled: s.remoteProbeEnabled !== false,
+        remoteProbeEnabled: s.remoteProbeEnabled === true,
         remoteProbeTimeoutSec: Math.max(2, Math.min(15, Number(s.remoteProbeTimeoutSec) || 4)),
         enablePeerTelemetryServer: Boolean(s.enablePeerTelemetryServer),
         peerTelemetryPort: Math.max(1024, Math.min(65535, Number(s.peerTelemetryPort) || 19680)),
@@ -155,7 +155,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       alerts.configure(s, settings.language)
       orcaCliOverride = typeof s.orcaCliPath === 'string' ? s.orcaCliPath : ''
     } catch {
-      // keep defaults
+      // Fail closed if permissions/settings become unavailable after activation.
+      settings.remoteProbeEnabled = false
     }
 
     try {

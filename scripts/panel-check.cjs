@@ -140,6 +140,30 @@ module.exports = async (browser, panel) => {
 
   const {page:wideTab, errors:wideErrors} = await panel(browser, 'en', 'dark')
   await wideTab.goto(wideTab.url() + '&token=demo&lang=en&tab=bots&sort=tokens')
+  // Exercise the isolated panel independently of the worker's avatar filter.
+  await wideTab.waitForSelector('.rank-row')
+  await wideTab.evaluate(() => {
+    const request = window.orca.plugin.request
+    window.orca.plugin.request = async (name, input) => name === 'monitor.getBotAvatars'
+      ? { avatars: {
+          'bot-0': document.createElement('canvas').toDataURL('image/png'),
+          'bot-1': 'data:image/png;base64,AAAA" title="extra',
+          'bot-2': 'data:image/svg+xml;base64,AAAA',
+          'bot-3': 17,
+          'bot-4': 'data:image/png;base64,A==A'
+        } }
+      : request(name, input)
+  })
+  await wideTab.click('#refreshBtn')
+  await wideTab.waitForSelector('#refreshBtn:not(.is-spinning)')
+  await wideTab.waitForSelector('.stream-avatar', {state:'attached'})
+  for (const selector of ['.stream-avatar', '.avatar-img']) {
+    const images = wideTab.locator(selector)
+    assert.equal(await images.count(), 1)
+    assert.match(await images.first().getAttribute('src'), /^data:image\/png;base64,/)
+    await images.first().evaluate(img => img.decode())
+  }
+  assert.equal(await wideTab.locator('img[title="extra"]').count(), 0)
   await wideTab.selectOption('#sortSelect','speed')
   assert.equal(await wideTab.locator('.rank-speed-col').nth(3).innerText(), 'Idle')
   await wideTab.click('[data-layout=grid]')

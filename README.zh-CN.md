@@ -292,10 +292,10 @@ orca plugin install . --approve <fingerprint> --json
 
 机器页提供卡片和紧凑列表。开启「异常优先」可优先查看离线、数据过期或高负载设备。仅能读取 Orca 进程的机器单独标注，不计入整机资源汇总。保存前可单独测试 SSH 或 LAN 连接。远端掉线时，已加载的历史数据保留，实时速度显示为「—」。
 
-Pulse Monitor 会自动发现 Orca 已配置的主机，也支持手动添加机器。
+**从 v1.6.3 起，远程发现和探测默认关闭。** 如需查看其他机器，请在查看端进入「设置 → 插件 → Pulse Monitor for Orca」，开启 **Probe Remote Machines**。开启后，插件会定期查询 Orca 中配置的主机、远程环境和已保存的 HTTP 节点。本机监控无需开启此选项。向局域网共享本机数据有独立开关。
 
 1. **本机（Local）**：零配置自动采集 macOS / Linux / Windows 的 CPU、内存、网络、磁盘，以及 Orca 主进程 / 渲染进程和各 Worktree 的内存占用（`orca diagnostics memory`）。
-2. **SSH / WSL 主机**：自动读取 `orca host list`，通过非交互式 SSH（`BatchMode=yes`）定时采集指标。
+2. **SSH / WSL 主机**：开启后从 `orca host list` 发现主机。SSH 采用非交互模式（`BatchMode=yes`）并严格校验主机密钥（`StrictHostKeyChecking=yes`）。请在首次探测前自行核验并信任主机密钥。遇到未知或变更的密钥，插件会拒绝连接。WSL 按已配置的发行版名称采集。
 3. **远程 Orca 环境**：自动读取 `orca environment list` 中已保存的远程环境。
 4. **跨平台局域网节点（机器监控 + 远程 Token 看板，如 Windows 看 Mac Mini）**：
    - **SSH 模式**（Linux / macOS）：填写 SSH 别名或 `user@host`，实时采集 CPU / 内存 / 网络 / 磁盘。
@@ -335,7 +335,7 @@ Pulse Monitor 会自动发现 Orca 已配置的主机，也支持手动添加机
 | `language` | `auto` | 界面语言，默认自动跟随 Orca 语言，也可手动指定 8 种语言之一。 |
 | `refreshIntervalSec` | `2` | 实时速度与本机资源采样间隔（1–30 秒）。 |
 | `currency` | `USD` | 预估费用显示币种（`USD $` / `CNY ¥`）。 |
-| `remoteProbeEnabled` | `true` | 是否自动采集 SSH、WSL、远程环境及已配置的 LAN 探针节点。 |
+| `remoteProbeEnabled` | `false` | 是否启用远程发现及探测，覆盖 SSH、WSL、远程环境及已配置的 LAN 探针节点。 |
 | `remoteProbeTimeoutSec` | `4` | 单台远程机器探测超时时间（2–15 秒）。 |
 | `orcaCliPath` | `""` | 可选自定义 `orca` CLI 路径，留空自动检测。 |
 | `enablePeerTelemetryServer` | `false` | 开启后，局域网内其他设备上的 Pulse Monitor 可凭 Bearer Token 读取本机指标。 |
@@ -366,11 +366,13 @@ Pulse Monitor 会自动发现 Orca 已配置的主机，也支持手动添加机
 
 ## 🔒 隐私与权限说明
 
-- **本地采集**：不向任何第三方服务器上传日志、对话、Token 或硬件指标。
-- **只读数据库访问**：所有 Orca SQLite 数据库均以 `{ readOnly: true }` 只读方式打开。
-- **面板内零外网请求**：所有矢量 Logo、图表、样式和 Bot 头像均在本地沙箱内渲染。
-- **安全回环大屏**：全宽大屏仅监听 `127.0.0.1` 随机空闲端口，并对每个页面、API 和 SSE 连接校验随机会话 Token。
-- **按需开启 LAN 探针**：默认关闭；手动开启后，所有 `/telemetry`、`/tokens`、`/tokens/tick`、`/avatars` 接口均严格校验 128 位 Bearer Token。
+Pulse Monitor 在本地统计用量和资源指标，不向第三方发送分析数据。
+
+- **本地数据**。插件读取 `orca-profile-index.json`、`orca-codex-usage.json`，以只读方式访问 `profile-state.db` 和 `agent-session-domain.db`，并读取 `~/.codex/sessions/` 和 `~/.claude/projects/` 下的会话日志。头像来自 Bot 工作区或 `~/.orca/bots/*/avatar.*`。开启远程发现后还会读取 `orca-devices.json`。
+- **系统命令**。插件使用 `orca` 获取诊断信息和发现设备，必要时通过 `sqlite3` 只读查询数据库。根据系统平台，可能调用 `vm_stat`、`sysctl`、`netstat`、`df`、`iostat` 采集资源指标。Linux 还会读取 `/proc/meminfo` 和 `/proc/net/dev`。macOS 上可能使用 `sips` 生成头像临时缩略图，读取后删除。
+- **远程监控**。只有开启远程探测后，插件才会调用 `ssh` 或 `wsl` 采集系统指标、查询远程 Orca 环境或连接已配置的 HTTP 节点。接收端和面板只允许 Base64 内嵌的 PNG、JPEG 或 WebP 头像，面板不会加载远端提供的图片网址。
+- **全宽大屏**。服务仅监听 `127.0.0.1` 的随机端口，页面、API 和实时事件流均需校验随机会话令牌。
+- **局域网共享**。默认关闭。开启后，访问 `/telemetry`、`/tokens`、`/tokens/tick` 和 `/avatars` 均需提供自动生成的 128 位 Bearer 令牌。
 
 局域网接口使用 HTTP。请只在可信网络共享，并妥善保管令牌。持有令牌的查看端可以读取机器指标、Bot、头像、项目路径、模型、所选日期的会话 ID 与工具名称。会话明细不包含消息正文、工具参数或输出。预算和提醒阈值留在本机。
 

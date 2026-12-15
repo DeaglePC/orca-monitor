@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "pulse-monitor",
   "name": "Pulse Monitor for Orca",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "Track token usage, estimated costs and live output speed by bot, project or model. Inspect sessions, set budget alerts and monitor CPU, memory, network and disk across machines.",
   "icon": "assets/icon.png",
   "cover": {
@@ -133,9 +133,9 @@
       {
         "key": "remoteProbeEnabled",
         "title": "Probe Remote Machines",
-        "description": "Automatically collect CPU, memory, network, and disk from SSH, WSL, remote Orca environments, and configured HTTP peers.",
+        "description": "Opt in to discovery and monitoring of SSH, WSL, remote Orca environments and configured HTTP peers. SSH requires a trusted host key.",
         "type": "boolean",
-        "default": true
+        "default": false
       },
       {
         "key": "remoteProbeTimeoutSec",

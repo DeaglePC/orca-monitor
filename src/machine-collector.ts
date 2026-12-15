@@ -102,8 +102,8 @@ export interface PeerTelemetryResponse {
 
 /** The same validation applies to test connections and saved configurations. */
 export function isValidProbeTarget(mode: ProbeInput['mode'], target: string): boolean {
-  if (!target || /[\s\x00-\x1f]/.test(target)) return false
-  if (mode === 'ssh') return !target.startsWith('-') && !target.includes('://')
+  if (mode === 'ssh') return isValidPosixTarget(target)
+  if (typeof target !== 'string' || !target || /[\s\x00-\x1f\x7f-\x9f]/.test(target)) return false
   if (mode !== 'http') return false
   try {
     const url = new URL(target.includes('://') ? target : `http://${target}`)
@@ -111,6 +111,25 @@ export function isValidProbeTarget(mode: ProbeInput['mode'], target: string): bo
   } catch {
     return false
   }
+}
+
+function isValidPosixTarget(target: string): boolean {
+  return typeof target === 'string' && target.length > 0 && !target.startsWith('-') &&
+    !target.includes('://') && !/[\s\x00-\x1f\x7f-\x9f]/.test(target)
+}
+
+// This also covers targets obtained from Orca discovery, which bypass the form.
+export function posixProbeArgs(target: string, wsl: boolean, timeoutMs: number): string[] {
+  if (!isValidPosixTarget(target)) throw new Error(wsl ? 'Invalid WSL distro' : 'Invalid SSH target')
+  if (wsl) return ['-d', target, '--', 'sh', '-c', REMOTE_POSIX_PROBE_SCRIPT]
+  return [
+    '-o', 'BatchMode=yes',
+    '-o', `ConnectTimeout=${Math.max(2, Math.round(timeoutMs / 1000))}`,
+    '-o', 'StrictHostKeyChecking=yes',
+    '-o', 'UpdateHostKeys=no',
+    '-o', 'CheckHostIP=no',
+    '--', target, REMOTE_POSIX_PROBE_SCRIPT
+  ]
 }
 
 async function readPeerTelemetry(target: string, token: string | undefined, timeoutMs: number): Promise<PeerTelemetryResponse> {
@@ -337,7 +356,7 @@ export class MachineCollector {
     this.orcaDataDir = deps?.orcaDataDir ?? getOrcaDataDir()
     this.cli = deps?.cliRunner ?? new OrcaCliRunner()
     this.getCustomMachines = deps?.getCustomMachines ?? (() => [])
-    this.isRemoteProbeEnabled = deps?.isRemoteProbeEnabled ?? (() => true)
+    this.isRemoteProbeEnabled = deps?.isRemoteProbeEnabled ?? (() => false)
     this.getRemoteTimeoutMs = deps?.getRemoteTimeoutMs ?? (() => 4000)
     this.getLocalActiveAgents = deps?.getLocalActiveAgents ?? (() => 0)
   }
@@ -346,10 +365,14 @@ export class MachineCollector {
   async sampleAll(forceRemote = false): Promise<{ fleet: FleetSummary; machines: MachineMetrics[] }> {
     const now = Date.now()
 
-    if (forceRemote && this.probingRemotes) await this.probingRemotes
-    if (forceRemote || now - this.lastDiscoveryAt > 20_000) {
+    if (!this.isRemoteProbeEnabled()) {
+      this.lastDiscoveryAt = 0
+      this.lastRemoteProbeAt = 0
+      if (this.discoveredRemotes.length) this.replaceDiscoveredRemotes(new Map())
+    } else if (forceRemote || now - this.lastDiscoveryAt > 20_000) {
+      if (forceRemote && this.probingRemotes) await this.probingRemotes
       await this.discoverMachines()
-      this.lastDiscoveryAt = now
+      this.lastDiscoveryAt = this.isRemoteProbeEnabled() ? now : 0
     }
 
     const localMetrics = await this.collectLocalMachine(now)
@@ -419,6 +442,7 @@ export class MachineCollector {
       status: MachineStatus
       hostname: string | null
     }> = []
+    if (!this.isRemoteProbeEnabled()) return out
     for (const remote of this.discoveredRemotes) {
       if (remote.probeMode !== 'http' || !remote.probeTarget) continue
       const cached = this.machineCache.get(remote.id)
@@ -560,6 +584,7 @@ export class MachineCollector {
       if (cfg.linkedDeviceId) customByDeviceId.set(cfg.linkedDeviceId, cfg)
     }
 
+    if (!this.isRemoteProbeEnabled()) return
     // 1. `orca host list --json` (Local + SSH + WSL targets)
     const hostListRes = await this.cli.runJson<{
       hosts?: Array<{
@@ -608,6 +633,7 @@ export class MachineCollector {
       }
     }
 
+    if (!this.isRemoteProbeEnabled()) return
     // 2. `orca environment list --json` (Saved remote Orca runtimes)
     const envRes = await this.cli.runJson<{
       environments?: Array<{
@@ -637,6 +663,7 @@ export class MachineCollector {
       })
     }
 
+    if (!this.isRemoteProbeEnabled()) return
     // 3. Paired Orca runtime peers from `orca-devices.json` (e.g., paired desktop/workstation)
     try {
       const devRaw = await fs.readFile(path.join(this.orcaDataDir, 'orca-devices.json'), 'utf8')
@@ -692,6 +719,10 @@ export class MachineCollector {
       })
     }
 
+    if (this.isRemoteProbeEnabled()) this.replaceDiscoveredRemotes(remotes)
+  }
+
+  private replaceDiscoveredRemotes(remotes: Map<string, DiscoveredRemoteMachine>): void {
     // Do not carry an old host's last success, history or I/O counters over to
     // the replacement when editing a binding or switching probe mode.
     for (const previous of this.discoveredRemotes) {
@@ -1249,24 +1280,10 @@ export class MachineCollector {
   }
 
   private async readPosixTelemetry(target: string, wsl: boolean, timeoutMs: number): Promise<Map<string, string>> {
-    if (!wsl && !isValidProbeTarget('ssh', target)) throw new Error('Invalid SSH target')
-    const { stdout } =
-      wsl
-        ? await execFileAsync('wsl', ['-d', target, '--', 'sh', '-c', REMOTE_POSIX_PROBE_SCRIPT], { timeoutMs })
-        : await execFileAsync(
-            'ssh',
-            [
-              '-o',
-              'BatchMode=yes',
-              '-o',
-              `ConnectTimeout=${Math.max(2, Math.round(timeoutMs / 1000))}`,
-              '-o',
-              'StrictHostKeyChecking=accept-new',
-              target,
-              REMOTE_POSIX_PROBE_SCRIPT
-            ],
-            { timeoutMs: timeoutMs + 1_500 }
-          )
+    const args = posixProbeArgs(target, wsl, timeoutMs)
+    const { stdout } = await execFileAsync(wsl ? 'wsl' : 'ssh', args, {
+      timeoutMs: wsl ? timeoutMs : timeoutMs + 1_500
+    })
 
     const kv = new Map<string, string>()
     for (const line of stdout.split('\n')) {

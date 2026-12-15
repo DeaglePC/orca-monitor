@@ -191,8 +191,9 @@ export class WideDashboardServer {
     res: http.ServerResponse,
     token: string
   ): Promise<void> {
-    const auth = String(req.headers.authorization || '')
-    if (auth !== `Bearer ${token}`) {
+    const auth = Buffer.from(String(req.headers.authorization || ''))
+    const expected = Buffer.from(`Bearer ${token}`)
+    if (!token || auth.length !== expected.length || !crypto.timingSafeEqual(auth, expected)) {
       res.writeHead(401, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ error: 'unauthorized' }))
       return

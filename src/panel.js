@@ -1858,8 +1858,15 @@
   }
 
 
-  function getActiveAvatars() {
-    return state.avatarsBySource[state.source] || {};
+  function getAvatarSrc(id) {
+    // Treat bridge data as untrusted even when the worker already filtered it.
+    const value = state.avatarsBySource[state.source]?.[id];
+    const maxBytes = 64 * 1024;
+    if (typeof value !== 'string' || value.length > 24 + Math.ceil(maxBytes / 3) * 4) return null;
+    const match = /^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+    if (!match || match[1].length % 4 !== 0) return null;
+    const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
+    return match[1].length / 4 * 3 - padding <= maxBytes ? value : null;
   }
 
   async function copyToClipboard(text) {
@@ -2851,9 +2858,9 @@
       .map((s) => {
         const speed = Number(s.liveSpeedTps) || 0;
         const streaming = speed >= 0.5;
-        const avSrc = s.entityKind === 'bot' ? getActiveAvatars()[s.entityId] : null;
+        const avSrc = s.entityKind === 'bot' ? getAvatarSrc(s.entityId) : null;
         const iconHtml = avSrc
-          ? `<img class="stream-avatar" src="${avSrc}" alt="" />`
+          ? `<img class="stream-avatar" src="${escHtml(avSrc)}" alt="" />`
           : `<span style="margin-left:3px;display:inline-flex;">${renderProviderLogoHtml(s.agent)}</span>`;
         const speedLabel = fmtSpeed(streaming ? speed : 0);
         const titleParts = [s.entityName, speedLabel];
@@ -2889,9 +2896,9 @@
   }
 
   function renderBotAvatarHtml(bot, isLive) {
-    const src = getActiveAvatars()[bot.id];
+    const src = getAvatarSrc(bot.id);
     const inner = src
-      ? `<img class="avatar-img" src="${src}" alt="${escHtml(bot.name)}" loading="lazy" />`
+      ? `<img class="avatar-img" src="${escHtml(src)}" alt="${escHtml(bot.name)}" loading="lazy" />`
       : `<div class="avatar-fallback" style="background:${fallbackGradient(bot.name)}">${escHtml(botInitials(bot.name))}</div>`;
     return `
       <div class="avatar-wrap">
@@ -4026,7 +4033,7 @@
 
   function openMachineForm(preset) {
     if (machineFormSaving) return;
-    if (state.snapshot?.settings?.remoteProbeEnabled === false) return showToast(machineText('disabled'));
+    if (state.snapshot?.settings?.remoteProbeEnabled !== true) return showToast(machineText('disabled'));
     formTrigger = document.activeElement;
     const drawer = $('machineFormDrawer');
     drawer.classList.remove('is-hidden');
@@ -4286,7 +4293,7 @@
     const val = ev.target.value;
     if (val === '__add_remote__') {
       ev.target.value = state.source;
-      if (state.snapshot?.settings?.remoteProbeEnabled === false) return showToast(machineText('disabled'));
+      if (state.snapshot?.settings?.remoteProbeEnabled !== true) return showToast(machineText('disabled'));
       switchToView('machines');
       openMachineForm({ mode: 'http' });
       return;
@@ -4527,7 +4534,7 @@
   $('machineForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     if (machineFormSaving) return;
-    if (state.snapshot?.settings?.remoteProbeEnabled === false) {
+    if (state.snapshot?.settings?.remoteProbeEnabled !== true) {
       showProbeFeedback($('machineFormFeedback'), { code: 'disabled' });
       return;
     }

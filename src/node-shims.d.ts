@@ -42,6 +42,7 @@ declare module 'node:child_process' {
 }
 
 declare module 'node:crypto' {
+  export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean
   export function randomBytes(size: number): Buffer
   export function randomUUID(): string
 }

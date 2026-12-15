@@ -9,6 +9,7 @@ import { BotAvatarLoader } from './avatar-loader'
 import {
   MachineCollector,
   isValidProbeTarget,
+  posixProbeArgs,
   parseLinuxMeminfo,
   parseMacIostat,
   parseMacNetstat,
@@ -22,11 +23,13 @@ import * as workerModule from './worker'
 
 // Keep discovery in tests independent of the developer's real hosts and paired devices.
 class TestCli extends OrcaCliRunner {
+  readonly commands: string[] = []
   constructor(private responses: Record<string, unknown> = {}) {
     super()
   }
 
   override async runJson<T>(args: readonly string[]): Promise<T | null> {
+    this.commands.push(args.join(' '))
     return (this.responses[args.join(' ')] as T) ?? null
   }
 }
@@ -194,6 +197,7 @@ test('worker answers snapshot, custom machine CRUD, CSV export, and events with 
     })
 
     const host = mockHost({
+      settings: { remoteProbeEnabled: true },
       results: {
         'project.list': { projects: [] },
         'workspace.list': { workspaces: [], truncated: false },
@@ -420,7 +424,17 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
           projectLive: []
         }
       },
-      getPeerBotAvatars: async () => ({ avatars: { 'bot-remote-1': 'data:image/png;base64,AAAA' } })
+      getPeerBotAvatars: async () => ({ avatars: {
+        'bot-remote-1': 'data:image/png;base64,AAAA',
+        jpeg: 'data:image/jpeg;base64,AA==',
+        webp: 'data:image/webp;base64,AAA=',
+        network: 'https://example.invalid/image.png',
+        svg: 'data:image/svg+xml;base64,AAAA',
+        extra: 'data:image/png;base64,AAAA" title="extra',
+        malformed: 'data:image/png;base64,AB=Z',
+        large: 'data:image/png;base64,' + 'A'.repeat(87384),
+        empty: 'data:image/png;base64,'
+      } })
     }, '127.0.0.1')
 
     // Bind ephemeral port on peer server
@@ -471,7 +485,7 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     })
 
     const host = mockHost({
-      settings: { dailyCostLimitUsd: 35 },
+      settings: { dailyCostLimitUsd: 35, remoteProbeEnabled: true },
       results: {
         'project.list': { projects: [] },
         'workspace.list': { workspaces: [], truncated: false },
@@ -541,6 +555,11 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     assert.equal(remoteAv.sourceId, 'custom:mac-mini')
     assert.ok(!remoteAv.unavailable)
     assert.equal(remoteAv.avatars['bot-remote-1'], 'data:image/png;base64,AAAA')
+    assert.deepEqual(Object.keys(remoteAv.avatars).sort(), ['bot-remote-1', 'jpeg', 'webp'])
+    const wrongLengthMatched = await clientWorker.request('monitor.testMachine', {
+      mode: 'http', target, token: 'x'.repeat(peerToken.length)
+    })
+    assert.equal(wrongLengthMatched.code, 'unauthorized')
 
     // Export CSV for remote peer includes host slug in filename
     const csv = await clientWorker.request('monitor.exportCsv', { range: '7d', source: 'custom:mac-mini', kind: 'projects' })
@@ -781,6 +800,35 @@ test('probe target validation prevents passing options as an SSH host', () => {
   assert.equal(isValidProbeTarget('http', 'host:19680/telemetry'), true)
 })
 
+test('SSH requires an already trusted key and WSL validates every distribution argument', () => {
+  for (const target of ['', '-bad', 'two words', ' leading', 'trailing ', 'tab\tname', 'bad\x00', 'bad\x7f']) {
+    assert.throws(() => posixProbeArgs(target, false, 4000), /Invalid SSH/)
+    assert.throws(() => posixProbeArgs(target, true, 4000), /Invalid WSL/)
+  }
+  const ssh = posixProbeArgs('dev@workstation', false, 4000)
+  assert.ok(ssh.includes('StrictHostKeyChecking=yes'))
+  assert.ok(ssh.includes('UpdateHostKeys=no'))
+  assert.ok(ssh.includes('BatchMode=yes'))
+  assert.deepEqual(ssh.slice(-3, -1), ['--', 'dev@workstation'])
+  assert.deepEqual(posixProbeArgs('Ubuntu-24.04', true, 4000).slice(0, 3), ['-d', 'Ubuntu-24.04', '--'])
+})
+
+test('without opt-in even a forced refresh skips remote discovery and saved peers', async () => {
+  const cliRunner = new TestCli()
+  let reads = 0
+  const collector = new MachineCollector({
+    cliRunner,
+    getCustomMachines: () => { reads++; return [] }
+  })
+  for (const force of [false, true]) {
+    assert.deepEqual((await collector.sampleAll(force)).machines.map(m => m.id), ['local'])
+  }
+  assert.equal(reads, 0)
+  assert.ok(cliRunner.commands.every(command => command === 'diagnostics memory --json'))
+  assert.equal((await collector.testMachine({ mode: 'ssh', target: 'demo' })).code, 'disabled')
+  assert.equal((await collector.testMachine({ mode: 'http', target: 'localhost' })).code, 'disabled')
+})
+
 test('process-only diagnostics do not inflate host memory or CPU totals', async () => {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-fleet-'))
   try {
@@ -788,7 +836,7 @@ test('process-only diagnostics do not inflate host memory or CPU totals', async 
       'environment list --json': { environments: [{ id: 'partial' }] },
       '--environment partial diagnostics memory --json': { app: { cpu: 0.5, memory: 2 * 1024 ** 3 } }
     })
-    const collector = new MachineCollector({ cliRunner, orcaDataDir: base })
+    const collector = new MachineCollector({ cliRunner, orcaDataDir: base, isRemoteProbeEnabled: () => true })
     const { machines, fleet } = await collector.sampleAll(true)
     assert.equal(fleet.onlineMachines, 2)
     assert.equal(fleet.fullMetricsMachines, 1)
@@ -803,16 +851,23 @@ test('process-only diagnostics do not inflate host memory or CPU totals', async 
 test('bound SSH and WSL hosts are not duplicated as standalone HTTP machines', async () => {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-bind-'))
   try {
+    let enabled = true
     const ids = ['ssh:test', 'wsl:test']
     const cliRunner = new TestCli({ 'host list --json': { hosts: ids.map(id => ({ id })) } })
     const collector = new MachineCollector({
-      cliRunner, orcaDataDir: base, isRemoteProbeEnabled: () => false,
+      cliRunner, orcaDataDir: base, isRemoteProbeEnabled: () => enabled,
       getCustomMachines: () => ids.map(id => ({
-        id: 'config-' + id, linkedDeviceId: id, name: id, mode: 'http', target: '127.0.0.1'
+        id: 'config-' + id, linkedDeviceId: id, name: id, mode: 'http', target: '127.0.0.1:0'
       }))
     })
     await collector.sampleAll(true)
     assert.deepEqual(collector.getHttpPeers().map(peer => peer.id), ids)
+    enabled = false
+    assert.deepEqual(collector.getHttpPeers(), [])
+    assert.equal(collector.getHttpPeerById(ids[0]), null)
+    const calls = cliRunner.commands.length
+    assert.equal((await collector.sampleAll(true)).machines.length, 1)
+    assert.ok(cliRunner.commands.slice(calls).every(command => command === 'diagnostics memory --json'))
   } finally {
     await fs.rm(base, { recursive: true, force: true })
   }
@@ -888,6 +943,7 @@ test('an enabled local budget routes a localized alert through the declared noti
       await new Promise(resolve => setTimeout(resolve, 15))
     }
     const snapshot = await worker.request('monitor.getSnapshot', { range: 'all', agent: 'claude' })
+    assert.equal(snapshot.settings.remoteProbeEnabled, false)
     assert.deepEqual(snapshot.budgets, {
       dailyTokens: 120, dailyCostUsd: 1, monthlyTokens: 120, monthlyCostUsd: 1,
       dailyTokenLimit: 100, monthlyTokenLimit: 0, dailyCostLimitUsd: 0, monthlyCostLimitUsd: 0
