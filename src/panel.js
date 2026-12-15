@@ -2522,7 +2522,8 @@
     const el = $('activeStreamsRibbon');
     const snap = state.snapshot;
     if (!el || !snap) return;
-    const streams = snap.activeStreams || [];
+    // Show only genuinely active streams; always display live speed (tok/s) consistently
+    const streams = (snap.activeStreams || []).filter((s) => s.state === 'running' || (s.liveSpeedTps || 0) >= 0.5);
     if (!streams.length) {
       el.classList.add('is-hidden');
       return;
@@ -2531,16 +2532,20 @@
     el.innerHTML = streams
       .slice(0, 8)
       .map((s) => {
-        const running = s.state === 'running' || s.liveSpeedTps > 0;
+        const speed = Number(s.liveSpeedTps) || 0;
+        const streaming = speed >= 0.5;
         const avSrc = s.entityKind === 'bot' ? getActiveAvatars()[s.entityId] : null;
         const iconHtml = avSrc
           ? `<img class="stream-avatar" src="${avSrc}" alt="" />`
           : `<span style="margin-left:3px;display:inline-flex;">${renderProviderLogoHtml(s.agent)}</span>`;
+        const speedLabel = fmtSpeed(streaming ? speed : 0);
+        const titleParts = [s.entityName, speedLabel];
+        if (s.turnTokens > 0) titleParts.push(`${fmtTokens(s.turnTokens)} tok`);
         return `
-          <span class="stream-chip ${running ? 'is-running' : ''}">
+          <span class="stream-chip ${streaming ? 'is-running' : ''}" title="${escHtml(titleParts.join(' · '))}">
             ${iconHtml}
             <span>${escHtml(s.entityName)}</span>
-            <span class="stream-speed mono">${escHtml(s.liveSpeedTps > 0 ? fmtSpeed(s.liveSpeedTps) : fmtTokens(s.turnTokens))}</span>
+            <span class="stream-speed mono">${escHtml(speedLabel)}</span>
           </span>
         `;
       })
