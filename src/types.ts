@@ -1,4 +1,4 @@
-// Shared telemetry types for Orca Monitor (worker & UI).
+// Shared telemetry types for Pulse Monitor for Orca (worker & UI).
 
 export type RangePreset = 'today' | '24h' | '7d' | '14d' | '30d' | 'all'
 export type UsageMetric = 'tokens' | 'speed' | 'cost' | 'requests' | 'hitRate'

@@ -64,8 +64,8 @@
 
   <!-- Title & subtitle -->
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif">
-    <text x="140" y="84" fill="#f8fafc" font-size="38" font-weight="700" letter-spacing="-0.8">Orca Monitor</text>
-    <text x="140" y="114" fill="#94a3b8" font-size="17" font-weight="400">Real-Time Token Analytics · Live tok/s · Multi-Machine Resource Monitor</text>
+    <text x="140" y="84" fill="#f8fafc" font-size="38" font-weight="700" letter-spacing="-0.8">Pulse Monitor for Orca</text>
+    <text x="140" y="114" fill="#a9b9cc" font-size="17" font-weight="400">Token usage, session costs and machine health in one dashboard</text>
   </g>
 
   <!-- Feature pills -->
@@ -83,5 +83,5 @@
     <text x="658" y="177.5" text-anchor="middle" fill="#fde68a">8 Languages</text>
   </g>
 
-  <text x="56" y="234" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">orca plugin install DeaglePC/orca-monitor  ·  Zero Dependencies  ·  MIT License</text>
+  <text x="56" y="234" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">orca plugin install DeaglePC/orca-monitor  ·  Zero Dependencies  ·  MIT License</text>
 </svg>

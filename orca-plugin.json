@@ -1,13 +1,13 @@
 {
   "manifestVersion": 2,
   "id": "pulse-monitor",
-  "name": "Orca Monitor",
-  "version": "1.6.0",
-  "description": "Real-time per-bot and per-project token consumption, generation speed (tok/s), and multi-machine CPU, memory, network, and disk monitoring dashboard for Orca.",
+  "name": "Pulse Monitor for Orca",
+  "version": "1.6.1",
+  "description": "Track token usage, estimated costs and live output speed by bot, project or model. Inspect sessions, set budget alerts and monitor CPU, memory, network and disk across machines.",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.jpg",
-    "alt": "Orca Monitor in wide and sidebar layouts, showing the dark and light themes"
+    "alt": "Pulse Monitor for Orca in wide and sidebar layouts, showing the dark and light themes"
   },
   "screenshots": [
     {
@@ -61,7 +61,7 @@
     "panels": [
       {
         "id": "monitor-dashboard",
-        "title": "Orca Monitor",
+        "title": "Pulse Monitor for Orca",
         "icon": "activity",
         "entry": "src/panel.html",
         "ui": "html",
@@ -74,18 +74,18 @@
         "text": "Monitor",
         "icon": "activity",
         "tone": "neutral",
-        "tooltip": "Orca Monitor — Live Token Speed & Machine Health (click to open Wide Dashboard)",
+        "tooltip": "Pulse Monitor for Orca — Live Token Speed & Machine Health (click to open Wide Dashboard)",
         "command": "pulse-monitor.openWide"
       }
     ],
     "commands": [
       {
         "id": "pulse-monitor.openWide",
-        "title": "Orca Monitor: Open Wide Dashboard"
+        "title": "Pulse Monitor for Orca: Open Wide Dashboard"
       },
       {
         "id": "pulse-monitor.refresh",
-        "title": "Orca Monitor: Refresh Telemetry Now"
+        "title": "Pulse Monitor for Orca: Refresh Telemetry Now"
       }
     ],
     "events": [
@@ -157,7 +157,7 @@
       {
         "key": "enablePeerTelemetryServer",
         "title": "Expose LAN Telemetry & Token Endpoint (Opt-in)",
-        "description": "Allow other Orca Monitor instances on your LAN to view this machine's CPU/Memory/Network/Disk AND live Token Dashboard (bots, avatars, tok/s) with a Bearer Token.",
+        "description": "Allow other Pulse Monitor instances on your LAN to view this machine's CPU/Memory/Network/Disk AND live Token Dashboard (bots, avatars, tok/s) with a Bearer Token.",
         "type": "boolean",
         "default": false
       },

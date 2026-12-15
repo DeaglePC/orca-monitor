@@ -1,4 +1,4 @@
-// HTTP/HTTPS client & URL normalization for Orca Monitor LAN peer endpoints.
+// HTTP/HTTPS client & URL normalization for Pulse Monitor LAN peer endpoints.
 // Fetches remote machine token snapshots, live tok/s ticks, and bot avatars over LAN with Bearer Token auth.
 
 import * as http from 'node:http'
@@ -83,7 +83,7 @@ export function fetchPeerJson<T>(url: string, token: string | undefined, timeout
           reject(
             new PeerRequestError(
               'peer_upgrade_required',
-              'HTTP 404: Peer does not expose this endpoint yet (update Orca Monitor on the remote machine to v1.4.0+)',
+              'HTTP 404: Peer does not expose this endpoint yet (update Pulse Monitor on the remote machine to v1.4.0+)',
               status
             )
           )

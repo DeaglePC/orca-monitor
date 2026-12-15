@@ -663,7 +663,7 @@ export class MachineCollector {
           lastSeenAt: d.lastSeenAt,
           probeNote: boundCustom
             ? null
-            : 'Paired Orca peer — click "Bind Probe" to connect via SSH or Orca Monitor LAN endpoint for full CPU/RAM/Net/Disk.',
+            : 'Paired Orca peer — click "Bind Probe" to connect via SSH or Pulse Monitor LAN endpoint for full CPU/RAM/Net/Disk.',
           customConfigId: boundCustom?.id ?? null
         })
       }

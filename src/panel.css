@@ -1,4 +1,4 @@
-/* Orca Monitor — Refined Design System blending CC Switch v7 clarity with T3 Code tactile craft.
+/* Pulse Monitor for Orca — Refined Design System blending CC Switch v7 clarity with T3 Code tactile craft.
  * Deep obsidian-zinc dark mode with subtle top specular highlights, porcelain light mode,
  * smooth monotone spline charts, real bot squircle avatars, and responsive sidebar + wide layouts.
  */
@@ -2759,7 +2759,7 @@ button:disabled { opacity: .55; }
 }
 @media (max-width: 540px) {
   body.is-wide .topbar { padding-inline: 12px; }
-  .brand-icon { display: none; }
+  .brand-icon, .brand-host { display: none; }
   .brand-wrap { gap: 6px; flex: 1; }
   .live-badge { padding-inline: 6px; min-width: 0; }
   #liveBadgeText { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }

@@ -166,6 +166,8 @@ module.exports = async (browser, panel) => {
   for (const [i, lang] of ['zh-CN','de','es','fr','ko','ja','zh-TW','en'].entries()) {
     const width = [320,360,380,420,540,680,980,1440][i]
     const {page:p, errors:problems} = await panel(browser,lang,i%2?'dark':'light',width,900)
+    assert.equal(await p.locator('.brand-title').innerText(), width <= 540 ? 'Pulse Monitor' : 'Pulse Monitor for Orca')
+    assert.ok(await p.locator('#liveBadgeText').evaluate(el => el.scrollWidth <= el.clientWidth + 1), lang)
     if (width > 800) {
       const wasDark = await p.locator('html.dark').count()
       await p.click('#themeToggleBtn')

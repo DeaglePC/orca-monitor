@@ -6,6 +6,7 @@ const { mkdir, readFile, readdir } = require('node:fs/promises')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { demoData, snapshot } = require('./demo-data.cjs')
+const { name: pluginName } = require('../orca-plugin.json')
 const output = path.resolve(__dirname, '../assets/screenshots')
 const entry = pathToFileURL(path.resolve(__dirname, '../src/panel.html'))
 
@@ -43,6 +44,8 @@ async function panel(browser, lang, theme, width = 1400, height = 960) {
   }, lang)
   await page.goto(entry.href + '?theme=' + theme + (width > 800 ? '&mode=wide' : ''))
   await page.waitForSelector('.rank-row')
+  assert.equal(await page.title(), pluginName)
+  assert.equal(await page.locator('.brand-title').textContent(), pluginName)
   async function capture(name, locator, keepPointer = false) {
     if (!keepPointer) await page.mouse.move(0, 0)
     await page.evaluate(() => document.fonts.ready)
@@ -74,7 +77,7 @@ async function cover(browser) {
     b { color:#58d6b4; margin:0 11px }
     main img { height:762px; border-radius:16px; box-shadow:0 0 0 1px #ffffff35,0 20px 48px #0005 }
   </style>
-  <header><h1><img src="${await embed('../icon.png')}">Orca Monitor</h1>
+  <header><h1><img src="${await embed('../icon.png')}">${pluginName}</h1>
     <span>Token usage <b>·</b> Live speed <b>·</b> Machine health</span></header>
   <main><img src="${await embed('dashboard-dark-en.jpg')}"><img src="${await embed('sidebar-light-en.jpg')}"></main></html>`)
   await page.evaluate(() => Promise.all(Array.from(document.images, img => img.decode())))

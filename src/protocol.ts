@@ -1,4 +1,4 @@
-// Typed panel <-> worker RPC contract for Orca Monitor.
+// Typed panel <-> worker RPC contract for Pulse Monitor for Orca.
 
 import type {
   CustomMachineConfig,

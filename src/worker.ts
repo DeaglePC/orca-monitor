@@ -1,4 +1,4 @@
-// Orca trusted-worker entrypoint for Orca Monitor (pulse-monitor).
+// Orca trusted-worker entrypoint for Pulse Monitor for Orca (pulse-monitor).
 // Collects real-time token usage & speed per bot/project, plus multi-machine CPU/Memory/Network/Disk telemetry.
 
 import * as crypto from 'node:crypto'
@@ -621,7 +621,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       const messages = alerts.evaluate(machineRes.machines, () => tokenCollector.getAlertUsage())
       if (messages.length) {
         void orca.host.call('notifications.show', {
-          title: 'Orca Monitor',
+          title: 'Pulse Monitor for Orca',
           body: messages.join('\n')
         }).catch(() => orca.log('Monitor notification unavailable'))
       }
@@ -646,7 +646,7 @@ export default function activate(orca: OrcaWorkerApi): void {
             : liveTps >= 1
               ? 'accent'
               : 'neutral'
-      const tooltip = `Orca Monitor · Local · Live ${formatCompactRate(liveTps)} · CPU ${cpuPct}% · RAM ${memPct}% · Disk ${diskPct}% (${latestMachines.fleet.onlineMachines}/${latestMachines.fleet.totalMachines} online)`
+      const tooltip = `Pulse Monitor for Orca · Local · Live ${formatCompactRate(liveTps)} · CPU ${cpuPct}% · RAM ${memPct}% · Disk ${diskPct}% (${latestMachines.fleet.onlineMachines}/${latestMachines.fleet.totalMachines} online)`
 
       void orca.host
         .call('statusBar.update', {

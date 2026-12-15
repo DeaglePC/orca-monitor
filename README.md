@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="./assets/banner.svg" alt="Orca Monitor" width="100%" />
+<img src="./assets/banner.svg" alt="Pulse Monitor for Orca" width="100%" />
 
-# Orca Monitor
+# Pulse Monitor for Orca
 
-**Real-time per-bot & per-project token observability, live generation speed (`tok/s`), and multi-machine CPU, memory, network, and disk monitoring — natively built for [Orca](https://onorca.dev).**
+**Trace a spike in token usage to the sessions behind it. Track live output speed (`tok/s`), estimated costs, budgets and machine health in [Orca](https://orca.dev).**
 
 <p>
   <a href="./README.md"><strong>English</strong></a> ·
@@ -252,6 +252,8 @@ flowchart LR
 
 ## 🚀 Installation
 
+**Upgrading to v1.6.1?** The new display name is **Pulse Monitor for Orca**. The compact sidebar shows **Pulse Monitor**. The repository, plugin ID (`DeaglePC.pulse-monitor`), settings and command IDs are unchanged. If you installed from GitHub, use the update command below.
+
 ### Option 1: Install from GitHub (Recommended)
 
 Requires **Orca v1.4.291+** with plugins enabled (*Settings → Plugins → Turn on plugins*):
@@ -282,7 +284,7 @@ orca plugin install . --json
 orca plugin install . --approve <fingerprint> --json
 ```
 
-Once installed, open the **Orca Monitor** panel from Orca's right sidebar (or run `orca plugin open DeaglePC.pulse-monitor --panel monitor-dashboard`), or click the live metric in the status bar to launch the full-width Wide Dashboard tab.
+Once installed, open the **Pulse Monitor for Orca** panel from Orca's right sidebar (or run `orca plugin open DeaglePC.pulse-monitor --panel monitor-dashboard`), or click the live metric in the status bar to launch the full-width Wide Dashboard tab.
 
 ---
 
@@ -290,7 +292,7 @@ Once installed, open the **Orca Monitor** panel from Orca's right sidebar (or ru
 
 Choose cards or a compact list. **Issues first** prioritizes devices that need attention. Process-only readings are labeled separately and excluded from whole-host resource totals. Test SSH or LAN before saving. If a peer disconnects, the dashboard keeps the loaded history and clears its live speed.
 
-Orca Monitor automatically discovers machines connected to your Orca setup:
+Pulse Monitor discovers hosts configured in Orca. You can also add a machine manually.
 
 1. **Local Machine** — zero setup on macOS (`vm_stat`, `netstat`, `df`, `iostat`, `ps`), Linux (`/proc/stat`, `/proc/meminfo`, `/proc/net/dev`, `/proc/diskstats`, `df`), and Windows, including **Orca App & per-worktree RAM diagnostics** (`orca diagnostics memory`).
 2. **SSH & WSL Hosts** — automatically discovered from `orca host list` and probed non-interactively (`BatchMode=yes`).
@@ -298,7 +300,7 @@ Orca Monitor automatically discovers machines connected to your Orca setup:
 4. **Paired Orca Devices & Cross-Platform LAN Peers (Hardware + Token Dashboard)** — paired devices from `orca-devices.json` appear automatically. Click **Bind Probe** (or **+ Add Remote LAN Machine…** in the Token Dashboard machine switcher) to connect:
    - **SSH Mode** (Linux / macOS): enter an SSH config alias or `user@host` for CPU / RAM / Network / Disk.
    - **LAN Telemetry & Token HTTP Mode** (Windows ↔ macOS ↔ Linux):
-     1. On the remote host (e.g. **Mac Mini**), enable **Expose LAN Telemetry & Token Endpoint** in *Settings → Plugins → Orca Monitor*.
+     1. On the remote host (e.g. **Mac Mini**), enable **Expose LAN Telemetry & Token Endpoint** in *Settings → Plugins → Pulse Monitor for Orca*.
      2. Open the **Machines** tab on the host and click **Copy URL** & **Copy Token** in the LAN banner.
      3. On your viewer machine (e.g. **Windows**), paste the URL & Bearer Token in **Add Machine** (`LAN Telemetry HTTP`) and use **Test Connection** before **Save & Probe**.
      4. Switch to that machine from the **Token Dashboard machine selector** (or click **View Tokens** on its machine card) to browse its bots, real avatars, projects, models, trends, heatmap, and live `tok/s` in real time — and export its CSV!
@@ -320,7 +322,7 @@ The sidebar follows Orca’s locale and appearance. The wide tab inherits the la
 | `fr` | Français (French) |
 | `es` | Español (Spanish) |
 
-You can also override the language manually anytime in **Settings → Plugins → Orca Monitor → Language**.
+You can also override the language manually anytime in **Settings → Plugins → Pulse Monitor for Orca → Language**.
 
 ---
 
@@ -341,7 +343,7 @@ You can also override the language manually anytime in **Settings → Plugins �
 
 ### Budgets and alerts
 
-Open **Settings → Plugins → Orca Monitor**. All alerts start disabled. Set a token or cost limit to show budget progress on the local dashboard. These totals include all local agents regardless of the current filters. Reaching a limit sends a notification and leaves running work untouched.
+Open **Settings → Plugins → Pulse Monitor for Orca**. All alerts start disabled. Set a token or cost limit to show budget progress on the local dashboard. These totals include all local agents regardless of the current filters. Reaching a limit sends a notification and leaves running work untouched.
 
 | Key | Default | Behavior |
 | --- | --- | --- |
@@ -357,8 +359,8 @@ Open **Settings → Plugins → Orca Monitor**. All alerts start disabled. Set a
 
 | Command ID | Title | Description |
 | --- | --- | --- |
-| `pulse-monitor.openWide` | **Orca Monitor: Open Wide Dashboard** | Launches the full-width dashboard in an Orca tab (also triggered by clicking the status bar item). |
-| `pulse-monitor.refresh` | **Orca Monitor: Refresh Telemetry Now** | Forces an immediate refresh of all token logs, SQLite caches, and machine probes. |
+| `pulse-monitor.openWide` | **Pulse Monitor for Orca: Open Wide Dashboard** | Launches the full-width dashboard in an Orca tab (also triggered by clicking the status bar item). |
+| `pulse-monitor.refresh` | **Pulse Monitor for Orca: Refresh Telemetry Now** | Forces an immediate refresh of all token logs, SQLite caches, and machine probes. |
 
 ---
 

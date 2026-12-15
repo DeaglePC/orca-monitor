@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="./assets/banner.svg" alt="Orca Monitor" width="100%" />
+<img src="./assets/banner.svg" alt="Pulse Monitor for Orca" width="100%" />
 
-# Orca Monitor
+# Pulse Monitor for Orca
 
-**专为 [Orca](https://onorca.dev) 打造的实时 Token 消耗、生成速度（`tok/s`）与多机器 CPU / 内存 / 网络 / 磁盘监控看板插件。**
+**在 [Orca](https://orca.dev) 里点一下 Token 用量峰值，就能查看当天的会话。实时跟踪生成速度（`tok/s`）、预估费用、预算和多台机器的运行状态。**
 
 <p>
   <a href="./README.md">English</a> ·
@@ -252,6 +252,8 @@ flowchart LR
 
 ## 🚀 安装方式
 
+**从旧版升级到 v1.6.1** 后，插件显示为 **Pulse Monitor for Orca**，窄侧栏显示简称 **Pulse Monitor**。仓库地址、插件 ID（`DeaglePC.pulse-monitor`）、设置和命令 ID 都保持不变。通过 GitHub 安装的用户可直接使用下方的更新命令。
+
 ### 方式一：直接从 GitHub 安装（推荐）
 
 需要 **Orca v1.4.291+**，并已在「设置 → 插件」中开启插件系统：
@@ -282,7 +284,7 @@ orca plugin install . --json
 orca plugin install . --approve <fingerprint> --json
 ```
 
-安装完成后，在 Orca 右侧边栏打开 **Orca Monitor** 面板（或运行 `orca plugin open DeaglePC.pulse-monitor --panel monitor-dashboard`），点击状态栏或面板右上角「大屏」即可打开全宽看板。
+安装完成后，在 Orca 右侧边栏打开 **Pulse Monitor for Orca** 面板（或运行 `orca plugin open DeaglePC.pulse-monitor --panel monitor-dashboard`），点击状态栏或面板右上角「大屏」即可打开全宽看板。
 
 ---
 
@@ -290,7 +292,7 @@ orca plugin install . --approve <fingerprint> --json
 
 机器页提供卡片和紧凑列表。开启「异常优先」可优先查看离线、数据过期或高负载设备。仅能读取 Orca 进程的机器单独标注，不计入整机资源汇总。保存前可单独测试 SSH 或 LAN 连接。远端掉线时，已加载的历史数据保留，实时速度显示为「—」。
 
-Orca Monitor 会自动发现当前 Orca 关联的所有机器：
+Pulse Monitor 会自动发现 Orca 已配置的主机，也支持手动添加机器。
 
 1. **本机（Local）**：零配置自动采集 macOS / Linux / Windows 的 CPU、内存、网络、磁盘，以及 Orca 主进程 / 渲染进程和各 Worktree 的内存占用（`orca diagnostics memory`）。
 2. **SSH / WSL 主机**：自动读取 `orca host list`，通过非交互式 SSH（`BatchMode=yes`）定时采集指标。
@@ -298,7 +300,7 @@ Orca Monitor 会自动发现当前 Orca 关联的所有机器：
 4. **跨平台局域网节点（机器监控 + 远程 Token 看板，如 Windows 看 Mac Mini）**：
    - **SSH 模式**（Linux / macOS）：填写 SSH 别名或 `user@host`，实时采集 CPU / 内存 / 网络 / 磁盘。
    - **LAN Telemetry HTTP 模式**（Windows ↔ macOS ↔ Linux 双向支持）：
-     1. 在被查看的机器（如 **Mac Mini**）的「设置 → 插件 → Orca Monitor」中开启 **Expose LAN Telemetry & Token Endpoint**。
+     1. 在被查看的机器（如 **Mac Mini**）的「设置 → 插件 → Pulse Monitor for Orca」中开启 **Expose LAN Telemetry & Token Endpoint**。
      2. 打开 Mac Mini 的「机器监控」页，在顶部 LAN 提示条中直接点击 **复制地址** 和 **复制 Token**。
      3. 在查看端（如 **Windows**）点击「添加机器」（或直接在 Token 看板右上角机器下拉框选择 **+ 添加局域网机器…**），选择 **LAN Telemetry HTTP**，粘贴地址与 Token，测试连接成功后点击「保存并立即采集」。
      4. 随后即可在 Token 看板顶部切换为 **Mac Mini**（或在机器卡片上点击 **查看 Token**），实时查看 Mac Mini 的全部 Bot（含真实头像）、项目、模型、趋势曲线、热力图与实时 `tok/s`，并支持导出远程机器的 CSV。
@@ -320,7 +322,7 @@ Orca Monitor 会自动发现当前 Orca 关联的所有机器：
 - `fr` — Français
 - `es` — Español
 
-如需单独指定语言，也可在 **设置 → 插件 → Orca Monitor → Language / 界面语言** 中手动覆盖。
+如需单独指定语言，也可在 **设置 → 插件 → Pulse Monitor for Orca → Language / 界面语言** 中手动覆盖。
 
 ---
 
@@ -336,12 +338,12 @@ Orca Monitor 会自动发现当前 Orca 关联的所有机器：
 | `remoteProbeEnabled` | `true` | 是否自动采集 SSH、WSL、远程环境及已配置的 LAN 探针节点。 |
 | `remoteProbeTimeoutSec` | `4` | 单台远程机器探测超时时间（2–15 秒）。 |
 | `orcaCliPath` | `""` | 可选自定义 `orca` CLI 路径，留空自动检测。 |
-| `enablePeerTelemetryServer` | `false` | 可选开启本机局域网探针端点，供局域网内其他 Orca Monitor 携带 Bearer Token 采集本机指标。 |
+| `enablePeerTelemetryServer` | `false` | 开启后，局域网内其他设备上的 Pulse Monitor 可凭 Bearer Token 读取本机指标。 |
 | `peerTelemetryPort` | `19680` | 开启局域网探针端点时监听的 TCP 端口。 |
 
 ### 预算与异常提醒
 
-前往「设置 → 插件 → Orca Monitor」。所有提醒默认关闭。至少启用一项用量或费用上限后，本机看板会显示预算进度。预算汇总本机全部引擎，独立于页面筛选。达到阈值时只提醒，不会停止任务。
+前往「设置 → 插件 → Pulse Monitor for Orca」。所有提醒默认关闭。至少启用一项用量或费用上限后，本机看板会显示预算进度。预算汇总本机全部引擎，独立于页面筛选。达到阈值时只提醒，不会停止任务。
 
 | 配置项 | 默认值 | 作用 |
 | --- | --- | --- |
@@ -357,8 +359,8 @@ Orca Monitor 会自动发现当前 Orca 关联的所有机器：
 
 | 命令 ID | 名称 | 说明 |
 | --- | --- | --- |
-| `pulse-monitor.openWide` | **Orca Monitor: Open Wide Dashboard** | 在 Orca 新标签页打开全宽大屏看板（点击状态栏亦可触发）。 |
-| `pulse-monitor.refresh` | **Orca Monitor: Refresh Telemetry Now** | 立即强制刷新全部 Token 统计与机器状态。 |
+| `pulse-monitor.openWide` | **Pulse Monitor for Orca: Open Wide Dashboard** | 在 Orca 新标签页打开全宽大屏看板（点击状态栏亦可触发）。 |
+| `pulse-monitor.refresh` | **Pulse Monitor for Orca: Refresh Telemetry Now** | 立即强制刷新全部 Token 统计与机器状态。 |
 
 ---
 

@@ -1,4 +1,4 @@
-// Multi-source token consumption & real-time generation speed collector for Orca Monitor.
+// Multi-source token consumption & real-time generation speed collector for Pulse Monitor for Orca.
 // Unifies:
 //   1. Orca profile-state.db (bots, projects, repos, folderWorkspaces) + Host API
 //   2. Orca agent-session-domain.db (Antigravity & native chat turns + live streaming velocity)

@@ -316,7 +316,7 @@ test('normalizePeerBaseUrl and resolvePeerEndpoint handle bare host, /telemetry,
   assert.equal(resolvePeerEndpoint('192.168.31.10:19680', '/avatars'), 'http://192.168.31.10:19680/avatars')
 })
 
-test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /avatars to another Orca Monitor worker', async () => {
+test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /avatars to another Pulse Monitor worker', async () => {
   const tmpRemote = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-monitor-remote-'))
   const tmpClient = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-monitor-client-'))
   const peerToken = 'test-lan-secret-token-1234567890'
