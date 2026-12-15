@@ -36,49 +36,176 @@
 
 ## 📸 界面预览
 
-<p align="center">
-  <img src="./assets/cover.jpg" alt="Orca Monitor — Token 消耗与多机器监控总览" width="100%" />
-</p>
+下方展示了 21 个界面场景的浅色和深色截图。所有截图都使用虚构的机器、Bot 和会话数据。展开分组后可点击任一截图查看原图。
 
 <table>
+  <tr><th width="50%">浅色 · 白天</th><th width="50%">深色 · 夜晚</th></tr>
+  <tr><td colspan="2" align="center"><strong>全宽看板、指标环比、趋势与消耗构成</strong></td></tr>
   <tr>
-    <td align="center" width="50%">
-      <img src="./assets/screenshots/01-dashboard-dark-en.jpg" alt="Token 看板（深色主题 · 英文）" width="100%" /><br/>
-      <sub><strong>Token 看板（深色 · EN）</strong> — 指标条、平滑单调曲线、实时活跃流、占比分布条与带头像/品牌 Logo 的 Bot 排行表</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="./assets/screenshots/02-machines-dark-en.jpg" alt="多机器资源监控" width="100%" /><br/>
-      <sub><strong>多机器监控</strong> — 统一查看本机 macOS、Linux SSH 与 Windows 局域网节点的 CPU、内存、网络、磁盘与 Orca 进程占用</sub>
-    </td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/dashboard-light-zh-CN.jpg"><img src="./assets/screenshots/dashboard-light-zh-CN.jpg" alt="全宽看板、指标环比、趋势与消耗构成 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/dashboard-dark-zh-CN.jpg"><img src="./assets/screenshots/dashboard-dark-zh-CN.jpg" alt="全宽看板、指标环比、趋势与消耗构成 · 深色" width="100%" /></a></td>
   </tr>
+  <tr><td colspan="2" align="center"><strong>紧凑侧栏按费用排序，金额下方保留 Token 数</strong></td></tr>
   <tr>
-    <td align="center" width="50%">
-      <img src="./assets/screenshots/03-dashboard-bento-zh.jpg" alt="Bento 头像网格视图（简体中文）" width="100%" /><br/>
-      <sub><strong>Bento 头像网格（简体中文 · 自动跟随 Orca 语言）</strong> — Bot 数量多时同样清爽舒展，支持表格与网格一键切换</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="./assets/screenshots/04-dashboard-light-en.jpg" alt="Token 看板（浅色主题）" width="100%" /><br/>
-      <sub><strong>深浅主题自动同步</strong> — 自动跟随 Orca 桌面端的深色与浅色外观</sub>
-    </td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/sidebar-light-zh-CN.jpg"><img src="./assets/screenshots/sidebar-light-zh-CN.jpg" alt="紧凑侧栏按费用排序，金额下方保留 Token 数 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/sidebar-dark-zh-CN.jpg"><img src="./assets/screenshots/sidebar-dark-zh-CN.jpg" alt="紧凑侧栏按费用排序，金额下方保留 Token 数 · 深色" width="100%" /></a></td>
   </tr>
 </table>
+
+<details><summary><strong>筛选、明细与预算</strong></summary>
+
+<table>
+  <tr><th width="50%">浅色 · 白天</th><th width="50%">深色 · 夜晚</th></tr>
+  <tr><td colspan="2" align="center"><strong>机器、引擎与时间筛选，展开消耗构成和列表工具</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/filters-light-zh-CN.jpg"><img src="./assets/screenshots/filters-light-zh-CN.jpg" alt="机器、引擎与时间筛选，展开消耗构成和列表工具 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/filters-dark-zh-CN.jpg"><img src="./assets/screenshots/filters-dark-zh-CN.jpg" alt="机器、引擎与时间筛选，展开消耗构成和列表工具 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>输入、输出、缓存读写、环比和预计节省额</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/metrics-light-zh-CN.jpg"><img src="./assets/screenshots/metrics-light-zh-CN.jpg" alt="输入、输出、缓存读写、环比和预计节省额 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/metrics-dark-zh-CN.jpg"><img src="./assets/screenshots/metrics-dark-zh-CN.jpg" alt="输入、输出、缓存读写、环比和预计节省额 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>本机日预算和月预算，含临近与超限状态</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/budget-light-zh-CN.jpg"><img src="./assets/screenshots/budget-light-zh-CN.jpg" alt="本机日预算和月预算，含临近与超限状态 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/budget-dark-zh-CN.jpg"><img src="./assets/screenshots/budget-dark-zh-CN.jpg" alt="本机日预算和月预算，含临近与超限状态 · 深色" width="100%" /></a></td>
+  </tr>
+</table>
+
+</details>
+
+<details><summary><strong>图表与峰值追踪</strong></summary>
+
+<table>
+  <tr><th width="50%">浅色 · 白天</th><th width="50%">深色 · 夜晚</th></tr>
+  <tr><td colspan="2" align="center"><strong>悬停查看峰值当天的用量、速度和费用</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/tooltip-light-zh-CN.jpg"><img src="./assets/screenshots/tooltip-light-zh-CN.jpg" alt="悬停查看峰值当天的用量、速度和费用 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/tooltip-dark-zh-CN.jpg"><img src="./assets/screenshots/tooltip-dark-zh-CN.jpg" alt="悬停查看峰值当天的用量、速度和费用 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>选中日期后查看会话、常用工具、复制 ID 与跳转入口</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/sessions-light-zh-CN.jpg"><img src="./assets/screenshots/sessions-light-zh-CN.jpg" alt="选中日期后查看会话、常用工具、复制 ID 与跳转入口 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/sessions-dark-zh-CN.jpg"><img src="./assets/screenshots/sessions-dark-zh-CN.jpg" alt="选中日期后查看会话、常用工具、复制 ID 与跳转入口 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>费用柱状图与按计费项拆分的 Token 数</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/billing-light-zh-CN.jpg"><img src="./assets/screenshots/billing-light-zh-CN.jpg" alt="费用柱状图与按计费项拆分的 Token 数 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/billing-dark-zh-CN.jpg"><img src="./assets/screenshots/billing-dark-zh-CN.jpg" alt="费用柱状图与按计费项拆分的 Token 数 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>实时输出、移动平均值、活跃流与工具排行</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/tools-light-zh-CN.jpg"><img src="./assets/screenshots/tools-light-zh-CN.jpg" alt="实时输出、移动平均值、活跃流与工具排行 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/tools-dark-zh-CN.jpg"><img src="./assets/screenshots/tools-dark-zh-CN.jpg" alt="实时输出、移动平均值、活跃流与工具排行 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>53 周缓存命中率热力图，斜线代表未覆盖日期</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/heatmap-light-zh-CN.jpg"><img src="./assets/screenshots/heatmap-light-zh-CN.jpg" alt="53 周缓存命中率热力图，斜线代表未覆盖日期 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/heatmap-dark-zh-CN.jpg"><img src="./assets/screenshots/heatmap-dark-zh-CN.jpg" alt="53 周缓存命中率热力图，斜线代表未覆盖日期 · 深色" width="100%" /></a></td>
+  </tr>
+</table>
+
+</details>
+
+<details><summary><strong>Bot、项目与模型</strong></summary>
+
+<table>
+  <tr><th width="50%">浅色 · 白天</th><th width="50%">深色 · 夜晚</th></tr>
+  <tr><td colspan="2" align="center"><strong>Bot 行内明细和消耗构成</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/bot-detail-light-zh-CN.jpg"><img src="./assets/screenshots/bot-detail-light-zh-CN.jpg" alt="Bot 行内明细和消耗构成 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/bot-detail-dark-zh-CN.jpg"><img src="./assets/screenshots/bot-detail-dark-zh-CN.jpg" alt="Bot 行内明细和消耗构成 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Bot 头像网格与实时速度</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/grid-light-zh-CN.jpg"><img src="./assets/screenshots/grid-light-zh-CN.jpg" alt="Bot 头像网格与实时速度 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/grid-dark-zh-CN.jpg"><img src="./assets/screenshots/grid-dark-zh-CN.jpg" alt="Bot 头像网格与实时速度 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>项目列表、工作区路径和项目明细</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/project-light-zh-CN.jpg"><img src="./assets/screenshots/project-light-zh-CN.jpg" alt="项目列表、工作区路径和项目明细 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/project-dark-zh-CN.jpg"><img src="./assets/screenshots/project-dark-zh-CN.jpg" alt="项目列表、工作区路径和项目明细 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>模型搜索结果及导出范围</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/models-light-zh-CN.jpg"><img src="./assets/screenshots/models-light-zh-CN.jpg" alt="模型搜索结果及导出范围 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/models-dark-zh-CN.jpg"><img src="./assets/screenshots/models-dark-zh-CN.jpg" alt="模型搜索结果及导出范围 · 深色" width="100%" /></a></td>
+  </tr>
+</table>
+
+</details>
+
+<details><summary><strong>机器监控与异常处理</strong></summary>
+
+<table>
+  <tr><th width="50%">浅色 · 白天</th><th width="50%">深色 · 夜晚</th></tr>
+  <tr><td colspan="2" align="center"><strong>多机资源卡片、Orca 进程与工作树内存</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/machines-light-zh-CN.jpg"><img src="./assets/screenshots/machines-light-zh-CN.jpg" alt="多机资源卡片、Orca 进程与工作树内存 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/machines-dark-zh-CN.jpg"><img src="./assets/screenshots/machines-dark-zh-CN.jpg" alt="多机资源卡片、Orca 进程与工作树内存 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>异常优先、紧凑列表、展开详情和移除确认</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/machine-list-light-zh-CN.jpg"><img src="./assets/screenshots/machine-list-light-zh-CN.jpg" alt="异常优先、紧凑列表、展开详情和移除确认 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/machine-list-dark-zh-CN.jpg"><img src="./assets/screenshots/machine-list-dark-zh-CN.jpg" alt="异常优先、紧凑列表、展开详情和移除确认 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>局域网连接测试成功</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/probe-light-zh-CN.jpg"><img src="./assets/screenshots/probe-light-zh-CN.jpg" alt="局域网连接测试成功 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/probe-dark-zh-CN.jpg"><img src="./assets/screenshots/probe-dark-zh-CN.jpg" alt="局域网连接测试成功 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>SSH 测试失败与行内反馈</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/connection-light-zh-CN.jpg"><img src="./assets/screenshots/connection-light-zh-CN.jpg" alt="SSH 测试失败与行内反馈 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/connection-dark-zh-CN.jpg"><img src="./assets/screenshots/connection-dark-zh-CN.jpg" alt="SSH 测试失败与行内反馈 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>局域网共享、复制地址和令牌</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/lan-light-zh-CN.jpg"><img src="./assets/screenshots/lan-light-zh-CN.jpg" alt="局域网共享、复制地址和令牌 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/lan-dark-zh-CN.jpg"><img src="./assets/screenshots/lan-dark-zh-CN.jpg" alt="局域网共享、复制地址和令牌 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>远程 Token 看板的数据源提示</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/remote-light-zh-CN.jpg"><img src="./assets/screenshots/remote-light-zh-CN.jpg" alt="远程 Token 看板的数据源提示 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/remote-dark-zh-CN.jpg"><img src="./assets/screenshots/remote-dark-zh-CN.jpg" alt="远程 Token 看板的数据源提示 · 深色" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>远端断开、重试和返回本机</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/offline-light-zh-CN.jpg"><img src="./assets/screenshots/offline-light-zh-CN.jpg" alt="远端断开、重试和返回本机 · 浅色" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/offline-dark-zh-CN.jpg"><img src="./assets/screenshots/offline-dark-zh-CN.jpg" alt="远端断开、重试和返回本机 · 深色" width="100%" /></a></td>
+  </tr>
+</table>
+
+</details>
 
 ---
 
 ## ✨ 核心功能
 
-| 能力 | 说明 |
+### 从一个峰值找到当天的会话
+
+1. 在侧栏的筛选菜单选择机器、引擎和时间。点击 **大屏** 会带上当前选项。之后侧栏和大屏可以分别查看不同的机器或时间段。
+2. 选择 **总 Token 消耗**、**预估费用** 或 **缓存命中率**，悬停查看明细。点击 **峰值** 可直接打开该指标峰值当天的会话。点击趋势图上的点、柱子或热力图中的日期，查看该自然日的消耗构成和排行。顶部指标卡保留原来的时间范围。
+3. 切换到 **会话**，展开一行查看请求数、工具名和会话 ID。点击 **在 Orca 中打开** 会优先定位仍在运行的本机会话，否则打开关联工作区。只有能定位本地工作区的行才显示这个入口。
+4. 点击 **清除日期** 或按 `Esc` 返回。趋势图和热力图也支持方向键选点、回车确认。
+
+### 看懂数字
+
+| 项目 | 统计方式 |
 | --- | --- |
-| **📊 按 Bot / 按项目 / 按模型统计 Token** | 聚合 Orca 原生对话数据库（`agent-session-domain.db`）、Codex（`orca-codex-usage.json` + `~/.codex/sessions`）、Claude Code（`~/.claude/projects`）与 Orca Host API 会话数据，自动去重避免流式重复计数。 |
-| **🧩 Token 消耗占比（工具调用 · 思考推理 · LLM · Top 工具）** | 内置三模式 **Token 消耗占比** 卡片：**按来源构成**（基于真实会话载荷比例拆分「工具调用 / 思考推理 / LLM 回复 / 用户输入 / 系统与指令」）、**按计费项**（精确 API 账单拆分「缓存读取 / 新增输入 / 模型输出 / 缓存写入」）与 **Top 工具排行**（细化到 `write_file`、`execute`、`edit_file`、`shell`、`read_file` 等具体工具的调用次数与 Token 占比）；点击任意 Bot 或项目行还可查看该实体的专属消耗构成条。 |
-| **⚡ 实时生成速度（`tok/s`）** | 严格基于模型真实生成输出（`outputTokens / sec`）的滑动窗口实时测速（不受缓存上下文或工具输出字节影响），支持活跃流头像标签、近 2 分钟实时波形、均速与峰值统计，并在 Orca 底部状态栏常驻显示。 |
-| **📈 平滑曲线图与 53 周热力图** | 采用 Fritsch–Carlson 单调三次贝塞尔平滑曲线（支持曲线 / 柱状图一键切换）、悬浮毛玻璃明细卡片、可展开的「新增输入 / 输出 / 缓存写入 / 缓存读取」抽屉，以及年度活跃热力图。 |
-| **🎨 真实 Bot 头像与引擎品牌 Logo** | 自动读取 `~/.orca/bots/*/avatar.*` 真实 Bot 头像并做轻量缩略缓存，内置 **Antigravity、Codex (OpenAI)、Claude、Gemini、OpenCode** 纯矢量品牌 Logo，窄侧栏也能完整显示模型名。 |
-| **🗂 清爽列表与 Bento 网格双视图** | 专为多 Bot（18+）场景设计：顶部 Top 5 堆叠占比条 + 单一表面极细分割线表格 + 默认 Top 8 折叠展开，支持搜索、排序、行内明细抽屉，以及一键切换 **Bento 头像网格**。 |
-| **🖥 全机器资源监控 + 远程局域网 Token 看板** | 实时监控全部 Orca 机器的 **CPU、内存、网络（↓/↑）与磁盘（容量 + I/O + IOPS）**（支持本机、`orca host list`、`orca environment list`、已配对设备及自定义 SSH / LAN 探针），**并支持在 Token 看板直接切换查看任意局域网远程机器**（例如在 Windows 上实时查看 Mac Mini 的全部 Bot、真实头像、实时 `tok/s`、趋势与热力图）！ |
-| **🌍 8 国语言 · 自动跟随 Orca 语言** | 直接读取并实时跟随 `window.orca.locale`，支持 **English、简体中文、繁體中文、日本語、한국어、Deutsch、Français、Español**，切换 Orca 界面语言后看板与大屏自动同步。 |
-| **🖼 侧边栏 + 全宽大屏双形态** | 右侧边栏响应式面板；点击右上角 **大屏** 按钮（或点击底部状态栏）即可在 Orca 标签页中通过本机回环服务（`127.0.0.1` + 会话 Token 校验）打开全宽大屏视图。 |
-| **📦 零外部依赖 + CSV 导出** | 纯 TypeScript + 原生 HTML/CSS/SVG 实现，零第三方 npm 依赖、零构建步骤；支持一键导出 Bot / 项目 / 模型统计为 CSV。 |
+| 数据源 | 汇总 Orca 只读数据库、Host API、Codex 和 Claude Code 日志，按会话及来源去重。部分日志只提供整场会话的总量，这类记录按最后活动日归档。 |
+| 环比 | 今日对比昨日截至同一时刻的用量，其他有限时间段对比前一个等长时段。全部历史或基数为零时省略涨跌幅。速度比较均速，命中率比较百分点。 |
+| 速度 | 实时速度以生成的输出 Token 计量。实线是当前速度，虚线是最近 5 次采样的移动平均。状态栏始终显示本机状态。 |
+| 日历 | 热力图独立显示最近 53 周，支持横向滚动。以来源机器的时区划分日期，第一条已知记录之前显示斜线。旧版远端缺少时区时使用查看端时间。 |
+| 构成与工具 | 按来源构成依据会话载荷比例估算，计费项显示输入、输出与缓存读写量。工具排行按工具消耗计算占比。会话明细中的工具名来自整场会话，模型为所选日消耗最多的模型。 |
+| 预估费用 | 按 [内置价格表](./src/pricing.ts) 计算，未知模型可能使用默认价。缓存节省额为等量普通输入与缓存读取的估算价差，不含缓存写入。人民币显示按 1 USD = 7.2 CNY 固定换算，实际账单以服务商为准。 |
+
+### 侧栏与导出
+
+窄侧栏默认收起构成明细，点击放大镜可搜索、切换表格或网格。按费用、实时速度或最近活跃排序时，侧栏右侧显示对应的值，大屏表格突出当前排序列。按实时速度排序时，未运行的条目标为「空闲」。搜索保留完整列表的占比分母。插件记住机器、时间范围、引擎、排序、图表、布局和展开偏好。
+
+导出按钮按当前页面生成 CSV。Bot、项目、模型和会话导出会应用当前筛选和搜索，包含折叠行，费用采用 USD。机器页导出设备状态和资源指标。会话 CSV 含会话 ID，分享前请检查内容。
 
 ---
 
@@ -151,6 +278,7 @@ cd orca-monitor
 
 orca plugin validate . --json
 orca plugin inspect . --json
+orca plugin install . --json
 orca plugin install . --approve <fingerprint> --json
 ```
 
@@ -159,6 +287,8 @@ orca plugin install . --approve <fingerprint> --json
 ---
 
 ## 🖥 多机器监控配置
+
+机器页提供卡片和紧凑列表。开启「异常优先」可优先查看离线、数据过期或高负载设备。仅能读取 Orca 进程的机器单独标注，不计入整机资源汇总。保存前可单独测试 SSH 或 LAN 连接。远端掉线时，已加载的历史数据保留，实时速度显示为「—」。
 
 Orca Monitor 会自动发现当前 Orca 关联的所有机器：
 
@@ -170,14 +300,14 @@ Orca Monitor 会自动发现当前 Orca 关联的所有机器：
    - **LAN Telemetry HTTP 模式**（Windows ↔ macOS ↔ Linux 双向支持）：
      1. 在被查看的机器（如 **Mac Mini**）的「设置 → 插件 → Orca Monitor」中开启 **Expose LAN Telemetry & Token Endpoint**。
      2. 打开 Mac Mini 的「机器监控」页，在顶部 LAN 提示条中直接点击 **复制地址** 和 **复制 Token**。
-     3. 在查看端（如 **Windows**）点击「添加机器」（或直接在 Token 看板右上角机器下拉框选择 **+ 添加局域网机器…**），选择 **LAN Telemetry HTTP**，粘贴地址与 Token 并点击「保存并立即采集」。
+     3. 在查看端（如 **Windows**）点击「添加机器」（或直接在 Token 看板右上角机器下拉框选择 **+ 添加局域网机器…**），选择 **LAN Telemetry HTTP**，粘贴地址与 Token，测试连接成功后点击「保存并立即采集」。
      4. 随后即可在 Token 看板顶部切换为 **Mac Mini**（或在机器卡片上点击 **查看 Token**），实时查看 Mac Mini 的全部 Bot（含真实头像）、项目、模型、趋势曲线、热力图与实时 `tok/s`，并支持导出远程机器的 CSV。
 
 ---
 
 ## 🌍 多语言支持
 
-插件默认配置为 **`auto`（自动跟随 Orca）**，会实时读取 `window.orca.locale`，切换 Orca 语言后侧边栏面板和全宽大屏均自动切换，无需手动设置。
+侧栏默认跟随 Orca 的语言和外观。大屏继承打开时的语言，右上角可独立切换深浅主题。
 
 支持以下 8 种语言：
 
@@ -209,6 +339,20 @@ Orca Monitor 会自动发现当前 Orca 关联的所有机器：
 | `enablePeerTelemetryServer` | `false` | 可选开启本机局域网探针端点，供局域网内其他 Orca Monitor 携带 Bearer Token 采集本机指标。 |
 | `peerTelemetryPort` | `19680` | 开启局域网探针端点时监听的 TCP 端口。 |
 
+### 预算与异常提醒
+
+前往「设置 → 插件 → Orca Monitor」。所有提醒默认关闭。至少启用一项用量或费用上限后，本机看板会显示预算进度。预算汇总本机全部引擎，独立于页面筛选。达到阈值时只提醒，不会停止任务。
+
+| 配置项 | 默认值 | 作用 |
+| --- | --- | --- |
+| `dailyTokenLimit` / `monthlyTokenLimit` | `0` | 本机自然日和自然月的 Token 上限。 |
+| `dailyCostLimitUsd` / `monthlyCostLimitUsd` | `0` | 按整数美元设置日、月预估费用上限，独立于显示币种。 |
+| `botSpikePercent` | `0` | 当天 Bot 用量相对昨天全天的增幅。设为 `100` 表示增长一倍，昨日无用量时跳过。 |
+| `cpuAlertPercent` / `memoryAlertPercent` | `0` | 监控机器的 CPU、内存占用百分比阈值，仅在有整机指标时生效。 |
+| `resourceAlertDurationSec` | `60` | 达到阈值需持续的秒数，短暂峰值不触发提醒。 |
+| `machineStatusAlerts` | `false` | 设备离线和恢复时提醒。 |
+| `alertCooldownMin` | `30` | 同一设备同类提醒的冷却分钟数。预算和 Bot 增幅在插件本次运行期间每周期提醒一次。 |
+
 ### 命令面板
 
 | 命令 ID | 名称 | 说明 |
@@ -220,11 +364,13 @@ Orca Monitor 会自动发现当前 Orca 关联的所有机器：
 
 ## 🔒 隐私与权限说明
 
-- **100% 本地运行**：不向任何第三方服务器上传日志、对话、Token 或硬件指标。
+- **本地采集**：不向任何第三方服务器上传日志、对话、Token 或硬件指标。
 - **只读数据库访问**：所有 Orca SQLite 数据库均以 `{ readOnly: true }` 只读方式打开。
 - **面板内零外网请求**：所有矢量 Logo、图表、样式和 Bot 头像均在本地沙箱内渲染。
 - **安全回环大屏**：全宽大屏仅监听 `127.0.0.1` 随机空闲端口，并对每个页面、API 和 SSE 连接校验随机会话 Token。
 - **按需开启 LAN 探针**：默认关闭；手动开启后，所有 `/telemetry`、`/tokens`、`/tokens/tick`、`/avatars` 接口均严格校验 128 位 Bearer Token。
+
+局域网接口使用 HTTP。请只在可信网络共享，并妥善保管令牌。持有令牌的查看端可以读取机器指标、Bot、头像、项目路径、模型、所选日期的会话 ID 与工具名称。会话明细不包含消息正文、工具参数或输出。预算和提醒阈值留在本机。
 
 ### 权限清单
 
@@ -236,7 +382,7 @@ Orca Monitor 会自动发现当前 Orca 关联的所有机器：
 | `history:read` | 通过 Orca Host API 读取本机会话元数据与 Token 统计。 |
 | `storage:own` | 保存用户自定义的远程机器配置与局域网探针 Token。 |
 | `settings:own` | 读取插件设置（语言、刷新频率、币种、远程探测开关等）。 |
-| `notifications:show` | 显示命令执行反馈通知。 |
+| `notifications:show` | 显示命令结果及用户开启的预算、异常和上下线提醒。 |
 
 ---
 
@@ -254,6 +400,17 @@ orca plugin inspect . --json
 
 # 本地热重载开发
 orca plugin dev watch .
+```
+
+### 复现截图与界面回归测试
+
+插件运行无需安装 npm 依赖。仅重新生成文档截图时需要 Node.js、Playwright 和 Chromium。脚本使用虚构的 Orca 接口和固定时间，不读取真实会话或连接远程机器。
+
+```bash
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+node scripts/gallery.cjs test
+node scripts/gallery.cjs
 ```
 
 ---

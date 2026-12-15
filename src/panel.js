@@ -21,7 +21,7 @@
   const bridge = {
     async request(name, input) {
       if (window.orca && window.orca.plugin) {
-        return window.orca.plugin.request(name, input);
+        return window.orca.plugin.request(name, JSON.parse(JSON.stringify(input || {})));
       }
       const res = await fetch('/api/request', {
         method: 'POST',
@@ -100,7 +100,8 @@
     });
   } else {
     const paramTheme = urlParams.get('theme');
-    const storedTheme = localStorage.getItem('orca-monitor-theme');
+    let storedTheme;
+    try { storedTheme = localStorage.getItem('orca-monitor-theme'); } catch {}
     const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     applyTheme(paramTheme || storedTheme || (prefersDark ? 'dark' : 'light'));
   }
@@ -269,7 +270,7 @@
       compSystemContext: 'System & Skills',
       compToolCallCount: (n) => `${n} tool calls`,
       compEstHint: 'Est. from session payloads',
-      compBillingHint: 'Exact API token billing',
+      compBillingHint: 'Token usage by billing category',
       compToolsShare: (calls, pct) => `${calls} calls · ${pct}% of total`,
       compNoTools: 'No tool calls recorded in this range',
       compCalls: (n) => `${n} calls`,
@@ -430,7 +431,7 @@
       compSystemContext: '系统与指令',
       compToolCallCount: (n) => `${n} 次工具调用`,
       compEstHint: '按会话载荷估算',
-      compBillingHint: '精确 API 计费统计',
+      compBillingHint: '按计费项统计 Token 用量',
       compToolsShare: (calls, pct) => `${calls} 次调用 · 占总消耗 ${pct}%`,
       compNoTools: '当前时间范围内暂无工具调用记录',
       compCalls: (n) => `${n} 次`,
@@ -591,7 +592,7 @@
       compSystemContext: '系統與指令',
       compToolCallCount: (n) => `${n} 次工具呼叫`,
       compEstHint: '依工作階段載荷估算',
-      compBillingHint: '精確 API 計費統計',
+      compBillingHint: '依計費項統計 Token 用量',
       compToolsShare: (calls, pct) => `${calls} 次呼叫 · 佔總消耗 ${pct}%`,
       compNoTools: '目前時間範圍內尚無工具呼叫紀錄',
       compCalls: (n) => `${n} 次`,
@@ -752,7 +753,7 @@
       compSystemContext: 'システム・指示',
       compToolCallCount: (n) => `${n} 回ツール呼び出し`,
       compEstHint: 'セッション負荷から推定',
-      compBillingHint: 'API 正確課金集計',
+      compBillingHint: '課金区分ごとのトークン数',
       compToolsShare: (calls, pct) => `${calls} 回 · 全体の ${pct}%`,
       compNoTools: 'この期間にツール呼び出し記録はありません',
       compCalls: (n) => `${n} 回`,
@@ -913,7 +914,7 @@
       compSystemContext: '시스템/지침',
       compToolCallCount: (n) => `도구 호출 ${n}회`,
       compEstHint: '세션 페이로드 기반 추정',
-      compBillingHint: '정확한 API 과금 집계',
+      compBillingHint: '과금 항목별 토큰 사용량',
       compToolsShare: (calls, pct) => `${calls}회 호출 · 전체의 ${pct}%`,
       compNoTools: '이 기간에 기록된 도구 호출이 없습니다',
       compCalls: (n) => `${n}회`,
@@ -1074,7 +1075,7 @@
       compSystemContext: 'System & Regeln',
       compToolCallCount: (n) => `${n} Tool-Aufrufe`,
       compEstHint: 'Aus Sitzungsdaten geschätzt',
-      compBillingHint: 'Exakte API-Abrechnung',
+      compBillingHint: 'Token nach Abrechnungskategorie',
       compToolsShare: (calls, pct) => `${calls} Aufrufe · ${pct}% gesamt`,
       compNoTools: 'Keine Tool-Aufrufe in diesem Zeitraum',
       compCalls: (n) => `${n}×`,
@@ -1235,7 +1236,7 @@
       compSystemContext: 'Système & règles',
       compToolCallCount: (n) => `${n} appels outils`,
       compEstHint: 'Estimé depuis les sessions',
-      compBillingHint: 'Facturation API exacte',
+      compBillingHint: 'Tokens par catégorie tarifaire',
       compToolsShare: (calls, pct) => `${calls} appels · ${pct}% du total`,
       compNoTools: 'Aucun appel outil sur cette période',
       compCalls: (n) => `${n}×`,
@@ -1396,13 +1397,45 @@
       compSystemContext: 'Sistema y reglas',
       compToolCallCount: (n) => `${n} llamadas`,
       compEstHint: 'Est. por carga de sesión',
-      compBillingHint: 'Facturación API exacta',
+      compBillingHint: 'Tokens por concepto de facturación',
       compToolsShare: (calls, pct) => `${calls} llamadas · ${pct}% del total`,
       compNoTools: 'Sin llamadas de herramientas en este periodo',
       compCalls: (n) => `${n}×`,
       detailCompLabel: 'Composición'
     }
   };
+
+  // Compact UI vocabulary, in the same explicit order as I18N.
+  const translations = {
+    detailsLabel: ['Details', '明细', '明細', '詳細', '상세', 'Details', 'Détails', 'Detalles'],
+    previous: ['vs previous period', '较上一周期', '較上一週期', '前期間比', '이전 기간 대비', 'ggü. Vorperiode', 'vs période préc.', 'vs período anterior'],
+    saved: ['Est. cache savings', '缓存预计节省', '快取預估節省', 'キャッシュ節約額', '캐시 절약 추정', 'Cache-Ersparnis', 'Économie du cache', 'Ahorro de caché'],
+    pricing: ['Estimated at catalog rates. Savings compare cache reads with fresh input, excluding writes.', '按内置单价估算。节省额为缓存读取与等量新增输入的价差，不含写入。', '依內建單價估算，節省額為快取讀取與等量新增輸入的價差，不含寫入。', '内蔵単価による概算。節約額は通常入力とキャッシュ読取の差額で、書込は除外。', '내장 단가 추정치. 캐시 읽기와 일반 입력 차액이며 쓰기 제외.', 'Katalogschätzung. Ersparnis bei Cache-Lesezugriffen gegenüber neuer Eingabe, ohne Schreiben.', 'Estimation au tarif intégré. Écart entre lecture du cache et nouvelle entrée, écritures exclues.', 'Estimación de catálogo. Diferencia entre lectura de caché y entrada nueva, sin escrituras.'],
+    clearDay: ['Clear date', '清除日期', '清除日期', '日付を解除', '날짜 해제', 'Datum löschen', 'Effacer la date', 'Quitar fecha'],
+    dayHint: ['Select a date to see its rankings and sessions', '点选日期查看当天排行和会话', '點選日期查看當天排行與工作階段', '日付を選んで順位とセッションを表示', '날짜별 순위 및 세션 보기', 'Tag für Rangliste und Sitzungen wählen', 'Choisissez un jour pour voir le classement et les sessions', 'Elige un día para ver el ranking y las sesiones'],
+    sessionTab: ['Sessions', '会话', '工作階段', 'セッション', '세션', 'Sitzungen', 'Sessions', 'Sesiones'],
+    copyId: ['Copy session ID', '复制会话 ID', '複製工作階段 ID', 'ID をコピー', '세션 ID 복사', 'Sitzungs-ID kopieren', 'Copier l’identifiant', 'Copiar ID de sesión'],
+    copied: ['Copied', '已复制', '已複製', 'コピー済み', '복사됨', 'Kopiert', 'Copié', 'Copiado'],
+    noCoverage: ['No coverage', '未覆盖', '未涵蓋', '未収集', '수집 안 됨', 'Nicht erfasst', 'Non couvert', 'Sin cobertura'],
+    matched: ['Matches', '匹配结果', '符合結果', '一致', '검색 결과', 'Treffer', 'Résultats', 'Resultados'],
+    shareBase: ['Share of full list', '占全部条目', '佔全部項目', '全体に対する割合', '전체 비중', 'Anteil an allen', 'Part du total', 'Parte del total'],
+    searchLayout: ['Search & layout', '搜索和布局', '搜尋和版面', '検索と表示', '검색 및 레이아웃', 'Suche & Layout', 'Recherche et vue', 'Búsqueda y vista'],
+    active: ['active', '活跃', '活躍', '稼働中', '활성', 'aktiv', 'actifs', 'activos'],
+    idle: ['Idle', '空闲', '閒置', '待機', '대기', 'Inaktiv', 'Inactif', 'Inactivo'],
+    stale: ['Last update', '最后更新', '上次更新', '最終更新', '최근 업데이트', 'Letzter Stand', 'Dernière mise à jour', 'Última actualización'],
+    noFocus: ['Date details unavailable on this peer', '此远端版本不支持日期明细', '遠端不支援日期明細', 'リモートの日別詳細は利用できません', '원격 날짜별 상세 정보 없음', 'Keine Tagesdetails am Ziel', 'Détails par jour indisponibles', 'Sin detalles por día en el equipo remoto'],
+    heatWeeks: ['weeks', '周', '週', '週間', '주', 'Wochen', 'semaines', 'semanas'],
+    pp: ['pp', '个百分点', '個百分點', 'pt', '%p', 'Pkt.', 'pts', 'pp'],
+    shortMachines: ['Hosts', '机器', '機器', 'マシン', '기기', 'Hosts', 'Hôtes', 'Equipos'],
+    shortTrend: ['Trend', '趋势', '趨勢', '傾向', '추세', 'Trend', 'Tendance', 'Tendencia'],
+    shortHeat: ['Heatmap', '热力图', '熱圖', 'ヒート', '히트맵', 'Heatmap', 'Activité', 'Mapa'],
+    budgets: ['Local budgets', '本机预算', '本機預算', 'ローカル予算', '로컬 예산', 'Lokale Budgets', 'Budgets locaux', 'Presupuestos locales'],
+    month: ['This month', '本月', '本月', '今月', '이번 달', 'Dieser Monat', 'Ce mois-ci', 'Este mes']
+  };
+  ['en', 'zh-CN', 'zh-TW', 'ja', 'ko', 'de', 'fr', 'es'].forEach((lang, i) => {
+    for (const [key, values] of Object.entries(translations)) I18N[lang][key] = values[i];
+  });
+
 
   let activeResolvedLang = '';
 
@@ -1446,7 +1479,10 @@
     });
     document.querySelectorAll('[data-i18n-title]').forEach((el) => {
       const k = el.getAttribute('data-i18n-title');
-      if (k && typeof t(k) === 'string') el.title = t(k);
+      if (k && typeof t(k) === 'string') {
+        el.title = t(k);
+        if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.title);
+      }
     });
     document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
       const k = el.getAttribute('data-i18n-placeholder');
@@ -1749,27 +1785,78 @@
   // ---------------------------------------------------------------------------
   // 4. Application State
   // ---------------------------------------------------------------------------
+  // Sidebar storage survives sandboxed frames. Wide windows use worker storage
+  // because the loopback origin (including its port) changes across launches.
+  const prefKey = isWideMode ? 'dashboardPrefs.wide' : 'dashboardPrefs.sidebar';
+  let preferences = {};
+  try { preferences = JSON.parse(localStorage.getItem(prefKey) || '{}') || {}; } catch {}
+  function readPref(key, fallback) {
+    return Object.hasOwn(preferences, key) ? preferences[key] : fallback;
+  }
+  let saveTimer;
+  function writePref(key, value) {
+    if (readPref(key, undefined) === value) return;
+    preferences[key] = value;
+    try { localStorage.setItem(prefKey, JSON.stringify(preferences)); } catch {}
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const saved = isWideMode ? bridge.request('monitor.setPreferences', preferences)
+        : window.orca?.storage?.set(prefKey, preferences);
+      saved?.catch(() => {});
+    }, 100);
+  }
+  function option(key, choices, fallback) {
+    const value = urlParams.get(key) ?? readPref(key, fallback);
+    return choices.includes(value) ? value : fallback;
+  }
+  function initialSelection() {
+    const focusDate = /^\d{4}-\d\d-\d\d$/.test(urlParams.get('focusDate')) ? urlParams.get('focusDate') : null;
+    const chartMode = option('chart', ['trend','live','heatmap'], 'trend');
+    let metric = option('metric', ['tokens','speed','cost','hitRate'], 'tokens');
+    if (chartMode === 'live') metric = 'speed';
+    if (chartMode === 'heatmap' && metric === 'speed') metric = 'tokens';
+    return {
+      view: option('view', ['tokens','machines'], 'tokens'),
+      range: option('range', ['today','24h','7d','30d','all'], '7d'),
+      agent: urlParams.get('agent') || readPref('agent', 'all'),
+      source: urlParams.get('source') || readPref('source', 'local'),
+      metric, chartMode, focusDate,
+      trendStyle: option('style', ['curve','bar'], 'curve'),
+      compositionMode: option('comp', ['content','billing','tools'], 'content'),
+      compositionOpen: readPref('compositionOpen', false),
+      layout: option('layout', ['grid','table'], 'table'),
+      tab: option('tab', focusDate ? ['bots','projects','models','sessions'] : ['bots','projects','models'], 'bots'),
+      sort: option('sort', ['tokens','speed','cost','recent'], 'tokens'),
+      heroExpanded: option('expand', ['1','0'], '0') === '1'
+    };
+  }
   const state = {
-    view: urlParams.get('view') === 'machines' ? 'machines' : 'tokens',
-    range: urlParams.get('range') || '7d',
-    agent: 'all',
-    source: urlParams.get('source') || 'local',
-    metric: urlParams.get('metric') || 'tokens', // 'tokens' | 'speed' | 'cost' | 'hitRate'
-    chartMode: urlParams.get('chart') || 'trend', // 'trend' | 'live' | 'heatmap'
-    trendStyle: urlParams.get('style') === 'bar' ? 'bar' : 'curve', // 'curve' | 'bar'
-    compositionMode: ['content', 'billing', 'tools'].includes(urlParams.get('comp')) ? urlParams.get('comp') : 'content',
-    layout: urlParams.get('layout') === 'grid' ? 'grid' : 'table', // 'table' | 'grid'
-    tab: urlParams.get('tab') || 'bots', // 'bots' | 'projects' | 'models'
+    ...initialSelection(),
+    focusTimestamp: null,
     search: '',
-    sort: 'tokens',
     showAllRows: false,
-    heroExpanded: urlParams.get('expand') === '1',
     expandedEntityKey: null,
-    avatarsBySource: {}, // sourceId -> { botId -> data:image/...;base64,... }
-    avatarsLoadedBySource: {}, // sourceId -> boolean
+    avatarsBySource: {},
+    avatarsLoadedBySource: {},
     snapshot: null,
     loading: false
   };
+
+  function selection() {
+    return { source: state.source, range: state.range, agent: state.agent, focusDate: state.focusDate };
+  }
+  function matchesSelection(data) {
+    return data && (data.sourceId || 'local') === state.source && data.range === state.range &&
+      data.agentFilter === state.agent && (data.focusDate || null) === state.focusDate;
+  }
+  function viewOptions() {
+    return {
+      ...selection(), view: state.view, tab: state.tab, metric: state.metric, chart: state.chartMode,
+      style: state.trendStyle, comp: state.compositionMode, layout: state.layout, sort: state.sort,
+      expand: state.heroExpanded ? '1' : '0'
+    };
+  }
+
 
   function getActiveAvatars() {
     return state.avatarsBySource[state.source] || {};
@@ -1816,143 +1903,230 @@
   // ---------------------------------------------------------------------------
   let bootRetryCount = 0;
   let bootRetryTimer = null;
-  let lastAvatarAttemptBySource = {};
+  const lastAvatarAttemptBySource = {};
+  const avatarRequests = new Set();
 
   async function loadAvatarsOnce(force = false, sourceId = state.source) {
     const sid = sourceId || 'local';
-    if (state.avatarsLoadedBySource[sid] && !force) return;
+    if (avatarRequests.has(sid) || (state.avatarsLoadedBySource[sid] && !force)) return;
+    avatarRequests.add(sid);
     lastAvatarAttemptBySource[sid] = Date.now();
     try {
       const res = await bridge.request('monitor.getBotAvatars', {
         source: sid,
         forceRefresh: force
       });
-      if (res && res.avatars) {
-        state.avatarsBySource[sid] = res.avatars;
-        state.avatarsLoadedBySource[sid] = true;
-        if (state.snapshot && state.source === sid && state.view === 'tokens') {
-          renderActiveRibbon();
-          renderBreakdown();
-        }
+      if (res?.unavailable || !res?.avatars) {
+        state.avatarsLoadedBySource[sid] = false;
+        return;
+      }
+      state.avatarsBySource[sid] = res.avatars;
+      state.avatarsLoadedBySource[sid] = true;
+      if (state.snapshot && state.source === sid && state.view === 'tokens') {
+        renderActiveRibbon();
+        renderBreakdown();
       }
     } catch {
-      // Avatars are an enhancement; keep monogram fallback silently
+      // Retain the last good images while the tick loop retries.
+      state.avatarsLoadedBySource[sid] = false;
+    } finally {
+      avatarRequests.delete(sid);
     }
   }
 
-  async function loadSnapshot(forceRefresh = false) {
-    if (state.loading) return;
-    state.loading = true;
-    const requestedSource = state.source || 'local';
-    if (bootRetryTimer) {
-      clearTimeout(bootRetryTimer);
-      bootRetryTimer = null;
+  let requestId = 0;
+  let lastFullAt = 0;
+  let lastTickAt = 0;
+  let tickRequest = false;
+
+  function acceptSnapshot(snap) {
+    if (snap.sourceError && matchesSelection(state.snapshot) && !state.noHistory) {
+      // Preserve history during temporary outages, but never present old rates as live.
+      Object.assign(state.snapshot, { machines: snap.machines, fleet: snap.fleet, tokenSources: snap.tokenSources });
+      markStale(snap.sourceError);
+      return;
     }
-    $('refreshBtn')?.classList.add('is-spinning');
+    state.noHistory = Boolean(snap.sourceError);
+    state.snapshot = snap;
+    state.source = snap.sourceId || 'local';
+    state.stale = Boolean(snap.sourceError);
+    lastTickAt = lastFullAt = Date.now();
+    $('syncError').classList.add('is-hidden');
+    $('tokensView').classList.remove('is-pending');
+    applyStaticI18n();
+    syncAgentDropdown(snap.availableAgents || []);
+    renderAll();
+    if (state.stale) markStale(snap.sourceError);
+  }
+
+  async function loadSnapshot(forceRefresh = false, background = false) {
+    if (background && state.loading) return;
+    const id = ++requestId;
+    const query = selection();
+    if (background) lastFullAt = Date.now();
+    state.loading = true;
+    clearTimeout(bootRetryTimer);
+    if (!background) $('refreshBtn').classList.add('is-spinning');
+    if (!matchesSelection(state.snapshot)) {
+      $('tokensView').classList.add('is-pending');
+      $('footerSync').textContent = t('syncing');
+      $('exportBtn').disabled = true;
+    }
+    if (query.source === 'local') void loadAvatarsOnce(forceRefresh, query.source);
     try {
-      const [snap] = await Promise.all([
-        bridge.request('monitor.getSnapshot', {
-          range: state.range,
-          agent: state.agent,
-          source: requestedSource,
-          forceRefresh
-        }),
-        loadAvatarsOnce(forceRefresh, requestedSource)
-      ]);
+      const snap = await bridge.request('monitor.getSnapshot', { ...query, forceRefresh });
+      if (id !== requestId) return;
       bootRetryCount = 0;
-      state.snapshot = snap;
-      if (snap.sourceId) state.source = snap.sourceId;
-      applyStaticI18n();
-      syncSourceDropdown(snap.tokenSources || []);
-      syncAgentDropdown(snap.availableAgents || []);
-      renderAll();
-    } catch (err) {
-      const msg = err && err.message ? err.message : String(err);
-      showToast(t('loadFailed')(msg), 5000);
-      if (!state.snapshot) {
-        const syncEl = $('footerSync');
-        if (syncEl) syncEl.textContent = t('retrying')(msg.slice(0, 48));
-        if (bootRetryCount < 6) {
-          bootRetryCount += 1;
-          const delayMs = Math.min(5000, 1000 * bootRetryCount);
-          bootRetryTimer = setTimeout(() => {
-            void loadSnapshot(false);
-          }, delayMs);
-        }
+      if (snap.sourceId !== query.source) {
+        state.source = snap.sourceId || 'local';
+        state.agent = 'all';
+        clearDaySelection();
+        return loadSnapshot(false);
       }
+      if (query.focusDate && snap.focusDate !== query.focusDate && !snap.sourceError) {
+        clearDaySelection();
+        showToast(t('noFocus'));
+      }
+      if (!snap.sourceError && query.agent !== 'all' && !(snap.availableAgents || []).includes(query.agent)) {
+        state.agent = 'all';
+        return loadSnapshot(false);
+      }
+      if (snap.range !== state.range || snap.agentFilter !== state.agent) throw new Error(t('retryBtn'));
+      if (snap.sourceError && !matchesSelection(state.snapshot)) snap.focusDate = state.focusDate;
+      acceptSnapshot(snap);
+      // Discovery runs with the first snapshot. A restored LAN source may not
+      // be addressable until that request succeeds.
+      if (!snap.sourceError && query.source !== 'local') void loadAvatarsOnce(forceRefresh, query.source);
+    } catch (err) {
+      if (id !== requestId) return;
+      const msg = err?.message || String(err);
+      if (!background) showToast(t('loadFailed')(msg), 5000);
+      if (matchesSelection(state.snapshot)) markStale(msg);
+      else {
+        $('footerSync').textContent = t('retrying')(msg.slice(0, 48));
+        $('syncError').textContent = t('loadFailed')(msg);
+        $('syncError').classList.remove('is-hidden');
+      }
+      bootRetryTimer = setTimeout(() => void loadSnapshot(false, true), Math.min(30000, 1500 * ++bootRetryCount));
     } finally {
-      state.loading = false;
-      $('refreshBtn')?.classList.remove('is-spinning');
+      if (id === requestId) {
+        state.loading = false;
+        $('exportBtn').disabled = !matchesSelection(state.snapshot) || (state.view === 'tokens' && state.stale);
+        $('refreshBtn').classList.remove('is-spinning');
+      }
+    }
+  }
+
+  function markStale(reason) {
+    const snap = state.snapshot;
+    if (!snap) return;
+    state.stale = true;
+    if (state.source !== 'local') snap.sourceError = reason;
+    const last = snap.generatedAt && !state.noHistory ? new Date(snap.generatedAt).toLocaleTimeString(getLang()) : '—';
+    $('syncError').textContent = `${t('stale')} · ${last}`;
+    $('syncError').classList.remove('is-hidden');
+    $('exportBtn').disabled = state.view === 'tokens';
+    renderRemoteSourceBanner();
+    renderHeaderLive();
+    renderHero();
+    renderChart();
+    renderActiveRibbon();
+    renderBreakdown();
+    renderMachines();
+    $('footerSync').textContent = $('syncError').textContent;
+  }
+
+  async function requestOwnTick() {
+    if (tickRequest || state.loading || document.hidden) return;
+    tickRequest = true;
+    const id = requestId;
+    try {
+      const tick = await bridge.request('monitor.getTick', selection());
+      if (id === requestId && matchesSelection(tick)) applyLiveTick(tick);
+    } catch (err) {
+      if (id === requestId) markStale(err?.message || String(err));
+    } finally {
+      tickRequest = false;
     }
   }
 
   function applyLiveTick(tick) {
     syncLocaleIfChanged();
-    if (!state.snapshot) {
-      if (!state.loading) void loadSnapshot(false);
-      return;
-    }
     const snap = state.snapshot;
-    // Always keep fleet / machines up-to-date regardless of active token source
+    if (!snap || state.loading || !matchesSelection(snap)) return;
     if (tick.fleet) snap.fleet = tick.fleet;
     if (tick.machines) snap.machines = tick.machines;
-
-    const tickSource = tick.sourceId || 'local';
-    if (tickSource !== state.source) {
+    if (!matchesSelection(tick)) {
       if (state.view === 'machines') renderMachines();
+      void requestOwnTick();
       return;
     }
-
+    lastTickAt = Date.now();
+    if (tick.sourceError) {
+      markStale(tick.sourceError);
+      return;
+    }
+    if (state.stale) {
+      void loadSnapshot(false, true);
+      return;
+    }
     const lastAv = lastAvatarAttemptBySource[state.source] || 0;
     if (!state.avatarsLoadedBySource[state.source] && Date.now() - lastAv > 8000) {
       void loadAvatarsOnce(false, state.source);
     }
-
+    // Keep totals, billing, trends and daily rankings on a single complete
+    // snapshot. Refresh all of them together when accounting changes.
+    const totalsChanged = ['totalTokens','costUsd','requests','cacheHitRate'].some(
+      (key) => key in tick.summary && snap.summary[key] !== tick.summary[key]
+    );
+    if (totalsChanged && Date.now() - lastFullAt >= 8000) {
+      void loadSnapshot(false, true);
+      return;
+    }
     snap.generatedAt = tick.generatedAt;
-    Object.assign(snap.summary, tick.summary);
+    for (const key of ['liveSpeedTps','liveOutputSpeedTps','activeStreams','peakSpeedTps']) {
+      if (key in tick.summary) snap.summary[key] = tick.summary[key];
+    }
     snap.activeStreams = tick.activeStreams || [];
-
-    if (tick.speedPoint) {
-      snap.speedSeries = snap.speedSeries || [];
+    if (tick.speedPoint && tick.speedPoint.timestamp > (snap.speedSeries.at(-1)?.timestamp || 0)) {
       snap.speedSeries.push(tick.speedPoint);
       if (snap.speedSeries.length > 60) snap.speedSeries.shift();
     }
-
-    const botLiveMap = new Map((tick.botLive || []).map((b) => [b.id, b]));
-    for (const b of snap.bots || []) {
-      const l = botLiveMap.get(b.id);
-      if (l) {
-        b.active = l.active;
-        b.liveSpeedTps = l.liveSpeedTps;
-        b.liveOutputSpeedTps = l.liveOutputSpeedTps;
-        b.totalTokens = Math.max(b.totalTokens, l.totalTokens);
-        b.sparkline = l.sparkline;
+    if (!state.focusDate) {
+      for (const [rows, updates] of [[snap.bots,tick.botLive],[snap.projects,tick.projectLive]]) {
+        const live = new Map((updates || []).map(row => [row.id, row]));
+        for (const row of rows || []) {
+          const item = live.get(row.id);
+          row.active = Boolean(item?.active);
+          row.liveSpeedTps = item?.liveSpeedTps || 0;
+          row.liveOutputSpeedTps = item?.liveOutputSpeedTps || 0;
+          if (item) row.sparkline = item.sparkline;
+        }
+      }
+      if (tick.modelLive) {
+        const speeds = new Map(tick.modelLive.map(row => [row.provider + '::' + row.model, row.liveSpeedTps]));
+        for (const row of snap.models || []) {
+          row.liveSpeedTps = speeds.get(row.provider + '::' + row.model) || 0;
+        }
       }
     }
-
-    const projLiveMap = new Map((tick.projectLive || []).map((p) => [p.id, p]));
-    for (const p of snap.projects || []) {
-      const l = projLiveMap.get(p.id);
-      if (l) {
-        p.active = l.active;
-        p.liveSpeedTps = l.liveSpeedTps;
-        p.liveOutputSpeedTps = l.liveOutputSpeedTps;
-        p.totalTokens = Math.max(p.totalTokens, l.totalTokens);
-        p.sparkline = l.sparkline;
-      }
-    }
-
     renderHeaderLive();
+    renderHero();
+    renderActiveRibbon();
     if (state.view === 'tokens') {
-      renderHero();
       if (state.chartMode === 'live') renderChart();
-      renderActiveRibbon();
-      renderBreakdown();
-    } else {
-      renderMachines();
-    }
+      if (!state.focusDate) renderBreakdown();
+    } else renderMachines();
     renderFooter();
   }
+
+  function checkFreshness() {
+    if (document.hidden || state.loading || !state.snapshot) return;
+    const interval = (state.snapshot.settings?.refreshIntervalSec || 2) * 1000;
+    if (Date.now() - lastFullAt >= 30000) void loadSnapshot(false, true);
+    else if (Date.now() - lastTickAt > Math.max(5000, interval * 2.5)) void requestOwnTick();
+  }
+
 
   function syncSourceDropdown(sources) {
     const sel = $('sourceSelect');
@@ -2027,8 +2201,7 @@
     el.querySelector('#remoteBackLocalBtn')?.addEventListener('click', () => {
       state.source = 'local';
       state.agent = 'all';
-      state.expandedEntityKey = null;
-      void loadSnapshot(false);
+      filterChanged();
     });
   }
 
@@ -2040,6 +2213,7 @@
     const currentVals = Array.from(sel.options).map((o) => o.value);
     if (currentVals.join(',') === opts.join(',')) {
       if (sel.options[0]) sel.options[0].textContent = t('allAgents');
+      sel.value = opts.includes(prev) ? prev : 'all';
       syncSelectPillLabel('agentSelect', 'agentSelectLabel');
       return;
     }
@@ -2059,12 +2233,14 @@
   // ---------------------------------------------------------------------------
   function renderAll() {
     syncSourceDropdown(state.snapshot?.tokenSources || []);
+    syncControls();
     renderHeaderLive();
     renderRemoteSourceBanner();
     renderHero();
+    renderBudgets();
+    renderComposition();
     renderChart();
     renderActiveRibbon();
-    renderComposition();
     renderBreakdown();
     renderMachines();
     renderFooter();
@@ -2078,14 +2254,18 @@
     const tps = snap.summary.liveSpeedTps || 0;
     const active = snap.summary.activeStreams || 0;
 
-    if (tps >= 0.5 || active > 0) {
+    if (state.stale) {
+      badge.classList.remove('is-streaming');
+      badge.classList.add('is-idle');
+      txt.textContent = t('statusOffline');
+    } else if (tps >= 0.5 || active > 0) {
       badge.classList.add('is-streaming');
       badge.classList.remove('is-idle');
-      txt.textContent = tps >= 0.5 ? `${fmtSpeed(tps)}` : `ACTIVE · ${active}`;
+      txt.textContent = narrow.matches || tps < 0.5 ? `${active} ${t('active')}` : fmtSpeed(tps);
     } else {
       badge.classList.remove('is-streaming');
       badge.classList.add('is-idle');
-      txt.textContent = 'IDLE';
+      txt.textContent = t('idle');
     }
 
     const mc = $('navMachineCount');
@@ -2093,6 +2273,31 @@
       mc.textContent = `${snap.fleet.onlineMachines}/${snap.fleet.totalMachines}`;
     }
   }
+
+  function renderBudgets() {
+    const strip = $('budgetStrip');
+    const b = state.snapshot.budgets;
+    strip.classList.toggle('is-hidden', !b || state.source !== 'local');
+    if (!b || state.source !== 'local') return;
+    const items = [];
+    for (const [period, label] of [['daily',t('rangeToday')],['monthly',t('month')]]) {
+      for (const cost of [false,true]) {
+        const limit = b[period + (cost ? 'CostLimitUsd' : 'TokenLimit')];
+        if (!(limit > 0)) continue;
+        const value = b[period + (cost ? 'CostUsd' : 'Tokens')];
+        const fmt = n => cost ? '$' + n.toFixed(2) : fmtTokens(n);
+        const ratio = value * 100 / limit;
+        const severity = ratio >= 100 ? 'high' : ratio >= 80 ? 'near' : '';
+        const name = label + ' · ' + (cost ? 'USD' : 'Token');
+        items.push(`<div class="budget ${severity}">
+          <span>${name}</span><b class="mono">${fmt(value)} / ${fmt(limit)}</b>
+          <meter aria-label="${name}" min="0" max="100" value="${Math.min(ratio,100)}"></meter>
+          <strong class="mono">${Math.floor(ratio)}%</strong></div>`);
+      }
+    }
+    strip.innerHTML = `<h3>${t('budgets')}</h3>${items.join('')}`;
+  }
+
 
   function renderHero() {
     const snap = state.snapshot;
@@ -2103,24 +2308,57 @@
     $('heroTokens').title = fmtInt(s.totalTokens);
     $('heroTokensSub').textContent = `${fmtInt(s.sessions)} ${t('sessions')} · ${fmtInt(s.requests)} ${t('requests')}`;
 
-    const liveTps = s.liveSpeedTps || 0;
+    const liveTps = state.stale ? 0 : s.liveSpeedTps || 0;
     const speedEl = $('heroSpeed');
-    speedEl.textContent = liveTps > 0 ? fmtSpeed(liveTps) : '0 tok/s';
+    speedEl.textContent = state.stale ? '—' : liveTps > 0 ? fmtSpeed(liveTps) : '0 tok/s';
     speedEl.style.color = liveTps > 0 ? 'var(--success-text)' : '';
     $('heroSpeedSub').textContent =
       liveTps > 0
         ? `${t('liveNow')} · ${t('avg')} ${fmtSpeed(s.avgSpeedTps)}`
         : `${t('avg')} ${fmtSpeed(s.avgSpeedTps)} · ${t('peak')} ${fmtSpeed(s.peakSpeedTps)}`;
     const dot = $('heroSpeedDot');
-    if (dot) dot.classList.toggle('is-hidden', !(liveTps > 0 || s.activeStreams > 0));
+    if (dot) dot.classList.toggle('is-hidden', state.stale || !(liveTps > 0 || s.activeStreams > 0));
 
     $('heroCost').textContent = fmtMoney(s.costUsd, 2);
     $('heroCost').title = fmtMoney(s.costUsd, 6);
     $('heroCostSub').textContent = `${fmtInt(s.requests)} ${t('requests')}`;
 
     $('heroHitRate').textContent = s.inputTokens > 0 ? fmtPct(s.cacheHitRate) : '—';
-    $('heroHitSub').textContent = `${t('cacheReadShort')} ${fmtTokens(s.cacheReadTokens)}`;
+    const read = document.createElement('span');
+    read.className = 'cache-amount';
+    read.textContent = `${t('cacheReadShort')} ${fmtTokens(s.cacheReadTokens)}`;
+    $('heroHitSub').replaceChildren(read);
 
+    const previous = snap.previousSummary;
+    for (const [key, label, id] of [
+      ['totalTokens','metricTotalTokens','heroTokensSub'], ['avgSpeedTps','ttAvgSpeed','heroSpeedSub'],
+      ['costUsd','metricEstCost','heroCostSub'], ['cacheHitRate','metricCacheHit','heroHitSub']
+    ]) {
+      const old = previous?.[key];
+      if (!(old > 0)) continue;
+      const points = key === 'cacheHitRate';
+      const change = 100 * (s[key] - old) / (points ? 1 : old);
+      const delta = `${change > 0 ? '+' : ''}${change.toFixed(1)}${points ? ' ' + t('pp') : '%'}`;
+      const tag = document.createElement('span');
+      tag.className = 'delta';
+      tag.textContent = delta;
+      tag.title = `${t('previous')} · ${t(label)}`;
+      if (key === 'costUsd' || key === 'totalTokens') $(id).textContent = t('previous');
+      if (key === 'avgSpeedTps') $(id).textContent = `${t('avg')} ${fmtSpeed(s.avgSpeedTps)}`;
+      $(id).append(tag);
+    }
+    const saved = Number.isFinite(s.cacheSavingsUsd) ? `${t('saved')} ${fmtMoney(s.cacheSavingsUsd)}` : '';
+    const counts = `${fmtInt(s.sessions)} ${t('sessions')} · ${fmtInt(s.requests)} ${t('requests')}`;
+    $('comparisonDetail').replaceChildren(...[counts, saved].filter(Boolean).map(text => {
+      const stat = document.createElement('span');
+      stat.textContent = text;
+      return stat;
+    }));
+    $('priceNote').textContent = [t('pricing'), snap.settings?.currency === 'CNY' && `1 USD ≈ ${USD_TO_CNY} CNY`].filter(Boolean).join(' · ');
+    $('heroCost').title = [$('heroCost').title, saved, $('priceNote').textContent].filter(Boolean).join(' · ');
+    if (state.noHistory) {
+      for (const key of ['heroTokens','heroCost','heroHitRate']) $(key).textContent = '—';
+    }
     $('subFreshInput').textContent = fmtTokens(s.freshInputTokens);
     $('subFreshInput').title = fmtInt(s.freshInputTokens);
     $('subOutput').textContent = fmtTokens(s.outputTokens) + (s.outputHasEstimate ? ' *' : '');
@@ -2141,7 +2379,11 @@
     if (styleSw) styleSw.classList.toggle('is-hidden', state.chartMode !== 'trend');
     if (!snap || !wrap) return;
 
-    if (state.chartMode === 'live') {
+    $('chartNote').textContent = state.chartMode === 'live' ? '' : t('dayHint');
+    if (state.chartMode === 'live' && state.stale) {
+      meta.textContent = t('statusOffline');
+      wrap.innerHTML = `<div class="empty-state">${escHtml(t('statusOffline'))}</div>`;
+    } else if (state.chartMode === 'live') {
       renderLiveSpeedChart(wrap, meta, snap.speedSeries || []);
     } else if (state.chartMode === 'heatmap') {
       renderHeatmap(wrap, meta, snap.heatmap || []);
@@ -2187,12 +2429,23 @@
     const maxDomain = metric === 'hitRate' ? 100 : rawMax * 1.08;
     const span = Math.max(1e-6, maxDomain - minDomain);
     const peakVal = Math.max(0, ...vals);
-    if (meta) {
-      meta.textContent = `${t('peak')} ${fmtVal(peakVal)}`;
+    const peakIndex = vals.indexOf(peakVal);
+    const peak = buckets[peakIndex];
+    const peakLabel = `${metric === 'speed' ? t('avg') + ' · ' : ''}${t('peak')} ${fmtVal(peakVal)}`;
+    meta.textContent = peakLabel;
+    if (peakVal > 0 && peak?.date) {
+      const jump = document.createElement('button');
+      jump.type = 'button';
+      jump.id = 'peakJump';
+      jump.textContent = narrow.matches ? peakLabel : `${peakLabel} · ${peak.label}`;
+      jump.title = `${peakLabel} · ${peak.date} · ${t('sessionTab')}`;
+      jump.setAttribute('aria-label', jump.title);
+      jump.addEventListener('click', () => selectDay(peak.date, peak.timestamp, true));
+      meta.replaceChildren(jump);
     }
 
     const width = Math.max(260, Math.floor(wrap.clientWidth || 340));
-    const height = width >= 640 ? 204 : 168;
+    const height = narrow.matches ? 116 : width >= 640 ? 204 : 168;
     const padL = 48;
     const padR = 14;
     const padT = 14;
@@ -2284,13 +2537,26 @@
     `;
 
     const svg = wrap.querySelector('svg');
+    // Several hourly buckets can refer to the same calendar date.
+    const pinned = pts.findIndex(p => p.b.date === state.focusDate && p.b.timestamp === state.focusTimestamp);
+    const focusIndex = pinned >= 0 ? pinned : pts.findIndex(p => p.b.date === state.focusDate);
+    let selected = focusIndex < 0 ? peakIndex : focusIndex;
     const hit = svg.querySelector('#chartHit');
     const guide = svg.querySelector('#hoverGuide');
     const halo = svg.querySelector('#hoverHalo');
     const dot = svg.querySelector('#hoverDot');
     const tt = $('chartTooltip');
 
-    hit.addEventListener('mousemove', (ev) => {
+    function showPoint(index) {
+      const p = pts[index];
+      for (const [node, keys] of [[guide, ['x1','x2']], [halo, ['cx']], [dot, ['cx']]]) {
+        for (const key of keys) node.setAttribute(key, p.x);
+        if (node !== guide) node.setAttribute('cy', p.y);
+        node.setAttribute('visibility', 'visible');
+      }
+      hit.setAttribute('aria-label', `${t('dayHint')} · ${p.b.label} · ${fmtVal(p.v)}`);
+    }
+    function nearest(ev) {
       const rect = svg.getBoundingClientRect();
       const relX = ((ev.clientX - rect.left) / rect.width) * width;
       let bestIdx = 0;
@@ -2302,16 +2568,35 @@
           bestIdx = i;
         }
       }
-      const p = pts[bestIdx];
-      guide.setAttribute('x1', p.x.toFixed(1));
-      guide.setAttribute('x2', p.x.toFixed(1));
-      guide.setAttribute('visibility', 'visible');
-      halo.setAttribute('cx', p.x.toFixed(1));
-      halo.setAttribute('cy', p.y.toFixed(1));
-      halo.setAttribute('visibility', 'visible');
-      dot.setAttribute('cx', p.x.toFixed(1));
-      dot.setAttribute('cy', p.y.toFixed(1));
-      dot.setAttribute('visibility', 'visible');
+      return bestIdx;
+    }
+    hit.setAttribute('tabindex','0');
+    hit.setAttribute('role','button');
+    hit.setAttribute('aria-label', t('dayHint'));
+    if (focusIndex >= 0) showPoint(focusIndex);
+    hit.addEventListener('focus', () => showPoint(selected));
+    hit.addEventListener('blur', () => { $('chartNote').textContent = t('dayHint'); });
+    hit.addEventListener('click', ev => {
+      const {date, timestamp} = pts[nearest(ev)].b;
+      if (date) selectDay(date, timestamp);
+      else showToast(t('noFocus'));
+    });
+    hit.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        if (pts[selected].b.date) selectDay(pts[selected].b.date, pts[selected].b.timestamp);
+        else showToast(t('noFocus'));
+      } else if (['ArrowLeft','ArrowRight'].includes(ev.key)) {
+        ev.preventDefault();
+        selected = Math.min(pts.length - 1, Math.max(0, selected + (ev.key === 'ArrowLeft' ? -1 : 1)));
+        showPoint(selected);
+        $('chartNote').textContent = `${pts[selected].b.label} · ${fmtVal(pts[selected].v)}`;
+      }
+    });
+    hit.addEventListener('mousemove', (ev) => {
+      selected = nearest(ev);
+      const p = pts[selected];
+      showPoint(selected);
 
       tt.innerHTML = `
         <div class="tt-title mono"><span>${escHtml(p.b.label)}</span><span style="color:${accent}">${escHtml(fmtVal(p.v))}</span></div>
@@ -2331,6 +2616,7 @@
     });
 
     hit.addEventListener('mouseleave', () => {
+      if (focusIndex >= 0) { showPoint(focusIndex); tt.classList.add('is-hidden'); return; }
       guide.setAttribute('visibility', 'hidden');
       halo.setAttribute('visibility', 'hidden');
       dot.setAttribute('visibility', 'hidden');
@@ -2350,7 +2636,7 @@
     }
 
     const width = Math.max(260, Math.floor(wrap.clientWidth || 340));
-    const height = width >= 640 ? 204 : 168;
+    const height = narrow.matches ? 116 : width >= 640 ? 204 : 168;
     const padL = 48;
     const padR = 14;
     const padT = 14;
@@ -2423,12 +2709,15 @@
     };
 
     const containerW = Math.max(260, Math.floor(wrap.clientWidth || 360));
-    const weeksCount = containerW >= 780 ? 53 : containerW >= 540 ? 34 : 22;
-    const today = new Date();
+    const weeksCount = 53;
+    const firstDay = state.snapshot.heatmapStart ?? days[0]?.date;
+    // Use the source's calendar. Construct dates with local components to
+    // avoid shifting YYYY-MM-DD back one day west of UTC.
+    const sourceDate = state.snapshot.sourceToday;
+    const today = /^\d{4}-\d\d-\d\d$/.test(sourceDate) ? new Date(sourceDate + 'T12:00:00') : new Date();
     const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const weekday = (todayStart.getDay() + 6) % 7;
-    const thisMonday = new Date(todayStart.getTime() - weekday * 86400000);
-    const startMonday = new Date(thisMonday.getTime() - (weeksCount - 1) * 7 * 86400000);
+    const dateAt = offset => new Date(today.getFullYear(), today.getMonth(), today.getDate() - weekday - (weeksCount - 1) * 7 + offset);
 
     const gap = 3;
     const padL = 22;
@@ -2442,16 +2731,17 @@
     let monthLabels = '';
     let prevMonth = -1;
     let totalRangeTokens = 0;
+    let totalCost = 0;
 
     for (let w = 0; w < weeksCount; w++) {
-      const weekDate = new Date(startMonday.getTime() + w * 7 * 86400000);
+      const weekDate = dateAt(w * 7);
       if (weekDate.getMonth() !== prevMonth) {
         prevMonth = weekDate.getMonth();
         const mLabel = t('monthLabel')(prevMonth);
         monthLabels += `<text x="${padL + w * (cell + gap)}" y="11" fill="var(--text-3)" font-size="9.5" font-family="var(--font-mono)">${escHtml(mLabel)}</text>`;
       }
       for (let d = 0; d < 7; d++) {
-        const dt = new Date(startMonday.getTime() + (w * 7 + d) * 86400000);
+        const dt = dateAt(w * 7 + d);
         if (dt > todayStart) continue;
         const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
         const rec = byDate.get(key);
@@ -2460,7 +2750,12 @@
         if (rec) totalRangeTokens += rec.tokens || 0;
         const x = padL + w * (cell + gap);
         const y = padT + d * (cell + gap);
-        cellsSvg += `<rect class="heat-cell" data-date="${key}" x="${x}" y="${y}" width="${cell}" height="${cell}" rx="2.5" fill="${heatColors[lvl]}" />`;
+        totalCost += rec?.costUsd || 0;
+        const covered = firstDay && key >= firstDay;
+        const stroke = key === state.focusDate ? 'var(--text-1)' : 'none';
+        cellsSvg += `<rect class="heat-cell" data-date="${key}" x="${x}" y="${y}" width="${cell}" height="${cell}" rx="2.5"
+          ${covered ? 'role="button" tabindex="-1"' : 'aria-disabled="true"'} aria-label="${key} · ${covered ? fmtTokens(rec?.tokens) : t('noCoverage')}"
+          fill="${covered ? heatColors[lvl] : 'url(#missingDay)'}" stroke="${stroke}" stroke-width="2" />`;
       }
     }
 
@@ -2472,20 +2767,22 @@
     }
 
     if (meta) {
-      meta.textContent = `${weeksCount}w · ${fmtTokens(totalRangeTokens)}`;
+      const heatLabel = metric === 'cost' ? fmtMoney(totalCost) : metric === 'hitRate' ? t('metricCacheHit') : fmtTokens(totalRangeTokens);
+      meta.textContent = `${weeksCount} ${t('heatWeeks')} · ${heatLabel}`;
     }
 
     wrap.innerHTML = `
       <div class="heatmap-wrap">
         <div class="heatmap-grid-scroll">
           <svg width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" style="display:block;">
+            <defs><pattern id="missingDay" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 5L5 0" stroke="var(--border-strong)" /></pattern></defs>
             ${monthLabels}
             ${yLabels}
             ${cellsSvg}
           </svg>
         </div>
         <div class="heatmap-legend">
-          <span class="mono">${weeksCount * 7}d activity</span>
+          <span>${firstDay ? `${escHtml(firstDay)} → ${escHtml(sourceDate || t('rangeToday'))}` : t('noCoverage')}</span>
           <span class="heatmap-swatches">
             <span>${escHtml(t('less'))}</span>
             ${heatColors.map((c) => `<span class="heat-swatch" style="background:${c}"></span>`).join('')}
@@ -2496,7 +2793,27 @@
     `;
 
     const tt = $('chartTooltip');
-    wrap.querySelectorAll('.heat-cell').forEach((cellEl) => {
+    const scroll = wrap.querySelector('.heatmap-grid-scroll');
+    const cells = Array.from(wrap.querySelectorAll('.heat-cell[role=button]'));
+    const start = cells.find(c => c.dataset.date === state.focusDate) || cells.at(-1);
+    if (start) {
+      start.tabIndex = 0;
+      scroll.scrollLeft = Number(start.getAttribute('x')) - scroll.clientWidth / 2;
+    }
+    cells.forEach((cellEl, index) => {
+      cellEl.addEventListener('click', () => selectDay(cellEl.dataset.date));
+      cellEl.addEventListener('keydown', (ev) => {
+        const step = {ArrowLeft:-7, ArrowRight:7, ArrowUp:-1, ArrowDown:1}[ev.key];
+        if (step && cells[index + step]) {
+          ev.preventDefault();
+          cellEl.tabIndex = -1;
+          cells[index + step].tabIndex = 0;
+          cells[index + step].focus();
+        } else if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          selectDay(cellEl.dataset.date);
+        }
+      });
       cellEl.addEventListener('mouseenter', (ev) => {
         const key = cellEl.getAttribute('data-date');
         const rec = byDate.get(key);
@@ -2524,7 +2841,7 @@
     if (!el || !snap) return;
     // Show only genuinely active streams; always display live speed (tok/s) consistently
     const streams = (snap.activeStreams || []).filter((s) => s.state === 'running' || (s.liveSpeedTps || 0) >= 0.5);
-    if (!streams.length) {
+    if (state.stale || !streams.length) {
       el.classList.add('is-hidden');
       return;
     }
@@ -2623,7 +2940,8 @@
     const snap = state.snapshot;
     if (!section || !body || !snap) return;
 
-    const totalTokens = snap.summary?.totalTokens || 0;
+    const totalTokens = (snap.focusSummary || snap.summary)?.totalTokens || 0;
+    section.querySelector('.comp-title').textContent = state.focusDate ? `${t('compTitle')} · ${state.focusDate.slice(5)}` : t('compTitle');
     const bd = snap.breakdown;
     const billing = bd?.billing || {
       cacheRead: snap.summary?.cacheReadTokens || 0,
@@ -2641,6 +2959,17 @@
     }
 
     section.classList.remove('is-hidden');
+    const preview = hasContent ? buildContentSegments(comp) : [
+      {label:t('subCacheRead'),value:billing.cacheRead,color:'#a78bfa'},
+      {label:t('subFreshInput'),value:billing.freshInput,color:'#38bdf8'},
+      {label:t('subOutput'),value:billing.output,color:'#34d399'},
+      {label:t('subCacheWrite'),value:billing.cacheWrite,color:'#fb923c'}
+    ].map(s => ({...s,pct:s.value * 100 / Math.max(1,billingTotal)}));
+    const largest = preview.reduce((a,b) => a.value >= b.value ? a : b);
+    $('compositionToggle').innerHTML = `<span class="composition-caption"><strong>${t('compTitle')}</strong>
+      <span>${hasContent ? '≈ ' : ''}${largest.label} <b class="mono">${fmtSharePct(largest.pct)}</b></span>
+      <svg width="13" height="13" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="m6 9 6 6 6-6"/></svg></span>
+      <span class="comp-bar">${preview.filter(x=>x.value).map(x => `<span class="comp-seg" style="width:${x.pct}%;background:${x.color}"></span>`).join('')}</span>`;
     let mode = state.compositionMode;
     if (mode === 'content' && !hasContent && billingTotal > 0 && !bd) {
       // Graceful fallback when viewing an older v1.4.x LAN peer without breakdown telemetry
@@ -2855,7 +3184,85 @@
     return '—';
   }
 
+  function liveRateLabel(item) {
+    if (state.stale) return '—';
+    if (item.liveSpeedTps > 0 || item.active) return fmtSpeed(item.liveSpeedTps || 0);
+    return t('idle');
+  }
+
+  function rankingSpeed(item, live, sort, sparkline = false) {
+    if (live && item.liveSpeedTps > 0) {
+      const spark = sparkline && item.sparkline?.some(v => v > 0) ? buildMiniSparkSvg(item.sparkline, 'var(--success)') : '';
+      return `<span class="speed-pill is-live mono">⚡ ${escHtml(fmtCompactSpeed(item.liveSpeedTps))}</span>${spark}`;
+    }
+    if (sort === 'speed') return `<span class="rank-speed-val mono">${escHtml(liveRateLabel(item))}</span>`;
+    if (live) return `<span class="speed-pill is-live mono">LIVE</span>`;
+    return `<span class="rank-speed-val mono" title="${escHtml(t('ttAvgSpeed'))}">${escHtml(fmtCompactSpeed(item.avgSpeedTps))}</span>`;
+  }
+
+  function compactValue(item, sort) {
+    const tokens = fmtTokens(item.totalTokens);
+    if (sort === 'tokens') return '';
+    const val = sort === 'cost' ? fmtMoney(item.costUsd) :
+      sort === 'recent' ? fmtRelative(item.lastActiveAt) : liveRateLabel(item);
+    return `<div class="compact-value mono" data-sort="${sort}"><strong>${escHtml(val)}</strong><span>${tokens} Token</span></div>`;
+  }
+
+  function renderSessions(list, body, total) {
+    const rows = state.showAllRows || state.search ? list : list.slice(0, 8);
+    const options = { hour:'2-digit', minute:'2-digit', hourCycle:'h23' };
+    let times;
+    try {
+      times = new Intl.DateTimeFormat(getLang(), { ...options, timeZone:state.snapshot.sourceTimeZone || undefined });
+    } catch {
+      times = new Intl.DateTimeFormat(getLang(), options);
+    }
+    const formatTime = value => times.format(value);
+    body.innerHTML = `<div class="rank-surface sessions">${rows.map(item => {
+      const key = 'session:' + item.id;
+      const expanded = state.expandedEntityKey === key;
+      const id = item.sessionId;
+      const local = state.source === 'local' && item.workspaceId;
+      const tools = (item.tools || []).map(name => `<span class="wt-pill mono">${escHtml(name)}</span>`).join('');
+      return `<div class="rank-item">
+        <button type="button" class="session-row" data-expand-key="${escHtml(key)}" aria-expanded="${expanded}">
+          <span class="rank-ident">
+            ${item.entityKind === 'bot' ? renderBotAvatarHtml({id:item.entityId, name:item.entityName}, false) : renderProjectGlyphHtml({name:item.entityName},item.provider,false)}
+            <span class="rank-text">
+              <span class="rank-name">${escHtml(item.entityName)}</span>
+              <span class="rank-sub mono">${renderProviderLogoHtml(item.provider)}${escHtml(item.model)}</span>
+            </span>
+          </span>
+          <span class="session-times mono">${formatTime(item.firstActiveAt)} – ${formatTime(item.lastActiveAt)}</span>
+          <span class="session-tools">${escHtml(item.tools.slice(0, 2).join(' · '))}</span>
+          <span class="rank-text mono"><strong>${fmtTokens(item.totalTokens)} · ${fmtMoney(item.costUsd)}</strong>
+          <span class="rank-time-val">${formatTime(item.lastActiveAt)} · ${fmtSharePct(100 * item.totalTokens / total)}</span></span>
+        </button>
+        ${expanded ? `<div class="entity-detail">
+          <div class="session-details"><strong class="mono">${fmtInt(item.requests)} ${t('requests')}</strong> ${tools}</div>
+          <div class="detail-footer"><span class="mono">${escHtml(id || '')}</span>
+          ${id ? `<button type="button" class="pill-btn" data-copy-session="${escHtml(id)}">${t('copyId')}</button>` : ''}
+          ${local ? `<button type="button" class="pill-btn" data-open-ws="${escHtml(item.workspaceId)}" data-session-id="${escHtml(id || '')}">${t('openInOrca')}</button>` : ''}</div>
+          </div>` : ''}
+      </div>`;
+    }).join('')}
+    ${!state.search && list.length > 8 ? `<button type="button" id="toggleShowAllBtn" class="rank-more-btn">${state.showAllRows ? t('showLess') : t('showMore')(list.length - 8,list.length)}</button>` : ''}</div>`;
+    bindBreakdownEvents(body);
+    body.querySelectorAll('[data-copy-session]').forEach(btn => btn.addEventListener('click', async () => {
+      showToast(await copyToClipboard(btn.dataset.copySession) ? t('copied') : t('toastCopyFailed'));
+    }));
+  }
+
   function renderBreakdown() {
+    const body = $('breakdownBody');
+    if (!body || !state.snapshot) return;
+    const key = body.contains(document.activeElement) ? document.activeElement.dataset.expandKey : null;
+    renderRows();
+    if (key) Array.from(body.querySelectorAll('[data-expand-key]')).find(b => b.dataset.expandKey === key)?.focus({preventScroll:true});
+  }
+
+
+  function renderRows() {
     const snap = state.snapshot;
     const body = $('breakdownBody');
     if (!snap || !body) return;
@@ -2865,11 +3272,13 @@
     $('tabModelsCount').textContent = String((snap.models || []).length);
 
     const q = state.search.trim().toLowerCase();
-    const sortBy = state.sort;
+    const sortBy = effectiveSort();
+    $('tabSessionsCount').textContent = String((snap.sessions || []).length);
 
     const sorter = (a, b) => {
       if (sortBy === 'speed') {
-        return (b.liveSpeedTps || 0) - (a.liveSpeedTps || 0) || (b.avgSpeedTps || 0) - (a.avgSpeedTps || 0);
+        return (b.liveSpeedTps || 0) - (a.liveSpeedTps || 0) || Number(!!b.active) - Number(!!a.active)
+          || (b.totalTokens || 0) - (a.totalTokens || 0);
       }
       if (sortBy === 'cost') return (b.costUsd || 0) - (a.costUsd || 0);
       if (sortBy === 'recent') return (b.lastActiveAt || 0) - (a.lastActiveAt || 0);
@@ -2878,23 +3287,29 @@
 
     const isBots = state.tab === 'bots';
     const isModels = state.tab === 'models';
-    const rawList = isBots ? snap.bots || [] : isModels ? snap.models || [] : snap.projects || [];
+    const rawList = snap[state.tab] || [];
     const items = rawList
       .filter((x) => {
         if (!q) return true;
+        if (state.tab === 'sessions') {
+          return [x.entityName,x.provider,x.model,x.sessionId,...x.tools].join(' ').toLowerCase().includes(q);
+        }
         const hay = `${x.name || ''} ${x.model || ''} ${x.provider || ''} ${x.agent || ''} ${(x.agents || []).join(' ')} ${x.path || ''}`.toLowerCase();
         return hay.includes(q);
       })
       .slice()
       .sort(sorter);
 
+    $('searchStats').classList.toggle('is-hidden', !q);
+    $('searchStats').textContent = q ? `${t('matched')} ${items.length} / ${rawList.length} · ${t('shareBase')} · ${t('titleExportCsv')} (${items.length})` : '';
     if (!items.length) {
       body.innerHTML = `<div class="empty-state">${escHtml(t('noData'))}</div>`;
       return;
     }
 
-    const totalSum = Math.max(1, items.reduce((acc, x) => acc + (x.totalTokens || 0), 0));
-    const maxTok = Math.max(1, ...items.map((x) => x.totalTokens || 0));
+    const totalSum = Math.max(1, rawList.reduce((acc, x) => acc + (x.totalTokens || 0), 0));
+    if (state.tab === 'sessions') return renderSessions(items, body, totalSum);
+    const maxTok = rawList.reduce((max,x) => Math.max(max, x.totalTokens || 0), 1);
     const PAGE_LIMIT = state.layout === 'grid' ? 9 : 8;
     const showAll = state.showAllRows || Boolean(q) || items.length <= PAGE_LIMIT;
     const visible = showAll ? items : items.slice(0, PAGE_LIMIT);
@@ -2910,7 +3325,7 @@
           const sharePct = (item.totalTokens / totalSum) * 100;
           const relPct = item.totalTokens > 0 ? Math.max(3, Math.round((item.totalTokens / maxTok) * 100)) : 0;
           const primaryAgent = isBots ? item.agent : isModels ? item.provider : (item.agents && item.agents[0]) || 'antigravity';
-          const isLive = Boolean(item.active || item.liveSpeedTps > 0);
+          const isLive = !state.stale && !state.focusDate && Boolean(item.active || item.liveSpeedTps > 0);
           const name = isModels ? item.model : item.name;
           const subtitleHtml = renderEntitySubtitleHtml(item, isBots, isModels);
           const leftVisual = isBots
@@ -2918,16 +3333,11 @@
             : isModels
               ? `<div class="avatar-glyph">${renderProviderLogoHtml(primaryAgent, true)}</div>`
               : renderProjectGlyphHtml(item, primaryAgent, isLive);
-          const speedNode =
-            item.liveSpeedTps > 0
-              ? `<span class="speed-pill is-live mono">⚡ ${escHtml(fmtCompactSpeed(item.liveSpeedTps))}</span>`
-              : isLive
-                ? `<span class="speed-pill is-live mono">LIVE</span>`
-                : `<span class="mono">${escHtml(fmtCompactSpeed(item.avgSpeedTps))}</span>`;
+          const speedNode = rankingSpeed(item, isLive, sortBy);
 
           return `
             <div class="bento-card ${isLive ? 'is-live' : ''} ${expanded ? 'is-expanded' : ''}">
-              <button type="button" class="bento-btn" data-expand-key="${escHtml(key)}">
+              <button type="button" class="bento-btn" data-expand-key="${escHtml(key)}" aria-expanded="${expanded}">
                 <div class="bento-top">
                   ${leftVisual}
                   <div class="bento-ident">
@@ -2973,7 +3383,7 @@
         const sharePct = (item.totalTokens / totalSum) * 100;
         const relPct = item.totalTokens > 0 ? Math.max(3, Math.round((item.totalTokens / maxTok) * 100)) : 0;
         const primaryAgent = isBots ? item.agent : isModels ? item.provider : (item.agents && item.agents[0]) || 'antigravity';
-        const isLive = Boolean(item.active || item.liveSpeedTps > 0);
+        const isLive = !state.stale && !state.focusDate && Boolean(item.active || item.liveSpeedTps > 0);
         const name = isModels ? item.model : item.name;
         const subtitleHtml = renderEntitySubtitleHtml(item, isBots, isModels);
 
@@ -2983,14 +3393,7 @@
             ? `<div class="avatar-glyph">${renderProviderLogoHtml(primaryAgent, true)}</div>`
             : renderProjectGlyphHtml(item, primaryAgent, isLive);
 
-        const speedCell =
-          item.liveSpeedTps > 0
-            ? `<span class="speed-pill is-live mono">⚡ ${escHtml(fmtCompactSpeed(item.liveSpeedTps))}</span>${
-                item.sparkline && item.sparkline.some((v) => v > 0) ? buildMiniSparkSvg(item.sparkline, 'var(--success)') : ''
-              }`
-            : isLive
-              ? `<span class="speed-pill is-live mono">LIVE</span>`
-              : `<span class="rank-speed-val mono">${escHtml(fmtCompactSpeed(item.avgSpeedTps))}</span>`;
+        const speedCell = rankingSpeed(item, isLive, sortBy, true);
 
         const hitCell =
           item.cacheReadTokens > 0
@@ -2999,17 +3402,19 @@
 
         return `
           <div class="rank-item ${isLive ? 'is-live' : ''}">
-            <button type="button" class="rank-row" data-expand-key="${escHtml(key)}">
+            <button type="button" class="rank-row" data-expand-key="${escHtml(key)}" aria-expanded="${expanded}">
               <div class="rank-ident">
                 ${leftVisual}
                 <div class="rank-text">
                   <div class="rank-name-line">
                     <span class="rank-name ${isModels ? 'mono' : ''}">${escHtml(name)}</span>
+                    ${isLive && sortBy !== 'speed' ? `<span class="inline-rate mono">${item.liveSpeedTps > 0 ? fmtSpeed(item.liveSpeedTps) : t('active')}</span>` : ''}
                   </div>
                   <span class="rank-sub mono">${subtitleHtml}</span>
                 </div>
               </div>
 
+              ${compactValue(item, sortBy)}
               <div class="rank-tok-col mono">
                 <div class="rank-tok-line">
                   <span class="rank-tok-val" title="${escHtml(fmtInt(item.totalTokens))}">${escHtml(fmtTokens(item.totalTokens))}</span>
@@ -3045,11 +3450,11 @@
         : '';
 
     body.innerHTML = `
-      <div class="rank-surface">
-        ${renderDistributionStrip(items)}
+      <div class="rank-surface" data-sort="${sortBy}">
+        ${!q && sortBy === 'tokens' ? renderDistributionStrip(rawList) : ''}
         <div class="rank-head">
           <span>${escHtml(firstColLabel)}</span>
-          <span class="col-right">${escHtml(t('colTokens'))}</span>
+          <span class="col-right col-tokens">${escHtml(t('colTokens'))}</span>
           <span class="col-right col-speed">${escHtml(t('colSpeed'))}</span>
           <span class="col-right col-hit">${escHtml(t('colCache'))}</span>
           <span class="col-right col-cost">${escHtml(t('colCost'))}</span>
@@ -3097,7 +3502,7 @@
         ev.stopPropagation();
         const wsId = btn.getAttribute('data-open-ws');
         try {
-          const res = await bridge.request('monitor.openWorkspace', { workspaceId: wsId });
+          const res = await bridge.request('monitor.openWorkspace', { workspaceId: wsId, sessionId: btn.dataset.sessionId || undefined });
           if (!res.ok) showToast(res.message || t('toastOpenWorkspaceFailed'));
         } catch (err) {
           showToast(String(err));
@@ -3157,99 +3562,257 @@
     `;
   }
 
+  // Machine controls are shared by both dashboard surfaces.
+  const MACHINE_LABELS = {
+    en: {
+      cards: 'Cards', list: 'Compact list', issues: 'Issues first', details: 'Details', coverage: 'Full metrics',
+      last: 'Last success', stale: 'Stale data', never: 'No samples', test: 'Test connection', testing: 'Testing…',
+      ok: 'Connected', invalid_target: 'Check the address.', unauthorized: 'Check credentials or the peer token.',
+      timeout: 'Timed out. Check the address and network.', unreachable: 'Unreachable. Check the host and probe settings.',
+      disabled: 'Enable remote probes in settings.', invalid_response: 'Unexpected response. Check the telemetry endpoint.',
+      degraded: 'Bind SSH or LAN telemetry for host metrics.',
+      noLanAddress: 'No LAN address found. Connect to a local network.',
+      bindError: 'LAN telemetry could not start', confirm: 'Remove this monitor?', savedOffline: 'Saved, but the probe failed.'
+    },
+    'zh-CN': {
+      cards: '卡片', list: '紧凑列表', issues: '异常优先', details: '详情', coverage: '完整采集',
+      last: '上次成功', stale: '数据已过期', never: '暂无采样', test: '测试连接', testing: '测试中…',
+      ok: '连接成功', invalid_target: '请检查目标地址。', unauthorized: '请检查登录凭据或对端 Token。',
+      timeout: '连接超时，请检查地址与网络。', unreachable: '无法连接，请检查主机与采集设置。',
+      disabled: '请在设置中启用远程采集。', invalid_response: '响应异常，请检查采集地址。',
+      degraded: '绑定 SSH 或局域网探针后，可查看主机的完整指标。',
+      noLanAddress: '未找到局域网地址，请连接本地网络。',
+      bindError: '局域网采集服务启动失败', confirm: '移除此机器的监控配置？', savedOffline: '配置已保存，采集失败。'
+    },
+    'zh-TW': {
+      cards: '卡片', list: '精簡清單', issues: '異常優先', details: '詳細資料', coverage: '完整採集',
+      last: '上次成功', stale: '資料已過期', never: '尚無樣本', test: '測試連線', testing: '測試中…',
+      ok: '連線成功', invalid_target: '請檢查目標位址。', unauthorized: '請檢查登入憑證或對端 Token。',
+      timeout: '連線逾時，請檢查位址與網路。', unreachable: '無法連線，請檢查主機與採集設定。',
+      disabled: '請在設定中啟用遠端採集。', invalid_response: '回應異常，請檢查採集位址。',
+      degraded: '綁定 SSH 或區域網路探針後，即可查看主機的完整指標。',
+      noLanAddress: '找不到區域網路位址，請連線到本機網路。',
+      bindError: '區域網路採集服務啟動失敗', confirm: '移除此機器的監控設定？', savedOffline: '設定已儲存，採集失敗。'
+    },
+    ja: {
+      cards: 'カード', list: 'コンパクト', issues: '問題を優先', details: '詳細', coverage: '全指標',
+      last: '前回の成功', stale: '古いデータ', never: '未取得', test: '接続テスト', testing: 'テスト中…',
+      ok: '接続成功', invalid_target: 'アドレスを確認してください。', unauthorized: '認証情報またはトークンを確認してください。',
+      timeout: 'タイムアウト。アドレスとネットワークを確認してください。', unreachable: '接続できません。ホストと収集設定を確認してください。',
+      disabled: '設定でリモート収集を有効にしてください。', invalid_response: '応答が無効です。収集先を確認してください。',
+      degraded: 'ホストの全指標を表示するには SSH または LAN を設定してください。',
+      noLanAddress: 'LAN アドレスが見つかりません。ローカルネットワークに接続してください。',
+      bindError: 'LAN 収集サービスを開始できません', confirm: 'このマシンの監視設定を削除しますか？', savedOffline: '保存しましたが、収集に失敗しました。'
+    },
+    ko: {
+      cards: '카드', list: '간략 목록', issues: '문제 우선', details: '상세', coverage: '전체 지표',
+      last: '최근 성공', stale: '오래된 데이터', never: '수집 내역 없음', test: '연결 테스트', testing: '테스트 중…',
+      ok: '연결 성공', invalid_target: '주소를 확인하세요.', unauthorized: '인증 정보 또는 토큰을 확인하세요.',
+      timeout: '시간 초과. 주소와 네트워크를 확인하세요.', unreachable: '연결할 수 없습니다. 호스트와 수집 설정을 확인하세요.',
+      disabled: '설정에서 원격 수집을 켜세요.', invalid_response: '잘못된 응답입니다. 수집 주소를 확인하세요.',
+      degraded: '전체 호스트 지표를 보려면 SSH 또는 LAN 수집을 설정하세요.',
+      noLanAddress: 'LAN 주소를 찾을 수 없습니다. 로컬 네트워크에 연결하세요.',
+      bindError: 'LAN 수집 서비스를 시작할 수 없습니다', confirm: '이 기기의 모니터링 설정을 삭제할까요?', savedOffline: '저장했지만 수집에 실패했습니다.'
+    },
+    de: {
+      cards: 'Karten', list: 'Kompaktliste', issues: 'Probleme zuerst', details: 'Details', coverage: 'Vollständige Daten',
+      last: 'Letzter Erfolg', stale: 'Daten veraltet', never: 'Keine Messung', test: 'Verbindung testen', testing: 'Prüfung läuft…',
+      ok: 'Verbunden', invalid_target: 'Adresse prüfen.', unauthorized: 'Zugangsdaten oder Token prüfen.',
+      timeout: 'Zeitüberschreitung. Adresse und Netzwerk prüfen.', unreachable: 'Nicht erreichbar. Host und Einstellungen prüfen.',
+      disabled: 'Remote-Abfragen in den Einstellungen aktivieren.', invalid_response: 'Ungültige Antwort. Telemetrieadresse prüfen.',
+      degraded: 'Für alle Hostdaten SSH oder LAN-Telemetrie einrichten.',
+      noLanAddress: 'Keine LAN-Adresse gefunden. Mit einem lokalen Netzwerk verbinden.',
+      bindError: 'LAN-Telemetrie konnte nicht starten', confirm: 'Überwachung dieses Geräts entfernen?', savedOffline: 'Gespeichert, aber die Abfrage ist fehlgeschlagen.'
+    },
+    fr: {
+      cards: 'Cartes', list: 'Liste compacte', issues: 'Alertes en tête', details: 'Détails', coverage: 'Données complètes',
+      last: 'Dernier succès', stale: 'Données périmées', never: 'Aucun relevé', test: 'Tester la connexion', testing: 'Test en cours…',
+      ok: 'Connexion réussie', invalid_target: 'Vérifiez l’adresse.', unauthorized: 'Vérifiez vos identifiants ou le jeton.',
+      timeout: 'Délai dépassé. Vérifiez l’adresse et le réseau.', unreachable: 'Hôte inaccessible. Vérifiez la configuration de la sonde.',
+      disabled: 'Activez les sondes distantes dans les réglages.', invalid_response: 'Réponse incorrecte. Vérifiez l’adresse de télémétrie.',
+      degraded: 'Configurez SSH ou la télémétrie LAN pour afficher toutes les mesures.',
+      noLanAddress: 'Adresse LAN introuvable. Connectez-vous au réseau local.',
+      bindError: 'Échec du démarrage de la télémétrie LAN', confirm: 'Supprimer la supervision de cette machine ?', savedOffline: 'Enregistré, mais la collecte a échoué.'
+    },
+    es: {
+      cards: 'Tarjetas', list: 'Lista compacta', issues: 'Alertas primero', details: 'Detalles', coverage: 'Datos completos',
+      last: 'Último éxito', stale: 'Datos obsoletos', never: 'Sin muestras', test: 'Probar conexión', testing: 'Probando…',
+      ok: 'Conexión correcta', invalid_target: 'Comprueba la dirección.', unauthorized: 'Comprueba las credenciales o el token.',
+      timeout: 'Tiempo agotado. Comprueba la dirección y la red.', unreachable: 'No se pudo conectar. Comprueba el equipo y la configuración.',
+      disabled: 'Activa las sondas remotas en los ajustes.', invalid_response: 'Respuesta no válida. Comprueba la dirección de telemetría.',
+      degraded: 'Configura SSH o la telemetría LAN para ver todas las métricas del equipo.',
+      noLanAddress: 'No se encontró una dirección LAN. Conéctate a la red local.',
+      bindError: 'No se pudo iniciar la telemetría LAN', confirm: '¿Eliminar la supervisión de este equipo?', savedOffline: 'Guardado, pero falló la recopilación.'
+    }
+  };
+
+  function machineText(key) {
+    return MACHINE_LABELS[getLang()]?.[key] ?? MACHINE_LABELS.en[key];
+  }
+
+  let machineLayout;
+  let issuesFirst;
+  let pendingRemoval = null;
+  let deletingMachine = false;
+  let freshnessTimer;
+  const expandedMachines = new Set();
+  const machineTests = new Map();
+
+  function syncMachineControls() {
+    machineLayout = readPref('machineLayout', 'cards') === 'list' ? 'list' : 'cards';
+    issuesFirst = readPref('machineIssuesFirst', true);
+    document.querySelectorAll('[data-machine-label]').forEach((el) => {
+      el.textContent = machineText(el.dataset.machineLabel);
+    });
+    document.querySelectorAll('[data-machine-layout]').forEach((btn) => {
+      const active = btn.dataset.machineLayout === machineLayout;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    $('machineIssuesFirst').checked = issuesFirst;
+    $('closeMachineFormBtn').setAttribute('aria-label', t('cancel'));
+  }
+
+  function machineHealth(m, now, staleAfter) {
+    // A paired device's presence timestamp is not a telemetry sample.
+    const last = m.probeMode === 'none' ? 0 : m.lastSeenAt;
+    const stale = Boolean(last && now - last > staleAfter);
+    const hot = m.status === 'online' && Math.max(m.cpu.usagePercent, m.memory.usagePercent, m.disk.usagePercent) >= 90;
+    const priority = m.status === 'offline' ? 0 : stale ? 1 : hot ? 2 : m.status === 'degraded' ? 3 : m.status === 'paired-only' ? 4 : 5;
+    return { m, priority, last, stale, hot };
+  }
+
+  function renderPeerBanner(settings, local) {
+    const banner = $('peerEndpointBanner');
+    const enabled = settings?.enablePeerTelemetryServer;
+    banner.classList.toggle('is-hidden', !enabled);
+    if (!enabled) {
+      banner.replaceChildren();
+      return;
+    }
+    const failed = settings.peerTelemetryReady === false || settings.peerTelemetryError || !settings.peerTelemetryToken;
+    banner.classList.toggle('has-error', Boolean(failed));
+    if (failed) {
+      banner.textContent = [machineText('bindError'), settings.peerTelemetryError].filter(Boolean).join(' · ');
+      return;
+    }
+    const ip = local?.ipAddress;
+    if (!ip || ip.startsWith('127.') || ip === '0.0.0.0' || ip === '::1') {
+      banner.classList.add('has-error');
+      banner.textContent = machineText('noLanAddress');
+      return;
+    }
+    const url = `http://${ip}:${settings.peerTelemetryPort}/telemetry`;
+    if (!$('copyPeerUrlBtn')) {
+      banner.innerHTML = `
+        <div class="peer-banner-info">
+          <div class="peer-banner-line"><span></span><strong class="mono"></strong></div>
+          <div class="peer-banner-hint"></div>
+        </div>
+        <div class="peer-banner-actions">
+          <button type="button" class="pill-btn is-compact" id="copyPeerUrlBtn"></button>
+          <button type="button" class="pill-btn is-compact is-accent" id="copyPeerTokenBtn"></button>
+        </div>`;
+      $('copyPeerUrlBtn').onclick = async () => {
+        const ok = await copyToClipboard(banner.querySelector('strong').textContent);
+        showToast(ok ? t('toastCopiedUrl') : t('toastCopyFailed'));
+      };
+      $('copyPeerTokenBtn').onclick = async () => {
+        const ok = await copyToClipboard(state.snapshot.settings.peerTelemetryToken);
+        showToast(ok ? t('toastCopiedToken') : t('toastCopyFailed'));
+      };
+    }
+    banner.querySelector('span').textContent = t('peerBannerPrefix');
+    banner.querySelector('strong').textContent = url;
+    banner.querySelector('.peer-banner-hint').textContent = t('peerBannerHint');
+    $('copyPeerUrlBtn').textContent = t('copyUrlBtn');
+    $('copyPeerTokenBtn').textContent = t('copyTokenBtn');
+  }
+
   function renderMachines() {
     const snap = state.snapshot;
     if (!snap) return;
-
     const f = snap.fleet;
+    const machines = snap.machines || [];
+    const full = f.fullMetricsMachines ?? machines.filter((m) => m.status === 'online').length;
     $('fleetOnline').textContent = `${f.onlineMachines} / ${f.totalMachines}`;
     $('fleetCoresSub').textContent = t('fleetCoresSub')(f.totalCpuCores, f.pairedOnlyMachines);
-    $('fleetCpu').textContent = `${f.avgCpuPercent.toFixed(1)}%`;
-    $('fleetCpuSub').textContent = t('fleetOnlineSub')(f.onlineMachines);
-    $('fleetMem').textContent = `${f.memPercent.toFixed(1)}%`;
-    $('fleetMemSub').textContent = `${fmtBytes(f.usedMemBytes)} / ${fmtBytes(f.totalMemBytes)}`;
-    $('fleetNet').textContent = `↓ ${fmtBytesRate(f.totalNetRxBps)}`;
-    $('fleetNetSub').textContent = `↑ ${fmtBytesRate(f.totalNetTxBps)}`;
-
-    const peerBanner = $('peerEndpointBanner');
-    if (peerBanner) {
-      const s = snap.settings;
-      const local = (snap.machines || []).find((m) => m.id === 'local');
-      if (s && s.enablePeerTelemetryServer && s.peerTelemetryToken) {
-        const ip = local?.ipAddress || '127.0.0.1';
-        const url = `http://${ip}:${s.peerTelemetryPort}/telemetry`;
-        peerBanner.classList.remove('is-hidden');
-        peerBanner.innerHTML = `
-          <div class="peer-banner-info">
-            <div class="peer-banner-line">
-              <span>${escHtml(t('peerBannerPrefix'))} <strong class="mono">${escHtml(url)}</strong></span>
-              <span class="mono">Token: ${escHtml(s.peerTelemetryToken.slice(0, 8))}…</span>
-            </div>
-            <div class="peer-banner-hint">${escHtml(t('peerBannerHint'))}</div>
-          </div>
-          <div class="peer-banner-actions">
-            <button type="button" class="pill-btn is-compact" id="copyPeerUrlBtn">${escHtml(t('copyUrlBtn'))}</button>
-            <button type="button" class="pill-btn is-compact is-accent" id="copyPeerTokenBtn">${escHtml(t('copyTokenBtn'))}</button>
-          </div>
-        `;
-        peerBanner.querySelector('#copyPeerUrlBtn')?.addEventListener('click', async () => {
-          const ok = await copyToClipboard(url);
-          showToast(ok ? t('toastCopiedUrl') : t('toastCopyFailed'));
-        });
-        peerBanner.querySelector('#copyPeerTokenBtn')?.addEventListener('click', async () => {
-          const ok = await copyToClipboard(s.peerTelemetryToken);
-          showToast(ok ? t('toastCopiedToken') : t('toastCopyFailed'));
-        });
-      } else {
-        peerBanner.classList.add('is-hidden');
-      }
-    }
+    $('fleetCpu').textContent = full ? `${f.avgCpuPercent.toFixed(1)}%` : '—';
+    $('fleetCpuSub').textContent = `${machineText('coverage')} · ${full}/${f.totalMachines}`;
+    $('fleetMem').textContent = full ? `${f.memPercent.toFixed(1)}%` : '—';
+    $('fleetMemSub').textContent = full ? `${fmtBytes(f.usedMemBytes)} / ${fmtBytes(f.totalMemBytes)}` : '—';
+    $('fleetNet').textContent = full ? `↓ ${fmtBytesRate(f.totalNetRxBps)}` : '—';
+    $('fleetNetSub').textContent = full ? `↑ ${fmtBytesRate(f.totalNetTxBps)}` : '—';
+    renderPeerBanner(snap.settings, machines.find((m) => m.kind === 'local'));
 
     const grid = $('machinesGrid');
-    if (!grid) return;
-    const machines = snap.machines || [];
+    grid.classList.toggle('is-list', machineLayout === 'list');
+    clearTimeout(freshnessTimer);
     if (!machines.length) {
       grid.innerHTML = `<div class="empty-state">${escHtml(t('noData'))}</div>`;
       return;
     }
+    const now = Date.now();
+    const staleAfter = Math.max(30, (snap.settings?.refreshIntervalSec || 2) * 3) * 1000;
+    const rows = machines.map((m) => machineHealth(m, now, staleAfter));
+    // If live updates stop altogether, still surface the expired sample.
+    const nextExpiry = Math.min(...rows.filter((r) => r.last && !r.stale).map((r) => r.last + staleAfter - now));
+    if (state.view === 'machines' && Number.isFinite(nextExpiry)) {
+      freshnessTimer = setTimeout(renderMachines, nextExpiry + 100);
+    }
+    if (issuesFirst) rows.sort((a, b) => a.priority - b.priority);
 
-    grid.innerHTML = machines.map((m) => renderMachineCard(m)).join('');
-
-    grid.querySelectorAll('[data-view-tokens]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-view-tokens');
-        if (!id) return;
-        state.source = id;
-        state.agent = 'all';
-        state.expandedEntityKey = null;
-        switchToView('tokens');
-        void loadSnapshot(false);
-      });
+    // Keep card controls mounted during live refreshes, including pending confirmations.
+    const cards = new Map(Array.from(grid.children, (el) => [el.dataset.machineId, el]));
+    const focused = grid.contains(document.activeElement) ? document.activeElement : null;
+    rows.forEach((row, idx) => {
+      const id = row.m.id;
+      let card = cards.get(id);
+      if (!card) {
+        card = document.createElement('article');
+        card.dataset.machineId = id;
+        card.innerHTML = `
+          <div class="machine-card-head">
+            <div class="machine-ident"></div>
+            <div class="machine-summary"></div>
+            <div class="machine-head-actions"></div>
+          </div>
+          <div class="machine-feedback probe-feedback" role="status"></div>
+          <div class="machine-confirm"></div>
+          <div class="machine-body"></div>`;
+      }
+      cards.delete(id);
+      renderMachineCard(card, row);
+      if (grid.children[idx] !== card) grid.insertBefore(card, grid.children[idx] || null);
     });
-
-    grid.querySelectorAll('[data-bind-machine]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-bind-machine');
-        const m = machines.find((x) => x.id === id);
-        if (m) openMachineFormForBind(m);
-      });
+    cards.forEach((card, id) => {
+      card.remove();
+      expandedMachines.delete(id);
+      machineTests.delete(id);
     });
-
-    grid.querySelectorAll('[data-delete-custom]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const cfgId = btn.getAttribute('data-delete-custom');
-        if (!cfgId) return;
-        try {
-          await bridge.request('monitor.deleteCustomMachine', { id: cfgId });
-          await loadSnapshot(true);
-        } catch (err) {
-          showToast(String(err));
-        }
-      });
-    });
+    if (focused?.isConnected && focused !== document.activeElement) focused.focus({ preventScroll: true });
   }
 
-  function renderMachineCard(m) {
+  function renderMachineSummary(m) {
+    const stats = [['resCpu', m.cpu], ['resMemory', m.memory], ['resDisk', m.disk]];
+    return stats.map(([label, resource]) => {
+      const value = resource.usagePercent;
+      const tone = value >= 90 ? 'is-critical' : value >= 75 ? 'is-warning' : '';
+      return `<div><span>${escHtml(t(label))}</span><b class="mono ${tone}">${Math.round(value)}%</b></div>`;
+    }).join('') + `<div class="machine-network"><span>${escHtml(t('resNetwork'))}</span><b class="mono">↓${escHtml(fmtBytesRate(m.network.rxBytesPerSec))} ↑${escHtml(fmtBytesRate(m.network.txBytesPerSec))}</b></div>`;
+  }
+
+  function machineNote(m) {
+    if (m.status === 'paired-only') return t('pairedHint');
+    if (m.status === 'degraded') return machineText('degraded');
+    const note = m.probeNote || '';
+    if (/timed? ?out|ETIMEDOUT/i.test(note)) return machineText('timeout');
+    if (/401|permission denied|authentication failed|unauthorized/i.test(note)) return machineText('unauthorized');
+    if (/ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH/i.test(note)) return machineText('unreachable');
+    return note;
+  }
+
+  function renderMachineCard(card, { m, stale, last, hot }) {
     const statusMap = {
       online: { cls: 'is-online', label: t('statusOnline') },
       degraded: { cls: 'is-degraded', label: t('statusDegraded') },
@@ -3269,11 +3832,76 @@
     const specParts = [
       m.platform,
       m.cpuCores > 0 ? `${m.cpuCores}C` : '',
-      m.cpuModel && m.cpuModel !== 'unknown' ? m.cpuModel : '',
+      m.cpuModel && !['unknown', 'Unreachable'].includes(m.cpuModel) ? m.cpuModel : '',
       m.uptimeSec ? `up ${fmtUptime(m.uptimeSec)}` : '',
       m.ipAddress || ''
     ].filter(Boolean);
 
+    const compact = machineLayout === 'list';
+    const expanded = !compact || expandedMachines.has(m.id);
+    const canTest = m.probeMode === 'ssh' || m.probeMode === 'http';
+    const test = machineTests.get(m.id);
+    const date = new Date(last);
+    const now = new Date();
+    const when = date.toDateString() === now.toDateString() ? date.toTimeString().slice(0, 8) : date.toLocaleDateString(getLang());
+    const time = last ? `${machineText('last')} · ${when}` : machineText('never');
+    card.className = `machine-card${stale ? ' is-stale' : ''}${hot ? ' is-hot' : ''}`;
+    card.querySelector('.machine-ident').innerHTML = `
+      <div class="machine-title-row">
+        <span class="machine-name">${escHtml(m.name)}</span>
+        <span class="tag-pill">${escHtml(kindLabels[m.kind] || m.kind)}</span>
+        <span class="status-badge ${st.cls}">${escHtml(st.label)}</span>
+        ${stale ? `<span class="status-badge is-degraded">${escHtml(machineText('stale'))}</span>` : ''}
+      </div>
+      ${expanded ? `<div class="machine-specs mono" title="${escHtml(specParts.join(' · '))}">${escHtml(specParts.join(' · '))}</div>` : ''}
+      <div class="machine-time" title="${last ? escHtml(date.toLocaleString(getLang())) : ''}">${escHtml(time)}</div>`;
+    const summary = card.querySelector('.machine-summary');
+    summary.innerHTML = compact && !expanded && m.status === 'online' ? renderMachineSummary(m) : '';
+    card.classList.toggle('is-offline', m.status === 'offline');
+    const btn = (action, label) =>
+      `<button type="button" class="pill-btn" data-${action}="${escHtml(m.id)}">${escHtml(label)}</button>`;
+    const actions = card.querySelector('.machine-head-actions');
+    const actionKey = JSON.stringify([compact, m.status, m.probeMode, m.customConfigId, getLang()]);
+    if (actions.dataset.key !== actionKey) {
+      actions.dataset.key = actionKey;
+      actions.innerHTML = [
+        compact && m.status !== 'offline' && btn('machine-details', machineText('details')),
+        m.probeMode === 'http' && btn('view-tokens', t('viewTokensBtn')),
+        canTest && btn('machine-test', machineText('test')),
+        m.kind !== 'local' && btn('bind-machine', t(m.customConfigId || canTest ? 'editProbe' : 'bindProbe')),
+        m.customConfigId && `<button type="button" class="pill-btn" data-delete-custom="${escHtml(m.customConfigId)}">${escHtml(t('remove'))}</button>`
+      ].filter(Boolean).join('');
+    }
+    actions.querySelector('[data-machine-details]')?.setAttribute('aria-expanded', String(expanded));
+    const testBtn = actions.querySelector('[data-machine-test]');
+    if (testBtn) testBtn.disabled = Boolean(test?.pending);
+    showProbeFeedback(card.querySelector('.machine-feedback'), test);
+
+    const confirm = card.querySelector('.machine-confirm');
+    const isRemoving = pendingRemoval && pendingRemoval === m.customConfigId;
+    if (isRemoving) {
+      if (!confirm.childElementCount) {
+        confirm.innerHTML = `
+          <strong>${escHtml(machineText('confirm'))} · ${escHtml(m.name)}</strong>
+          ${btn('cancel-remove', t('cancel'))}
+          ${btn('confirm-remove', t('remove'))}`;
+      }
+      confirm.querySelectorAll('button').forEach((b) => { b.disabled = deletingMachine; });
+    } else {
+      confirm.replaceChildren();
+    }
+
+    const body = card.querySelector('.machine-body');
+    const note = machineNote(m);
+    const noteHtml = note ? `
+      <div class="machine-note">
+        <span title="${escHtml(m.probeNote || '')}">${escHtml(note)}</span>
+        ${expanded && m.status === 'paired-only' ? `<div class="machine-note-steps"><div>${escHtml(t('pairedStep1'))}</div><div>${escHtml(t('pairedStep2'))}</div></div>` : ''}
+      </div>` : '';
+    if (!expanded) {
+      body.innerHTML = noteHtml;
+      return;
+    }
     const hasOsMetrics = m.status === 'online';
     const cpuColor = thresholdColor(m.cpu.usagePercent);
     const memColor = thresholdColor(m.memory.usagePercent);
@@ -3362,45 +3990,7 @@
         `
         : '';
 
-    const localizedNote = m.status === 'paired-only' ? t('pairedHint') : m.probeNote;
-    const noteHtml = localizedNote
-      ? `
-        <div class="machine-note">
-          <div class="machine-note-row">
-            <span>${escHtml(localizedNote)} ${m.lastSeenAt ? `(${escHtml(fmtRelative(m.lastSeenAt))})` : ''}</span>
-            ${m.kind !== 'local' ? `<button type="button" class="pill-btn is-accent" data-bind-machine="${escHtml(m.id)}">${escHtml(t('bindProbe'))}</button>` : ''}
-          </div>
-          ${
-            m.status === 'paired-only'
-              ? `<div class="machine-note-steps"><div>${escHtml(t('pairedStep1'))}</div><div>${escHtml(t('pairedStep2'))}</div></div>`
-              : ''
-          }
-        </div>
-      `
-      : '';
-
-    return `
-      <article class="machine-card">
-        <div class="machine-card-head">
-          <div class="machine-ident">
-            <div class="machine-title-row">
-              <span class="machine-name">${escHtml(m.name)}</span>
-              <span class="tag-pill">${escHtml(kindLabels[m.kind] || m.kind)}</span>
-              <span class="status-badge ${st.cls}">${escHtml(st.label)}</span>
-            </div>
-            <div class="machine-specs mono">${escHtml(specParts.join(' · ') || 'Orca Node')}</div>
-          </div>
-          <div class="machine-head-actions">
-            ${m.probeMode === 'http' ? `<button type="button" class="pill-btn is-accent" data-view-tokens="${escHtml(m.id)}">${escHtml(t('viewTokensBtn'))}</button>` : ''}
-            ${m.kind !== 'local' && !m.probeNote ? `<button type="button" class="pill-btn" data-bind-machine="${escHtml(m.id)}">${escHtml(t('editProbe'))}</button>` : ''}
-            ${m.customConfigId ? `<button type="button" class="pill-btn" data-delete-custom="${escHtml(m.customConfigId)}">${escHtml(t('remove'))}</button>` : ''}
-          </div>
-        </div>
-        ${tilesHtml}
-        ${orcaDiagHtml}
-        ${noteHtml}
-      </article>
-    `;
+    body.innerHTML = tilesHtml + orcaDiagHtml + noteHtml;
   }
 
   function renderFooter() {
@@ -3415,10 +4005,32 @@
   // ---------------------------------------------------------------------------
   // 8. Machine Form Drawer
   // ---------------------------------------------------------------------------
+  let machineFormVersion = 0;
+  let machineFormSaving = false;
+  let formTrigger;
+
+  function clearMachineTest() {
+    machineFormVersion++;
+    $('testMachineBtn').disabled = machineFormSaving;
+    showProbeFeedback($('machineFormFeedback'), null);
+  }
+
+  function closeMachineForm() {
+    if (machineFormSaving) return;
+    $('machineFormDrawer').classList.add('is-hidden');
+    $('machineForm').reset();
+    $('mfToken').value = '';
+    clearMachineTest();
+    if (formTrigger?.isConnected) formTrigger.focus();
+  }
+
   function openMachineForm(preset) {
+    if (machineFormSaving) return;
+    if (state.snapshot?.settings?.remoteProbeEnabled === false) return showToast(machineText('disabled'));
+    formTrigger = document.activeElement;
     const drawer = $('machineFormDrawer');
     drawer.classList.remove('is-hidden');
-    $('machineFormTitle').textContent = preset?.linkedDeviceId ? `${t('formBindTitle')}: ${preset.name}` : t('formAddTitle');
+    clearMachineTest();
     $('mfId').value = preset?.id || '';
     $('mfLinkedDeviceId').value = preset?.linkedDeviceId || '';
     $('mfName').value = preset?.name || '';
@@ -3426,29 +4038,66 @@
     $('mfTarget').value = preset?.target || '';
     $('mfToken').value = preset?.token || '';
     syncMachineFormMode();
-    $('mfTarget').focus();
+    ($('mfName').value ? $('mfTarget') : $('mfName')).focus({ preventScroll: true });
+    drawer.scrollIntoView({ block: 'nearest' });
   }
 
-  function openMachineFormForBind(machine) {
+  function machineConfig(m) {
     const existing = (state.snapshot?.customMachines || []).find(
-      (c) => c.id === machine.customConfigId || c.linkedDeviceId === machine.id
+      (c) => c.id === m.customConfigId || c.linkedDeviceId === m.id
     );
-    openMachineForm({
-      id: existing?.id || '',
-      linkedDeviceId: machine.kind === 'custom' ? null : machine.id,
-      name: existing?.name || machine.name,
-      mode: existing?.mode || (machine.probeMode === 'http' ? 'http' : 'ssh'),
-      target: existing?.target || (machine.probeMode === 'ssh' || machine.probeMode === 'http' ? machine.probeTarget || '' : ''),
+    return {
+      id: existing?.id || m.customConfigId || '',
+      linkedDeviceId: m.kind === 'custom' ? null : m.id,
+      name: existing?.name || m.name,
+      mode: existing?.mode || (m.probeMode === 'http' ? 'http' : 'ssh'),
+      target: existing?.target || (m.probeMode === 'ssh' || m.probeMode === 'http' ? m.probeTarget || '' : ''),
       token: existing?.token || ''
-    });
+    };
   }
 
   function syncMachineFormMode() {
-    const mode = $('mfMode').value;
-    const isHttp = mode === 'http';
+    syncMachineControls();
+    const isHttp = $('mfMode').value === 'http';
     $('mfTokenField').classList.toggle('is-hidden', !isHttp);
     $('mfTargetLabel').textContent = isHttp ? t('fieldTargetHttp') : t('fieldTargetSsh');
-    $('mfTarget').placeholder = isHttp ? 'http://192.168.31.100:19680/telemetry' : 'user@192.168.31.100';
+    $('mfTarget').placeholder = isHttp ? 'http://192.168.31.100:19680/telemetry' : 'user@192.168.1.100';
+    const title = $('mfId').value ? 'editProbe' : $('mfLinkedDeviceId').value ? 'formBindTitle' : 'formAddTitle';
+    $('machineFormTitle').textContent = t(title);
+  }
+
+  function machineFormValues() {
+    const mode = $('mfMode').value;
+    return {
+      id: $('mfId').value || undefined,
+      name: $('mfName').value.trim(),
+      mode,
+      target: $('mfTarget').value.trim(),
+      token: mode === 'http' ? $('mfToken').value.trim() || undefined : undefined,
+      linkedDeviceId: $('mfLinkedDeviceId').value || null
+    };
+  }
+
+  async function testProbe({ mode, target, token }) {
+    if (!target) return { ok: false, code: 'invalid_target' };
+    try {
+      return await bridge.request('monitor.testMachine', { mode, target, token: mode === 'http' ? token : undefined });
+    } catch (err) {
+      return { ok: false, message: err.message || String(err) };
+    }
+  }
+
+  function showProbeFeedback(el, result) {
+    let text = '';
+    if (result?.pending) text = machineText('testing');
+    else if (result?.ok) {
+      text = [machineText('ok'), result.hostname, Number.isFinite(result.latencyMs) ? `${result.latencyMs} ms` : ''].filter(Boolean).join(' · ');
+    } else if (result) {
+      text = machineText(result.code) || result.message || machineText('unreachable');
+    }
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle('has-error', Boolean(result && !result.ok && !result.pending));
+    el.classList.toggle('has-success', Boolean(result?.ok));
   }
 
   // ---------------------------------------------------------------------------
@@ -3459,6 +4108,7 @@
       const active = b.getAttribute('data-metric-btn') === state.metric;
       b.classList.toggle('is-selected', active);
       b.setAttribute('aria-pressed', String(active));
+      b.setAttribute('aria-label', b.parentElement.querySelector('.metric-label').textContent);
     });
   }
 
@@ -3480,105 +4130,211 @@
     });
   }
 
-  function switchToView(view) {
-    state.view = view;
-    document.querySelectorAll('[data-view]').forEach((b) => {
-      const active = b.getAttribute('data-view') === view;
-      b.classList.toggle('is-active', active);
-      b.setAttribute('aria-selected', String(active));
-    });
-    $('tokensView').classList.toggle('is-hidden', view !== 'tokens');
-    $('machinesView').classList.toggle('is-hidden', view !== 'machines');
-    $('tokenControls').classList.toggle('is-hidden', view !== 'tokens');
-    $('machineControls').classList.toggle('is-hidden', view !== 'machines');
-    if (view === 'tokens') renderChart();
-    else renderMachines();
+  const narrow = window.matchMedia('(max-width: 540px)');
+
+  function clearDaySelection() {
+    state.focusDate = null;
+    state.focusTimestamp = null;
+    if (state.tab === 'sessions') state.tab = 'bots';
+    state.expandedEntityKey = null;
+    state.showAllRows = false;
   }
 
-  document.querySelectorAll('[data-view]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      switchToView(btn.getAttribute('data-view'));
+  async function selectDay(date, timestamp = null, openSessions = false) {
+    const samePoint = date === state.focusDate && (timestamp == null || timestamp === state.focusTimestamp);
+    if (!date || (samePoint && !openSessions)) clearDaySelection();
+    else {
+      state.focusDate = date;
+      state.focusTimestamp = timestamp;
+      if (openSessions) state.tab = 'sessions';
+      state.expandedEntityKey = null;
+      state.showAllRows = false;
+    }
+    state.search = $('searchInput').value = '';
+    await loadSnapshot();
+    if (openSessions && state.tab === 'sessions' && state.focusDate === date && !state.stale) {
+      $('focusBar').scrollIntoView({ block: 'start' });
+    }
+  }
+
+  function setFiltersOpen(show) {
+    $('tokenControls').classList.toggle('is-open', show);
+    $('filterToggle').setAttribute('aria-expanded', String(show));
+  }
+
+  function syncControls() {
+    // Each wide tab keeps its own selection on reload, even if it was
+    // launched from the sidebar with different filters in the original URL.
+    const url = isWideMode ? new URL(window.location.href) : null;
+    for (const [name, value] of Object.entries(viewOptions())) {
+      if (name !== 'focusDate' && !(name === 'tab' && value === 'sessions')) writePref(name, value);
+      if (url) {
+        if (value == null) url.searchParams.delete(name);
+        else url.searchParams.set(name, value);
+      }
+    }
+    if (url && url.href !== window.location.href) {
+      try { window.history.replaceState(window.history.state, '', url); } catch { /* Sandboxed frame. */ }
+    }
+    const tokens = state.view === 'tokens';
+    $('tokensView').classList.toggle('is-hidden', !tokens);
+    $('machinesView').classList.toggle('is-hidden', tokens);
+    $('tokenControls').classList.toggle('is-hidden', !tokens);
+    $('machineControls').classList.toggle('is-hidden', tokens);
+    document.querySelectorAll('[data-view],[data-range],[data-tab]').forEach(b => {
+      const active = b.dataset.view === state.view || b.dataset.range === state.range || b.dataset.tab === state.tab;
+      b.classList.toggle('is-active', active);
+      b.setAttribute(b.dataset.view ? 'aria-selected' : 'aria-pressed', String(active));
     });
+    const sessions = state.tab === 'sessions';
+    document.querySelector('[data-tab=sessions]').classList.toggle('is-hidden', !state.focusDate);
+    $('layoutSwitcher').classList.toggle('is-hidden', sessions);
+    $('sortSelect').querySelector('[value=speed]').disabled = Boolean(state.focusDate || sessions);
+    $('sortSelect').querySelector('[value=recent]').disabled = state.tab === 'models';
+    $('sortSelect').value = effectiveSort();
+    syncSelectPillLabel('sortSelect','sortSelectLabel');
+    $('heroExpandBtn').setAttribute('aria-expanded', String(state.heroExpanded));
+    $('heroSubDrawer').classList.toggle('is-open', state.heroExpanded);
+    $('compositionToggle').setAttribute('aria-expanded', String(state.compositionOpen));
+    $('compositionSection').classList.toggle('is-open', state.compositionOpen);
+    $('tokensView').classList.toggle('is-focused', Boolean(state.focusDate));
+    $('focusBar').classList.toggle('is-hidden', !state.focusDate);
+    const zone = state.source !== 'local' && state.snapshot?.sourceTimeZone;
+    $('focusDay').textContent = [state.focusDate, zone].filter(Boolean).join(' · ');
+    const summary = state.snapshot?.focusSummary;
+    $('focusSummary').textContent = summary ? `${fmtTokens(summary.totalTokens)} Token · ${fmtMoney(summary.costUsd)} · ${fmtInt(summary.requests)} ${t('requests')}` : '';
+    const name = state.source === 'local' ? t('localMachine') : ($('sourceSelectLabel').textContent || state.source);
+    const range = document.querySelector('[data-range].is-active')?.textContent || state.range;
+    $('filterSummary').textContent = [name, state.agent !== 'all' ? state.agent : '', range].filter(Boolean).join(' · ');
+    $('filterToggle').title = $('filterSummary').textContent;
+    const compactLabels = { navTokens:'Token', navMachines:t('shortMachines'), chartTrend:t('shortTrend'),
+      chartLive:t('liveNow'), chartHeatmap:t('shortHeat'), tabBots:'Bot' };
+    for (const [key, label] of Object.entries(compactLabels)) {
+      document.querySelector(`[data-i18n="${key}"]`).textContent = narrow.matches ? label : t(key);
+    }
+    for (const key of ['tabProjects','tabModels']) {
+      document.querySelector(`[data-i18n="${key}"]`).textContent = narrow.matches ? t(key).replace(/^按/, '') : t(key);
+    }
+    $('searchInput').setAttribute('aria-label', t('searchPlaceholder'));
+    $('exportBtn').title = `${t('titleExportCsv')} · ${tokens ? document.querySelector('[data-tab].is-active span').textContent : t('navMachines')}`;
+    $('exportBtn').setAttribute('aria-label', $('exportBtn').title);
+    $('exportBtn').disabled = tokens && (state.stale || !matchesSelection(state.snapshot));
+    syncMetricButtons();
+    syncChartModeButtons();
+    syncTrendStyleButtons();
+    syncLayoutButtons();
+    syncCompModeButtons();
+  }
+
+  function effectiveSort() {
+    if (state.focusDate && state.sort === 'speed' || state.tab === 'models' && state.sort === 'recent') return 'tokens';
+    return state.sort;
+  }
+
+  function switchToView(view) {
+    state.view = view;
+    setFiltersOpen(false);
+    syncControls();
+    document.querySelector('.main-scroll').scrollTop = 0;
+    if (view === 'tokens') {
+      renderHero();
+      renderChart();
+      renderBreakdown();
+    } else renderMachines();
+  }
+
+  $('filterToggle').addEventListener('click', () => setFiltersOpen(!$('tokenControls').classList.contains('is-open')));
+  document.addEventListener('pointerdown', (ev) => {
+    if (!$('tokenControls').contains(ev.target)) setFiltersOpen(false);
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      if ($('tokenControls').classList.contains('is-open')) setFiltersOpen(false);
+      else if (state.focusDate && ev.target.tagName !== 'INPUT') selectDay(null);
+    }
+  });
+  $('clearFocus').addEventListener('click', () => selectDay(null));
+  $('compositionToggle').addEventListener('click', () => {
+    state.compositionOpen = !state.compositionOpen;
+    writePref('compositionOpen', state.compositionOpen);
+    syncControls();
+  });
+  $('toolsToggle').addEventListener('click', () => {
+    const open = document.querySelector('.breakdown-head').classList.toggle('is-open');
+    $('toolsToggle').setAttribute('aria-expanded', String(open));
+    if (open) $('searchInput').focus();
+    else if (state.search) {
+      state.search = $('searchInput').value = '';
+      renderBreakdown();
+    }
   });
 
-  document.querySelectorAll('[data-range]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const r = btn.getAttribute('data-range');
-      if (r === state.range) return;
-      state.range = r;
-      document.querySelectorAll('[data-range]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-range') === r));
-      void loadSnapshot(false);
-    });
-  });
+  function filterChanged() {
+    setFiltersOpen(false);
+    clearDaySelection();
+    syncControls();
+    void loadSnapshot();
+  }
 
-  $('sourceSelect')?.addEventListener('change', (ev) => {
+  document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => switchToView(btn.dataset.view)));
+  document.querySelectorAll('[data-range]').forEach(btn => btn.addEventListener('click', () => {
+    state.range = btn.dataset.range;
+    filterChanged();
+  }));
+
+  $('sourceSelect').addEventListener('change', (ev) => {
     const val = ev.target.value;
     if (val === '__add_remote__') {
-      ev.target.value = state.source || 'local';
-      syncSelectPillLabel('sourceSelect', 'sourceSelectLabel');
+      ev.target.value = state.source;
+      if (state.snapshot?.settings?.remoteProbeEnabled === false) return showToast(machineText('disabled'));
       switchToView('machines');
       openMachineForm({ mode: 'http' });
       return;
     }
-    if (val === state.source) return;
     state.source = val || 'local';
     state.agent = 'all';
-    state.expandedEntityKey = null;
-    state.showAllRows = false;
-    $('sourceSelectWrap')?.classList.toggle('is-remote', state.source !== 'local');
+    $('agentSelect').value = 'all';
+    syncSelectPillLabel('agentSelect', 'agentSelectLabel');
     syncSelectPillLabel('sourceSelect', 'sourceSelectLabel');
-    void loadSnapshot(false);
+    filterChanged();
   });
-
   $('agentSelect').addEventListener('change', (ev) => {
     state.agent = ev.target.value;
     syncSelectPillLabel('agentSelect', 'agentSelectLabel');
-    void loadSnapshot(false);
+    filterChanged();
   });
 
-  document.querySelectorAll('[data-metric-btn]').forEach((btn) => {
+  document.querySelectorAll('[data-metric-btn]').forEach(btn => {
     btn.addEventListener('click', () => {
-      state.metric = btn.getAttribute('data-metric-btn');
-      syncMetricButtons();
-      if (state.metric === 'speed' && state.chartMode === 'heatmap') {
-        state.chartMode = 'live';
-        syncChartModeButtons();
-      }
+      state.metric = btn.dataset.metricBtn;
+      if (state.metric === 'speed') state.chartMode = 'live';
+      else if (state.chartMode === 'live') state.chartMode = 'trend';
+      syncControls();
       renderChart();
     });
   });
-
   $('heroExpandBtn').addEventListener('click', () => {
     state.heroExpanded = !state.heroExpanded;
-    $('heroExpandBtn').setAttribute('aria-expanded', String(state.heroExpanded));
-    $('heroSubDrawer').classList.toggle('is-open', state.heroExpanded);
+    syncControls();
   });
+  document.querySelectorAll('[data-chart]').forEach(btn => btn.addEventListener('click', () => {
+    state.chartMode = btn.dataset.chart;
+    if (state.chartMode === 'live') state.metric = 'speed';
+    if (state.chartMode === 'heatmap' && state.metric === 'speed') state.metric = 'tokens';
+    syncControls();
+    renderChart();
+  }));
+  document.querySelectorAll('[data-trend-style]').forEach(btn => btn.addEventListener('click', () => {
+    state.trendStyle = btn.dataset.trendStyle;
+    syncControls();
+    renderChart();
+  }));
+  document.querySelectorAll('[data-comp-mode]').forEach(btn => btn.addEventListener('click', () => {
+    state.compositionMode = btn.dataset.compMode;
+    syncControls();
+    renderComposition();
+  }));
 
-  document.querySelectorAll('[data-chart]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.chartMode = btn.getAttribute('data-chart');
-      syncChartModeButtons();
-      renderChart();
-    });
-  });
-
-  document.querySelectorAll('[data-trend-style]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.trendStyle = btn.getAttribute('data-trend-style');
-      syncTrendStyleButtons();
-      renderChart();
-    });
-  });
-
-  document.querySelectorAll('[data-comp-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const m = btn.getAttribute('data-comp-mode');
-      if (!m || m === state.compositionMode) return;
-      state.compositionMode = m;
-      syncCompModeButtons();
-      renderComposition();
-    });
-  });
 
   function syncLayoutButtons() {
     document.querySelectorAll('[data-layout]').forEach((b) => {
@@ -3589,7 +4345,7 @@
   document.querySelectorAll('[data-layout]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.layout = btn.getAttribute('data-layout');
-      syncLayoutButtons();
+      syncControls();
       renderBreakdown();
     });
   });
@@ -3599,7 +4355,8 @@
       state.tab = btn.getAttribute('data-tab');
       state.expandedEntityKey = null;
       state.showAllRows = false;
-      document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-tab') === state.tab));
+      state.search = $('searchInput').value = '';
+      syncControls();
       renderBreakdown();
     });
   });
@@ -3611,7 +4368,7 @@
 
   $('sortSelect').addEventListener('change', (ev) => {
     state.sort = ev.target.value;
-    syncSelectPillLabel('sortSelect', 'sortSelectLabel');
+    syncControls();
     renderBreakdown();
   });
 
@@ -3622,8 +4379,7 @@
   $('wideBtn')?.addEventListener('click', async () => {
     try {
       const res = await bridge.request('monitor.openWideDashboard', {
-        locale: getLang(),
-        source: state.source
+        ...viewOptions(), locale: getLang()
       });
       showToast(res.ok ? t('toastWideOpened') : res.message || t('toastWideOpened'));
     } catch (err) {
@@ -3633,13 +4389,9 @@
 
   $('exportBtn').addEventListener('click', async () => {
     try {
-      const kind = state.tab === 'projects' ? 'projects' : state.tab === 'models' ? 'models' : 'bots';
-      const res = await bridge.request('monitor.exportCsv', {
-        range: state.range,
-        agent: state.agent,
-        source: state.source,
-        kind
-      });
+      const res = await bridge.request('monitor.exportCsv', state.view === 'machines'
+        ? { kind: 'machines' }
+        : { ...selection(), kind: state.tab, search: state.search.trim() });
       await bridge.saveCsv(res.filename, res.csv);
       showToast(t('toastExported')(res.filename));
     } catch (err) {
@@ -3650,6 +4402,7 @@
   $('themeToggleBtn')?.addEventListener('click', () => {
     const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
     applyTheme(next);
+    writePref('theme', next);
     try { localStorage.setItem('orca-monitor-theme', next); } catch {}
     renderChart();
     renderMachines();
@@ -3659,7 +4412,7 @@
     $('probeNowBtn').disabled = true;
     try {
       await bridge.request('monitor.probeMachinesNow', {});
-      await loadSnapshot(true);
+      await loadSnapshot(false);
       showToast(t('toastMachinesRefreshed'));
     } catch (err) {
       showToast(String(err));
@@ -3668,28 +4421,144 @@
     }
   });
 
+  document.querySelectorAll('[data-machine-layout]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      writePref('machineLayout', btn.dataset.machineLayout);
+      syncMachineControls();
+      renderMachines();
+    });
+  });
+  $('machineIssuesFirst').addEventListener('change', (ev) => {
+    writePref('machineIssuesFirst', ev.target.checked);
+    syncMachineControls();
+    renderMachines();
+  });
+
+  $('machinesGrid').addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('button');
+    const id = btn?.closest('[data-machine-id]')?.dataset.machineId;
+    const m = (state.snapshot?.machines || []).find((entry) => entry.id === id);
+    if (!m) return;
+    const d = btn.dataset;
+    if (d.machineDetails) {
+      if (expandedMachines.has(id)) expandedMachines.delete(id);
+      else expandedMachines.add(id);
+      renderMachines();
+    } else if (d.viewTokens) {
+      state.source = id;
+      state.agent = 'all';
+      state.search = $('searchInput').value = '';
+      $('agentSelect').value = 'all';
+      $('sourceSelect').value = id;
+      syncSelectPillLabel('agentSelect', 'agentSelectLabel');
+      syncSelectPillLabel('sourceSelect', 'sourceSelectLabel');
+      switchToView('tokens');
+      filterChanged();
+    } else if (d.bindMachine) {
+      openMachineForm(machineConfig(m));
+    } else if (d.machineTest) {
+      const test = { pending: true };
+      machineTests.set(id, test);
+      renderMachines();
+      const result = await testProbe(machineConfig(m));
+      if (machineTests.get(id) !== test) return;
+      machineTests.set(id, result);
+      renderMachines();
+      setTimeout(() => {
+        if (machineTests.get(id) === result) {
+          machineTests.delete(id);
+          renderMachines();
+        }
+      }, 12000);
+    } else if (d.deleteCustom && !deletingMachine) {
+      pendingRemoval = d.deleteCustom;
+      renderMachines();
+      btn.closest('article').querySelector('[data-cancel-remove]')?.focus();
+    } else if (d.cancelRemove && !deletingMachine) {
+      const remove = btn.closest('article').querySelector('[data-delete-custom]');
+      pendingRemoval = null;
+      renderMachines();
+      remove?.focus();
+    } else if (d.confirmRemove && pendingRemoval && m.customConfigId === pendingRemoval && !deletingMachine) {
+      deletingMachine = true;
+      renderMachines();
+      try {
+        await bridge.request('monitor.deleteCustomMachine', { id: pendingRemoval });
+        if ($('mfId').value === pendingRemoval) closeMachineForm();
+        if (state.source === id) {
+          state.source = 'local';
+          state.agent = 'all';
+          clearDaySelection();
+          syncControls();
+        }
+        await loadSnapshot(false);
+      } catch (err) {
+        showToast(err.message || String(err));
+      } finally {
+        deletingMachine = false;
+        pendingRemoval = null;
+        renderMachines();
+      }
+    }
+  });
+
   $('addMachineBtn').addEventListener('click', () => openMachineForm(null));
-  $('closeMachineFormBtn').addEventListener('click', () => $('machineFormDrawer').classList.add('is-hidden'));
-  $('cancelMachineFormBtn').addEventListener('click', () => $('machineFormDrawer').classList.add('is-hidden'));
+  $('closeMachineFormBtn').addEventListener('click', closeMachineForm);
+  $('cancelMachineFormBtn').addEventListener('click', closeMachineForm);
   $('mfMode').addEventListener('change', syncMachineFormMode);
+  $('machineForm').addEventListener('input', clearMachineTest);
+  $('machineForm').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      ev.stopPropagation();
+      closeMachineForm();
+    }
+  });
+  $('testMachineBtn').addEventListener('click', async () => {
+    if (!$('mfTarget').reportValidity()) return;
+    const version = ++machineFormVersion;
+    $('testMachineBtn').disabled = true;
+    showProbeFeedback($('machineFormFeedback'), { pending: true });
+    const result = await testProbe(machineFormValues());
+    if (version !== machineFormVersion) return;
+    $('testMachineBtn').disabled = false;
+    showProbeFeedback($('machineFormFeedback'), result);
+  });
 
   $('machineForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    try {
-      await bridge.request('monitor.saveCustomMachine', {
-        id: $('mfId').value || undefined,
-        name: $('mfName').value,
-        mode: $('mfMode').value,
-        target: $('mfTarget').value,
-        token: $('mfToken').value || undefined,
-        linkedDeviceId: $('mfLinkedDeviceId').value || null
-      });
-      $('machineFormDrawer').classList.add('is-hidden');
-      await loadSnapshot(true);
-      showToast(t('toastMachineSaved'));
-    } catch (err) {
-      showToast(err && err.message ? err.message : String(err), 5000);
+    if (machineFormSaving) return;
+    if (state.snapshot?.settings?.remoteProbeEnabled === false) {
+      showProbeFeedback($('machineFormFeedback'), { code: 'disabled' });
+      return;
     }
+    machineFormSaving = true;
+    clearMachineTest();
+    const controls = $('machineFormDrawer').querySelectorAll('input, select, button');
+    controls.forEach((el) => { el.disabled = true; });
+    const values = machineFormValues();
+    let result;
+    try {
+      result = await bridge.request('monitor.saveCustomMachine', values);
+    } catch (err) {
+      const message = err.message || String(err);
+      const code = /remote probes disabled/i.test(message) ? 'disabled' : /invalid target/i.test(message) ? 'invalid_target' : '';
+      showProbeFeedback($('machineFormFeedback'), { code, message });
+      return;
+    } finally {
+      machineFormSaving = false;
+      controls.forEach((el) => { el.disabled = false; });
+    }
+    closeMachineForm();
+    await loadSnapshot(false);
+    const saved = result.machine?.id;
+    const row = saved && state.snapshot?.machines?.find((m) => m.customConfigId === saved);
+    if (row) {
+      machineTests.delete(row.id);
+      renderMachines();
+      const card = Array.from($('machinesGrid').children).find((el) => el.dataset.machineId === row.id);
+      card?.scrollIntoView({ block: 'nearest' });
+    }
+    showToast(row?.status === 'offline' ? machineText('savedOffline') : t('toastMachineSaved'));
   });
 
   let resizeTimer = null;
@@ -3700,47 +4569,35 @@
     }, 120);
   });
 
-  // Apply initial URL-selected view/tab/metric/chart state
-  if (state.view === 'machines') {
-    document.querySelectorAll('[data-view]').forEach((b) => {
-      const active = b.getAttribute('data-view') === 'machines';
-      b.classList.toggle('is-active', active);
-      b.setAttribute('aria-selected', String(active));
-    });
-    $('tokensView').classList.add('is-hidden');
-    $('machinesView').classList.remove('is-hidden');
-    $('tokenControls').classList.add('is-hidden');
-    $('machineControls').classList.remove('is-hidden');
-  }
-  syncMetricButtons();
-  syncChartModeButtons();
-  syncTrendStyleButtons();
-  syncCompModeButtons();
-  syncLayoutButtons();
-  if (state.heroExpanded) {
-    $('heroExpandBtn').setAttribute('aria-expanded', 'true');
-    $('heroSubDrawer').classList.add('is-open');
-  }
-  if (state.tab !== 'bots') {
-    document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-tab') === state.tab));
-  }
-
-  // Apply Orca UI locale synchronously before first RPC so zero wrong-language flash ever appears
-  applyStaticI18n();
-  window.addEventListener('focus', syncLocaleIfChanged);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) syncLocaleIfChanged();
-  });
-
-  // Subscribe to worker live pushes & initial fetch
-  bridge.onTick((tick) => applyLiveTick(tick));
-  bridge.onSnapshot((snap) => {
-    state.snapshot = snap;
-    if (snap.sourceId) state.source = snap.sourceId;
+  async function start() {
     applyStaticI18n();
-    syncAgentDropdown(snap.availableAgents || []);
-    renderAll();
-  });
-
-  void loadSnapshot(false);
+    try {
+      const stored = isWideMode ? await bridge.request('monitor.getPreferences', {})
+        : await window.orca?.storage?.get(prefKey);
+      if (stored && typeof stored === 'object') preferences = { ...preferences, ...stored };
+      Object.assign(state, initialSelection());
+      if (isWideMode && !urlParams.has('theme') && readPref('theme', '')) applyTheme(readPref('theme', ''));
+    } catch { /* Keep local preferences when the host is unavailable. */ }
+    applyStaticI18n();
+    syncControls();
+    narrow.addEventListener('change', () => {
+      setFiltersOpen(false);
+      syncControls();
+      renderHeaderLive();
+    });
+    window.addEventListener('focus', syncLocaleIfChanged);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) { syncLocaleIfChanged(); checkFreshness(); }
+    });
+    window.orca?.settings?.onDidChange?.(() => setTimeout(() => void loadSnapshot(false, true), 500));
+    bridge.onTick(applyLiveTick);
+    bridge.onSnapshot((snap) => {
+      if (state.loading) return;
+      if (matchesSelection(snap)) acceptSnapshot(snap);
+      else void loadSnapshot(false, true);
+    });
+    setInterval(checkFreshness, 2000);
+    void loadSnapshot();
+  }
+  void start();
 })();

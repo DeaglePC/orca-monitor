@@ -16,6 +16,8 @@ export interface TokenSummary {
   requests: number
   sessions: number
   costUsd: number
+  /** Estimated discount on cache reads at each model's normal input rate, excluding cache writes. */
+  cacheSavingsUsd?: number
   cacheHitRate: number // 0..1
   liveSpeedTps: number // tokens/sec right now across all active streams
   liveOutputSpeedTps: number
@@ -151,6 +153,8 @@ export interface ActiveStreamItem {
 export interface TrendBucket {
   timestamp: number
   label: string
+  /** Source machine's calendar day. Omitted for buckets spanning multiple dates. */
+  date?: string
   tokens: number
   inputTokens: number
   outputTokens: number
@@ -168,6 +172,36 @@ export interface HeatmapDay {
   requests: number
   costUsd: number
   hitRate: number
+}
+
+/** Usage on a selected day. Never includes user messages, titles, tool arguments or results. */
+export interface SessionUsageRow {
+  id: string
+  sessionId: string | null
+  workspaceId: string | null
+  entityKind: 'bot' | 'project'
+  entityId: string
+  entityName: string
+  provider: string
+  model: string // Highest-token model on the selected day
+  totalTokens: number
+  costUsd: number
+  requests: number
+  firstActiveAt: number
+  lastActiveAt: number
+  tools: string[] // Session-wide tool names, ordered by payload size
+}
+
+/** Fields are optional for LAN compatibility with pre-drilldown clients. */
+interface UsageContext {
+  /** Calendar date and IANA time zone used by the source, which may differ from the viewer's. */
+  sourceToday?: string
+  sourceTimeZone?: string
+  heatmapStart?: string | null
+  focusDate?: string | null
+  focusSummary?: TokenSummary | null
+  previousSummary?: TokenSummary | null
+  sessions?: SessionUsageRow[]
 }
 
 export interface SpeedSample {
@@ -283,6 +317,7 @@ export interface CustomMachineConfig {
 export interface FleetSummary {
   totalMachines: number
   onlineMachines: number
+  fullMetricsMachines: number
   pairedOnlyMachines: number
   totalCpuCores: number
   avgCpuPercent: number
@@ -305,6 +340,8 @@ export interface MonitorSettingsSnapshot {
   enablePeerTelemetryServer: boolean
   peerTelemetryPort: number
   peerTelemetryToken: string | null
+  peerTelemetryReady: boolean
+  peerTelemetryError: string | null
 }
 
 export interface TokenSourceInfo {
@@ -316,7 +353,7 @@ export interface TokenSourceInfo {
   hostname: string | null
 }
 
-export interface PeerTokenSnapshot {
+export interface PeerTokenSnapshot extends UsageContext {
   schemaVersion: 1
   generatedAt: number
   hostname: string
@@ -343,9 +380,22 @@ export interface PeerTokenTickResponse {
   activeStreams: ActiveStreamItem[]
   botLive: LiveTickPayload['botLive']
   projectLive: LiveTickPayload['projectLive']
+  modelLive?: LiveTickPayload['modelLive']
 }
 
-export interface DashboardSnapshot {
+export interface BudgetSnapshot {
+  dailyCostUsd: number
+  monthlyCostUsd: number
+  dailyTokens: number
+  monthlyTokens: number
+  dailyCostLimitUsd: number
+  monthlyCostLimitUsd: number
+  dailyTokenLimit: number
+  monthlyTokenLimit: number
+}
+
+export interface DashboardSnapshot extends UsageContext {
+  budgets?: BudgetSnapshot | null
   generatedAt: number
   sourceId: string
   sourceName: string
@@ -371,7 +421,46 @@ export interface DashboardSnapshot {
   wideUrl: string | null
 }
 
+export interface DashboardQuery {
+  source?: string
+  range?: RangePreset
+  agent?: string
+  focusDate?: string | null
+  forceRefresh?: boolean
+}
+
+export interface WideOptions extends DashboardQuery {
+  locale?: string
+  view?: string
+  tab?: string
+  metric?: string
+  chart?: string
+  style?: string
+  comp?: string
+  layout?: string
+  sort?: string
+  expand?: string
+}
+
+export interface CsvQuery extends DashboardQuery {
+  kind: 'bots' | 'projects' | 'models' | 'sessions' | 'machines'
+  search?: string
+}
+
+export type ProbeInput = Pick<CustomMachineConfig, 'mode' | 'target' | 'token'>
+export interface ProbeResult {
+  ok: boolean
+  code: 'ok' | 'invalid_target' | 'unauthorized' | 'timeout' | 'unreachable' | 'disabled' | 'invalid_response'
+  message: string
+  latencyMs: number
+  hostname?: string
+}
+
 export interface LiveTickPayload {
+  range: RangePreset
+  agentFilter: string
+  focusDate: string | null
+  sourceError: string | null
   generatedAt: number
   sourceId: string
   summary: Pick<
@@ -388,6 +477,8 @@ export interface LiveTickPayload {
   >
   speedPoint: SpeedSample
   activeStreams: ActiveStreamItem[]
+  /** Older peers only include model speeds on full refresh. */
+  modelLive?: Array<Pick<ModelUsageRow, 'provider' | 'model' | 'liveSpeedTps'>> | null
   botLive: Array<{
     id: string
     active: boolean

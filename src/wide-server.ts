@@ -8,6 +8,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { PeerTelemetryResponse } from './machine-collector'
 import type {
+  CsvQuery, DashboardQuery, ProbeInput, ProbeResult, WideOptions,
   CustomMachineConfig,
   DashboardSnapshot,
   LiveTickPayload,
@@ -17,8 +18,12 @@ import type {
 } from './types'
 
 export interface WideServerHandlers {
-  getSnapshot(opts: { range?: RangePreset; agent?: string; source?: string; forceRefresh?: boolean }): Promise<DashboardSnapshot>
-  getBotAvatars(opts?: { source?: string; forceRefresh?: boolean }): Promise<{ sourceId: string; avatars: Record<string, string> }>
+  getSnapshot(opts: DashboardQuery): Promise<DashboardSnapshot>
+  getTick(opts: DashboardQuery): Promise<LiveTickPayload>
+  testMachine(input: ProbeInput): Promise<ProbeResult>
+  getPreferences(): Promise<unknown>
+  setPreferences(input: Record<string, string | boolean>): Promise<{ ok: true }>
+  getBotAvatars(opts?: { source?: string; forceRefresh?: boolean }): Promise<{ sourceId: string; avatars: Record<string, string>; unavailable?: boolean }>
   saveCustomMachine(input: {
     id?: string
     name: string
@@ -29,11 +34,11 @@ export interface WideServerHandlers {
   }): Promise<{ ok: true; machine: CustomMachineConfig; machines: CustomMachineConfig[] }>
   deleteCustomMachine(id: string): Promise<{ ok: true; machines: CustomMachineConfig[] }>
   probeMachinesNow(): Promise<{ ok: true; generatedAt: number }>
-  openWorkspace(workspaceId: string): Promise<{ ok: boolean; message?: string }>
-  exportCsv(opts: { range?: RangePreset; agent?: string; source?: string; kind: 'bots' | 'projects' | 'models' }): Promise<{ filename: string; csv: string }>
+  openWorkspace(workspaceId: string, sessionId?: string): Promise<{ ok: boolean; focused?: boolean; message?: string }>
+  exportCsv(opts: CsvQuery): Promise<{ filename: string; csv: string }>
   getPeerTelemetry(): PeerTelemetryResponse | null
-  getPeerTokenSnapshot(opts: { range?: RangePreset; agent?: string; forceRefresh?: boolean }): Promise<PeerTokenSnapshot>
-  getPeerTokenTick(opts: { range?: RangePreset; agent?: string }): Promise<PeerTokenTickResponse>
+  getPeerTokenSnapshot(opts: DashboardQuery): Promise<PeerTokenSnapshot>
+  getPeerTokenTick(opts: DashboardQuery): Promise<PeerTokenTickResponse>
   getPeerBotAvatars(): Promise<{ avatars: Record<string, string> }>
 }
 
@@ -75,23 +80,33 @@ export class WideDashboardServer {
 
   private peerServer: http.Server | null = null
   private peerPort = 0
+  private peerError: string | null = null
 
-  constructor(handlers: WideServerHandlers) {
+  private peerAddress: string
+
+  constructor(handlers: WideServerHandlers, peerAddress = '0.0.0.0') {
+    this.peerAddress = peerAddress
     this.handlers = handlers
     this.srcDir = path.dirname(fileURLToPath(import.meta.url))
   }
 
-  getWideUrl(opts?: { locale?: string; source?: string } | string): string | null {
+  getWideUrl(opts?: WideOptions | string): string | null {
     if (!this.server || !this.port) return null
     const locale = typeof opts === 'string' ? opts : opts?.locale
     const source = typeof opts === 'string' ? undefined : opts?.source
     const qs = new URLSearchParams({ token: this.sessionToken, mode: 'wide' })
     if (locale) qs.set('lang', locale)
-    if (source && source !== 'local') qs.set('source', source)
+    qs.set('source', source || 'local')
+    if (opts && typeof opts !== 'string') {
+      for (const key of ['range', 'agent', 'focusDate', 'view', 'tab', 'metric', 'chart', 'style', 'comp', 'layout', 'sort', 'expand'] as const) {
+        const value = opts[key]
+        if (value != null) qs.set(key, String(value))
+      }
+    }
     return `http://127.0.0.1:${this.port}/panel.html?${qs.toString()}`
   }
 
-  async ensureWideServer(opts?: { locale?: string; source?: string } | string): Promise<string> {
+  async ensureWideServer(opts?: WideOptions | string): Promise<string> {
     if (this.server && this.port) {
       return this.getWideUrl(opts)!
     }
@@ -130,6 +145,7 @@ export class WideDashboardServer {
   }
 
   async syncPeerTelemetryServer(enabled: boolean, port: number, token: string): Promise<void> {
+    this.peerError = null
     if (!enabled) {
       if (this.peerServer) {
         await new Promise<void>((resolve) => this.peerServer?.close(() => resolve()))
@@ -142,6 +158,7 @@ export class WideDashboardServer {
     if (this.peerServer) {
       await new Promise<void>((resolve) => this.peerServer?.close(() => resolve()))
       this.peerServer = null
+      this.peerPort = 0
     }
 
     const server = http.createServer((req, res) => {
@@ -151,14 +168,18 @@ export class WideDashboardServer {
     try {
       await new Promise<void>((resolve, reject) => {
         server.on('error', reject)
-        server.listen(port, '0.0.0.0', () => resolve())
+        server.listen(port, this.peerAddress, () => resolve())
       })
       const addr = server.address()
       this.peerServer = server
       this.peerPort = addr && typeof addr === 'object' ? addr.port : port
-    } catch {
-      // Port busy or unavailable; keep running cleanly
+    } catch (error) {
+      this.peerError = error instanceof Error ? error.message : String(error)
     }
+  }
+
+  getPeerServerError(): string | null {
+    return this.peerError
   }
 
   getPeerServerPort(): number {
@@ -197,6 +218,7 @@ export class WideDashboardServer {
         const forceRefresh = reqUrl.searchParams.get('forceRefresh') === '1'
         const data = await this.handlers.getPeerTokenSnapshot({
           range: rangeParam || '7d',
+          focusDate: reqUrl.searchParams.get('focusDate'),
           agent: agentParam,
           forceRefresh
         })
@@ -209,6 +231,7 @@ export class WideDashboardServer {
         const agentParam = reqUrl.searchParams.get('agent') || 'all'
         const data = await this.handlers.getPeerTokenTick({
           range: rangeParam || '7d',
+          focusDate: reqUrl.searchParams.get('focusDate'),
           agent: agentParam
         })
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
@@ -284,13 +307,23 @@ export class WideDashboardServer {
         const raw = await readBody(req)
         const { name, input } = JSON.parse(raw) as { name: string; input?: Record<string, unknown> }
         let output: unknown
-        if (name === 'monitor.getSnapshot') {
-          output = await this.handlers.getSnapshot({
+        if (name === 'monitor.getSnapshot' || name === 'monitor.getTick') {
+          const query: DashboardQuery = {
+            focusDate: typeof input?.focusDate === 'string' ? input.focusDate : null,
             range: input?.range as RangePreset | undefined,
             agent: input?.agent as string | undefined,
             source: typeof input?.source === 'string' ? input.source : undefined,
             forceRefresh: Boolean(input?.forceRefresh)
-          })
+          }
+          output = name === 'monitor.getTick' ? await this.handlers.getTick(query) : await this.handlers.getSnapshot(query)
+        } else if (name === 'monitor.getPreferences') {
+          output = await this.handlers.getPreferences()
+        } else if (name === 'monitor.setPreferences') {
+          const entries = Object.entries(input || {}).filter(([key, value]) =>
+            /^[a-z][a-z0-9_]{0,48}$/i.test(key) && (typeof value === 'boolean' || (typeof value === 'string' && value.length <= 512)))
+          output = await this.handlers.setPreferences(Object.fromEntries(entries) as Record<string, string | boolean>)
+        } else if (name === 'monitor.testMachine') {
+          output = await this.handlers.testMachine(input as unknown as ProbeInput)
         } else if (name === 'monitor.getBotAvatars') {
           output = await this.handlers.getBotAvatars({
             source: typeof input?.source === 'string' ? input.source : undefined,
@@ -305,13 +338,15 @@ export class WideDashboardServer {
         } else if (name === 'monitor.probeMachinesNow') {
           output = await this.handlers.probeMachinesNow()
         } else if (name === 'monitor.openWorkspace') {
-          output = await this.handlers.openWorkspace(String(input?.workspaceId || ''))
+          output = await this.handlers.openWorkspace(String(input?.workspaceId || ''), typeof input?.sessionId === 'string' ? input.sessionId : undefined)
         } else if (name === 'monitor.exportCsv') {
           output = await this.handlers.exportCsv({
             range: input?.range as RangePreset | undefined,
             agent: input?.agent as string | undefined,
             source: typeof input?.source === 'string' ? input.source : undefined,
-            kind: (input?.kind as 'bots' | 'projects' | 'models') || 'bots'
+            focusDate: typeof input?.focusDate === 'string' ? input.focusDate : null,
+            search: typeof input?.search === 'string' ? input.search : undefined,
+            kind: (input?.kind as CsvQuery['kind']) || 'bots'
           })
         } else {
           res.writeHead(404, { 'Content-Type': 'application/json' })

@@ -88,6 +88,11 @@
         </div>
 
         <div id="tokenControls" class="filter-controls">
+          <button id="filterToggle" class="pill-btn" type="button" aria-expanded="false" aria-controls="tokenFilters">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+            <span id="filterSummary"></span>
+          </button>
+          <div id="tokenFilters">
           <div class="segmented range-switcher" role="group" aria-label="Time Range">
             <button type="button" class="seg-btn" data-range="today" data-i18n="rangeToday">Today</button>
             <button type="button" class="seg-btn" data-range="24h">24h</button>
@@ -118,6 +123,7 @@
               <option value="all" data-i18n="allAgents">All Agents</option>
             </select>
           </div>
+          </div>
         </div>
 
         <div id="machineControls" class="filter-controls is-hidden">
@@ -141,6 +147,7 @@
       <div id="tokensView" class="view-pane">
         <!-- Remote LAN Machine Indicator / Error Banner -->
         <div id="remoteSourceBanner" class="remote-source-banner is-hidden"></div>
+        <div id="syncError" class="is-hidden" role="status"></div>
 
         <!-- Hero Metric Strip -->
         <section class="hero-section" aria-label="Usage Metrics">
@@ -216,18 +223,26 @@
                   <span id="subCacheRead" class="sub-value mono">—</span>
                 </div>
               </div>
+              <div id="comparisonDetail" class="comparison-detail"></div>
+              <div id="priceNote" class="comparison-detail"></div>
             </div>
           </div>
 
-          <!-- Signature 24x24 Centered Chevron Pill -->
-          <button id="heroExpandBtn" type="button" class="hero-expand-btn" aria-expanded="false" data-i18n-title="titleHeroExpand" title="Toggle token breakdown">
+          <button id="heroExpandBtn" type="button" class="hero-expand-btn" aria-expanded="false" aria-controls="heroSubDrawer" data-i18n-title="titleHeroExpand" title="Toggle token breakdown">
+            <span data-i18n="detailsLabel"></span>
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
           </button>
         </section>
 
-        <!-- Framed Tactile Chart Card (T3 Code × CC Switch) -->
+        <section id="budgetStrip" class="is-hidden"></section>
+        <div id="focusBar" class="is-hidden" role="status">
+          <strong id="focusDay" class="mono"></strong>
+          <span id="focusSummary" class="mono"></span>
+          <button id="clearFocus" class="pill-btn" type="button" data-i18n="clearDay"></button>
+        </div>
+        <div class="analytics-grid">
         <section class="panel-section chart-section">
           <div class="chart-card">
             <div class="section-toolbar">
@@ -254,6 +269,7 @@
               </div>
               <div id="chartMeta" class="section-meta mono"></div>
             </div>
+            <div id="chartNote"></div>
 
             <div class="chart-stage" id="chartStage">
               <div id="chartContainer" class="chart-canvas-wrap"></div>
@@ -268,6 +284,7 @@
         <!-- Token Consumption Composition Breakdown (Tool Calls / Reasoning / LLM / Prompt / System + Billing + Top Tools) -->
         <section id="compositionSection" class="panel-section composition-section is-hidden" aria-label="Token Share">
           <div class="composition-card">
+            <button id="compositionToggle" type="button" aria-expanded="false" aria-controls="compositionBody"></button>
             <div class="comp-head">
               <div class="comp-head-left">
                 <span class="comp-title" data-i18n="compTitle">Token Share</span>
@@ -282,6 +299,7 @@
             <div id="compositionBody" class="comp-body"></div>
           </div>
         </section>
+        </div>
 
         <!-- Tabbed Breakdown: Bots (with Avatars!) / Projects / Models -->
         <section class="panel-section breakdown-section">
@@ -299,9 +317,16 @@
                 <span data-i18n="tabModels">Models</span>
                 <span id="tabModelsCount" class="tab-badge mono">0</span>
               </button>
+              <button type="button" class="page-tab is-hidden" data-tab="sessions">
+                <span data-i18n="sessionTab"></span>
+                <span id="tabSessionsCount" class="tab-badge mono">0</span>
+              </button>
             </div>
 
             <div class="breakdown-tools">
+              <button type="button" class="icon-btn" id="toolsToggle" aria-expanded="false" aria-controls="searchInput layoutSwitcher" data-i18n-title="searchLayout">
+                <svg viewBox="0 0 24 24" fill="none" width="15" height="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg>
+              </button>
               <div id="layoutSwitcher" class="segmented style-switcher" role="group" aria-label="List Layout">
                 <button type="button" class="seg-btn is-active" data-layout="table" data-i18n-title="titleLayoutTable" title="Table View">
                   <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -338,6 +363,7 @@
             </div>
           </div>
 
+          <div id="searchStats" class="is-hidden" role="status"></div>
           <div id="breakdownBody" class="breakdown-list"></div>
         </section>
       </div>
@@ -424,9 +450,11 @@
                   <input id="mfToken" type="password" data-i18n-placeholder="placeholderToken" placeholder="Paste the peer's LAN Telemetry Token" />
                 </label>
               </div>
+              <div id="machineFormFeedback" class="probe-feedback" role="status"></div>
               <div class="form-actions">
+                <button id="testMachineBtn" type="button" class="pill-btn" data-machine-label="test">Test connection</button>
                 <button id="cancelMachineFormBtn" type="button" class="pill-btn" data-i18n="cancel">Cancel</button>
-                <button type="submit" class="pill-btn is-accent" data-i18n="saveProbe">Save &amp; Probe</button>
+                <button id="saveMachineBtn" type="submit" class="pill-btn is-accent" data-i18n="saveProbe">Save &amp; Probe</button>
               </div>
             </form>
           </div>
@@ -437,6 +465,16 @@
 
         <!-- Machines Grid -->
         <section class="panel-section machines-section">
+          <div class="machine-toolbar">
+            <div class="segmented">
+              <button type="button" class="seg-btn" data-machine-layout="cards" data-machine-label="cards">Cards</button>
+              <button type="button" class="seg-btn" data-machine-layout="list" data-machine-label="list">Compact list</button>
+            </div>
+            <label class="machine-sort">
+              <input type="checkbox" id="machineIssuesFirst" />
+              <span data-machine-label="issues">Issues first</span>
+            </label>
+          </div>
           <div id="machinesGrid" class="machines-grid"></div>
         </section>
       </div>

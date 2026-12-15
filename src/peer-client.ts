@@ -105,7 +105,7 @@ export function fetchPeerJson<T>(url: string, token: string | undefined, timeout
         }
       })
       res.on('error', (err) => {
-        reject(new PeerRequestError('peer_unreachable', err.message))
+        reject(new PeerRequestError('peer_unreachable', err?.message || 'Peer unreachable'))
       })
     })
     req.on('timeout', () => {
@@ -113,7 +113,7 @@ export function fetchPeerJson<T>(url: string, token: string | undefined, timeout
       reject(new PeerRequestError('peer_unreachable', 'LAN peer request timed out'))
     })
     req.on('error', (err) => {
-      reject(new PeerRequestError('peer_unreachable', err.message))
+      reject(new PeerRequestError('peer_unreachable', err?.message || 'Peer unreachable'))
     })
     req.end()
   })
@@ -126,13 +126,14 @@ export class RemotePeerTokenClient {
 
   async fetchTokenSnapshot(
     peer: RemotePeerEndpoint,
-    opts: { range: RangePreset; agent: string; forceRefresh?: boolean },
+    opts: { range: RangePreset; agent: string; focusDate?: string | null; forceRefresh?: boolean },
     timeoutMs: number
   ): Promise<PeerTokenSnapshot> {
     const qs = new URLSearchParams({
       range: opts.range,
       agent: opts.agent || 'all'
     })
+    if (opts.focusDate) qs.set('focusDate', opts.focusDate)
     if (opts.forceRefresh) qs.set('forceRefresh', '1')
     const url = `${resolvePeerEndpoint(peer.target, '/tokens')}?${qs.toString()}`
     const data = await fetchPeerJson<PeerTokenSnapshot>(url, peer.token, Math.max(timeoutMs, 6_000))
@@ -144,13 +145,14 @@ export class RemotePeerTokenClient {
 
   async fetchTokenTick(
     peer: RemotePeerEndpoint,
-    opts: { range: RangePreset; agent: string },
+    opts: { range: RangePreset; agent: string; focusDate?: string | null },
     timeoutMs: number
   ): Promise<PeerTokenTickResponse> {
     const qs = new URLSearchParams({
       range: opts.range,
       agent: opts.agent || 'all'
     })
+    if (opts.focusDate) qs.set('focusDate', opts.focusDate)
     const url = `${resolvePeerEndpoint(peer.target, '/tokens/tick')}?${qs.toString()}`
     const data = await fetchPeerJson<PeerTokenTickResponse>(url, peer.token, timeoutMs)
     if (!data || !data.summary) {
@@ -171,7 +173,10 @@ export class RemotePeerTokenClient {
     }
     const url = resolvePeerEndpoint(peer.target, '/avatars')
     const res = await fetchPeerJson<{ avatars?: Record<string, string> }>(url, peer.token, Math.max(timeoutMs, 6_000))
-    const avatars = res && res.avatars && typeof res.avatars === 'object' ? res.avatars : {}
+    if (!res?.avatars || typeof res.avatars !== 'object' || Array.isArray(res.avatars)) {
+      throw new PeerRequestError('peer_invalid_response', 'Invalid avatar response from peer')
+    }
+    const avatars = res.avatars
     this.avatarCache.set(cacheKey, { fetchedAt: Date.now(), avatars })
     return avatars
   }

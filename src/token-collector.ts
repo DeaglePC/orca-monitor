@@ -11,7 +11,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { getActiveProfileStateDbPath, getOrcaDataDir } from './orca-paths'
-import { estimateCostUsd } from './pricing'
+import { estimateCostUsd, resolveModelPricing } from './pricing'
 import { querySqliteReadonly } from './sqlite-reader'
 import type {
   ActiveStreamItem,
@@ -20,6 +20,7 @@ import type {
   ModelUsageRow,
   ProjectUsageRow,
   RangePreset,
+  SessionUsageRow,
   SpeedSample,
   TokenBreakdownSummary,
   TokenComposition,
@@ -96,6 +97,26 @@ interface ActiveSessionState {
   liveOutputSpeedTps: number
 }
 
+interface LiveTotals {
+  from: number
+  until: number
+  summary: TokenSummary
+  bots: Map<string, number>
+  projects: Map<string, number>
+}
+
+interface AlertUsage {
+  dailyTokens: number
+  dailyCostUsd: number
+  monthlyTokens: number
+  monthlyCostUsd: number
+  bots: Array<{ id: string; name: string; today: number; yesterday: number }>
+}
+
+function streamKey(st: ActiveSessionState): string {
+  return st.provider + ':' + st.entityKind + ':' + st.entityId
+}
+
 interface SessionContentStats {
   sessionId: string
   toolBytes: number
@@ -150,6 +171,24 @@ function startOfLocalDay(ms: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 }
 
+// Use calendar arithmetic for dates (including 23/25-hour days), elapsed time for rolling windows.
+function shiftLocalDays(ms: number, delta: number): number {
+  const d = new Date(ms)
+  d.setDate(d.getDate() + delta)
+  return d.getTime()
+}
+
+function localDayFromKey(key: string | null | undefined, now: number): number | null {
+  if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return null
+  const ms = new Date(key + 'T00:00:00').getTime()
+  return ms <= now && localDateKey(ms) === key ? ms : null
+}
+
+function startOfLocalHour(ms: number): number {
+  const d = new Date(ms)
+  return ms - d.getMinutes() * 60000 - d.getSeconds() * 1000 - d.getMilliseconds()
+}
+
 export function rangeWindowMs(range: RangePreset, now = Date.now()): number {
   switch (range) {
     case 'today':
@@ -181,6 +220,73 @@ function isReasonableDuration(durationMs: number | null, outputTokens: number): 
   return tps >= 0.5 && tps <= MAX_HIST_EVENT_OUTPUT_TPS
 }
 
+function summarizeUsage(
+  events: TokenEventRecord[],
+  liveSpeed = 0,
+  liveOutputSpeed = 0,
+  activeStreams = 0
+): TokenSummary {
+  const summary: TokenSummary = {
+    totalTokens: 0, inputTokens: 0, freshInputTokens: 0, outputTokens: 0, cacheReadTokens: 0,
+    cacheWriteTokens: 0, reasoningTokens: 0, requests: 0, sessions: 0, costUsd: 0, cacheHitRate: 0,
+    liveSpeedTps: Math.round(liveSpeed * 10) / 10,
+    liveOutputSpeedTps: Math.round(liveOutputSpeed * 10) / 10,
+    avgSpeedTps: 0, peakSpeedTps: 0, activeStreams, outputHasEstimate: false
+  }
+  const sessions = new Set<string>()
+  const discounts = new Map<string, number>()
+  let savings = 0
+  let speedTokens = 0
+  let speedMs = 0
+  let peak = liveSpeed
+  for (const ev of events) {
+    summary.totalTokens += ev.totalTokens
+    summary.inputTokens += ev.inputTokens
+    summary.freshInputTokens += ev.freshInputTokens
+    summary.outputTokens += ev.outputTokens
+    summary.cacheReadTokens += ev.cacheReadTokens
+    summary.cacheWriteTokens += ev.cacheWriteTokens
+    summary.reasoningTokens += ev.reasoningTokens
+    summary.requests += ev.requests
+    summary.costUsd += ev.costUsd
+    summary.outputHasEstimate ||= ev.outputEstimated
+    if (ev.sessionId) sessions.add(ev.provider + ':' + ev.sessionId)
+    if (ev.cacheReadTokens > 0) {
+      // What the cache hits would have cost at ordinary input rates, less their read cost.
+      const key = ev.provider + ':' + ev.model
+      let discount = discounts.get(key)
+      if (discount === undefined) {
+        const rate = resolveModelPricing(ev.model, ev.provider)
+        discount = rate.inputPerM - rate.cacheReadPerM
+        discounts.set(key, discount)
+      }
+      savings += ev.cacheReadTokens * discount
+    }
+    if (isReasonableDuration(ev.durationMs, ev.outputTokens)) {
+      speedTokens += ev.outputTokens
+      speedMs += ev.durationMs
+      peak = Math.max(peak, ev.outputTokens * 1000 / ev.durationMs)
+    }
+  }
+  summary.sessions = sessions.size
+  summary.cacheSavingsUsd = savings / 1_000_000
+  summary.cacheHitRate = computeCacheHitRate(summary.freshInputTokens, summary.cacheWriteTokens, summary.cacheReadTokens)
+  summary.avgSpeedTps = speedMs > 0 ? Math.round(speedTokens * 10000 / speedMs) / 10 : 0
+  summary.peakSpeedTps = Math.round(peak * 10) / 10
+  return summary
+}
+
+function appendSpeedSample(history: SpeedSample[], timestamp: number, speed: number, activeStreams: number): SpeedSample {
+  const totalTps = Math.round(speed * 10) / 10
+  const tail = history.slice(-4)
+  const sum = tail.reduce((v, p) => v + p.totalTps, totalTps)
+  const outputTps = Math.round(sum * 10 / (tail.length + 1)) / 10
+  const sample = { timestamp, totalTps, outputTps, activeStreams }
+  history.push(sample)
+  if (history.length > SPEED_HISTORY_MAX) history.shift()
+  return sample
+}
+
 export interface TokenCollectorDeps {
   orcaDataDir?: string
   homeDir?: string
@@ -203,6 +309,8 @@ export class TokenCollector {
 
   private events: TokenEventRecord[] = []
   private sessionContentStats = new Map<string, SessionContentStats>()
+  private liveTotals = new Map<string, LiveTotals>()
+  private alertTotals: { from: number; until: number; usage: AlertUsage } | null = null
   private lastFullRefreshAt = 0
   private refreshingFull: Promise<void> | null = null
   private samplingLive: Promise<SpeedSample> | null = null
@@ -215,7 +323,8 @@ export class TokenCollector {
   private sessionObs = new Map<string, LiveObservation[]>()
   private activeSessions = new Map<string, ActiveSessionState>()
   private speedHistory: SpeedSample[] = []
-  private entitySparklines = new Map<string, number[]>() // key: `${kind}:${id}`
+  private speedByAgent = new Map<string, SpeedSample[]>()
+  private entitySparklines = new Map<string, number[]>() // key: `${agent}:${kind}:${id}`
   private entityPeakSpeed = new Map<string, number>()
 
   // Live agent running workspaces signaled via events / agents.list
@@ -311,6 +420,8 @@ export class TokenCollector {
         }
 
         this.events = mergedEvents
+        this.liveTotals.clear()
+        this.alertTotals = null
         this.sessionContentStats = mergedContentStats
         this.lastFullRefreshAt = Date.now()
       } finally {
@@ -347,19 +458,8 @@ export class TokenCollector {
       this.sampleHostRunningAgents()
     ])
 
-    // Deduplicate concurrent journal + codex/claude JSONL observations for the same entity:
-    // if an exact JSONL stream (codex:/claude:) is active for an entity, prefer it over coarser journal estimates.
-    const exactJsonlEntities = new Set<string>()
-    for (const [key, st] of this.activeSessions.entries()) {
-      if (key.startsWith('codex:') || key.startsWith('claude:')) {
-        if (now - st.updatedAt <= LIVE_STALE_MS || st.state === 'running') {
-          exactJsonlEntities.add(`${st.entityKind}:${st.entityId}`)
-        }
-      }
-    }
-
     // Prune stale active sessions & compute global speed
-    let totalTps = 0
+    const byAgent = new Map<string, { speed: number; count: number }>()
     let outputTps = 0
     let runningCount = 0
 
@@ -380,42 +480,36 @@ export class TokenCollector {
           continue
         }
       }
-      const entityKey = `${st.entityKind}:${st.entityId}`
-      if (key.startsWith('journal:') && exactJsonlEntities.has(entityKey)) {
-        continue
-      }
-      totalTps += st.liveSpeedTps
+    }
+    const sessions = this.liveSessions('all')
+    for (const st of sessions) {
+      const group = byAgent.get(st.provider) ?? { speed: 0, count: 0 }
+      group.speed += st.liveOutputSpeedTps
       outputTps += st.liveOutputSpeedTps
       if (st.state === 'running' || st.liveSpeedTps > 0) {
         runningCount++
+        group.count++
       }
+      byAgent.set(st.provider, group)
     }
 
-    const liveOutTps = Math.round(outputTps * 10) / 10
-    // Smooth 5-point trailing moving average on the exact same output tok/s scale
-    const recentTail = this.speedHistory.slice(-4).map((p) => p.totalTps)
-    recentTail.push(liveOutTps)
-    const smoothAvgTps =
-      Math.round((recentTail.reduce((acc, v) => acc + v, 0) / recentTail.length) * 10) / 10
-
-    const sample: SpeedSample = {
-      timestamp: now,
-      totalTps: liveOutTps,
-      outputTps: smoothAvgTps,
-      activeStreams: runningCount
+    // Keep a common time axis, including quiet periods before and after an engine's activity.
+    for (const provider of byAgent.keys()) {
+      if (!this.speedByAgent.has(provider)) this.speedByAgent.set(provider, this.getSpeedSeries(provider))
     }
-
-    this.speedHistory.push(sample)
-    if (this.speedHistory.length > SPEED_HISTORY_MAX) {
-      this.speedHistory.splice(0, this.speedHistory.length - SPEED_HISTORY_MAX)
+    for (const [provider, history] of this.speedByAgent) {
+      const group = byAgent.get(provider)
+      appendSpeedSample(history, now, group?.speed ?? 0, group?.count ?? 0)
     }
+    const sample = appendSpeedSample(this.speedHistory, now, outputTps, runningCount)
 
     // Update per-entity sparklines (deduplicated per entity)
     const entitySpeeds = new Map<string, number>()
-    for (const [key, st] of this.activeSessions.entries()) {
-      const k = `${st.entityKind}:${st.entityId}`
-      if (key.startsWith('journal:') && exactJsonlEntities.has(k)) continue
-      entitySpeeds.set(k, (entitySpeeds.get(k) ?? 0) + st.liveSpeedTps)
+    for (const st of sessions) {
+      const key = st.entityKind + ':' + st.entityId
+      for (const k of ['all:' + key, streamKey(st)]) {
+        entitySpeeds.set(k, (entitySpeeds.get(k) ?? 0) + st.liveSpeedTps)
+      }
     }
 
     const keysToTick = new Set<string>([...this.entitySparklines.keys(), ...entitySpeeds.keys()])
@@ -432,21 +526,28 @@ export class TokenCollector {
     return sample
   }
 
-  getActiveStreams(): ActiveStreamItem[] {
-    const now = Date.now()
-    const exactJsonlEntities = new Set<string>()
-    for (const [key, st] of this.activeSessions.entries()) {
-      if ((key.startsWith('codex:') || key.startsWith('claude:')) && (st.state === 'running' || now - st.updatedAt < 45_000)) {
-        exactJsonlEntities.add(`${st.entityKind}:${st.entityId}`)
-      }
+  // Only deduplicate the same engine and entity. Two engines can share one project.
+  private liveSessions(agentFilter: string): ActiveSessionState[] {
+    const exact = new Set<string>()
+    for (const [key, st] of this.activeSessions) {
+      if (key.startsWith('codex:') || key.startsWith('claude:')) exact.add(streamKey(st))
     }
+    const sessions: ActiveSessionState[] = []
+    for (const [key, st] of this.activeSessions) {
+      if (agentFilter !== 'all' && st.provider !== agentFilter) continue
+      if (key.startsWith('journal:') && exact.has(streamKey(st))) continue
+      sessions.push(st)
+    }
+    return sessions
+  }
 
+  getActiveStreams(agentFilter = 'all'): ActiveStreamItem[] {
+    const now = Date.now()
     // Group by entity so each Bot / Project appears once with its combined live speed
     const byEntity = new Map<string, ActiveStreamItem>()
-    for (const [key, s] of this.activeSessions.entries()) {
+    for (const s of this.liveSessions(agentFilter)) {
       if (!(s.state === 'running' || s.liveSpeedTps > 0 || now - s.updatedAt < 45_000)) continue
       const ek = `${s.entityKind}:${s.entityId}`
-      if (key.startsWith('journal:') && exactJsonlEntities.has(ek)) continue
       const existing = byEntity.get(ek)
       if (!existing) {
         byEntity.set(ek, {
@@ -477,14 +578,174 @@ export class TokenCollector {
     return Array.from(byEntity.values()).sort((a, b) => b.liveSpeedTps - a.liveSpeedTps || b.updatedAt - a.updatedAt)
   }
 
-  getSpeedSeries(): SpeedSample[] {
-    return this.speedHistory.slice()
+  getSpeedSeries(agentFilter = 'all'): SpeedSample[] {
+    if (agentFilter === 'all') return this.speedHistory.slice()
+    return this.speedByAgent.get(agentFilter)?.slice() ?? this.speedHistory.map(({ timestamp }) => ({
+      timestamp, totalTps: 0, outputTps: 0, activeStreams: 0
+    }))
+  }
+
+  /** Machine-wide alert counters use local calendar boundaries, independent of open panel filters. */
+  getAlertUsage(now = Date.now()): AlertUsage {
+    const cached = this.alertTotals
+    if (cached && now >= cached.from && now < cached.until) return cached.usage
+    const day = startOfLocalDay(now)
+    let until = shiftLocalDays(day, 1)
+    const yesterday = shiftLocalDays(day, -1)
+    const d = new Date(day)
+    const month = new Date(d.getFullYear(), d.getMonth(), 1).getTime()
+    const bots = new Map<string, { id: string; name: string; today: number; yesterday: number }>()
+    let dailyTokens = 0
+    let dailyCostUsd = 0
+    let monthlyTokens = 0
+    let monthlyCostUsd = 0
+    for (const ev of this.events) {
+      if (ev.timestamp > now) {
+        until = Math.min(until, ev.timestamp)
+        continue
+      }
+      if (ev.timestamp >= month) {
+        monthlyTokens += ev.totalTokens
+        monthlyCostUsd += ev.costUsd
+      }
+      if (ev.timestamp >= day) {
+        dailyTokens += ev.totalTokens
+        dailyCostUsd += ev.costUsd
+      }
+      if (ev.timestamp < yesterday || ev.entityKind !== 'bot') continue
+      const bot = bots.get(ev.entityId) ?? { id: ev.entityId, name: ev.entityName, today: 0, yesterday: 0 }
+      if (ev.timestamp >= day) bot.today += ev.totalTokens
+      else bot.yesterday += ev.totalTokens
+      bots.set(ev.entityId, bot)
+    }
+    const usage = { dailyTokens, dailyCostUsd, monthlyTokens, monthlyCostUsd, bots: Array.from(bots.values()) }
+    this.alertTotals = { from: now, until, usage }
+    return usage
+  }
+
+  private liveMetrics(agentFilter: string, historicalFocus: boolean) {
+    const activeByBot = new Map<string, { live: number; liveOut: number; active: boolean }>()
+    const activeByProj = new Map<string, { live: number; liveOut: number; active: boolean }>()
+    const activeByModel = new Map<string, Pick<ModelUsageRow, 'provider' | 'model' | 'liveSpeedTps'>>()
+    let globalLiveSpeed = 0
+    let globalLiveOutputSpeed = 0
+    let globalActiveStreams = 0
+
+    for (const st of this.liveSessions(agentFilter)) {
+      const isLive = st.state === 'running' || st.liveSpeedTps > 0
+      if (isLive) globalActiveStreams++
+      globalLiveSpeed += st.liveSpeedTps
+      globalLiveOutputSpeed += st.liveOutputSpeedTps
+      if (historicalFocus) continue
+      // One bot may run several models at once. Attribute speed before grouping streams by entity.
+      if (st.model) {
+        const key = `${st.provider}::${st.model}`
+        const row = activeByModel.get(key) ?? { provider: st.provider, model: st.model, liveSpeedTps: 0 }
+        row.liveSpeedTps += st.liveSpeedTps
+        activeByModel.set(key, row)
+      }
+      const map = st.entityKind === 'bot' ? activeByBot : activeByProj
+      const cur = map.get(st.entityId) ?? { live: 0, liveOut: 0, active: false }
+      cur.live += st.liveSpeedTps
+      cur.liveOut += st.liveOutputSpeedTps
+      if (st.state === 'running') cur.active = true
+      map.set(st.entityId, cur)
+    }
+
+    for (const row of activeByModel.values()) row.liveSpeedTps = Math.round(row.liveSpeedTps * 10) / 10
+    return { activeByBot, activeByProj, activeByModel, globalLiveSpeed, globalLiveOutputSpeed, globalActiveStreams }
+  }
+
+  // Live pushes do not need the chart, tool attribution, session lists or rankings. Cache only
+  // historical counters, expiring at the next event boundary or full refresh, never the speeds.
+  buildLiveView(range: RangePreset, agentFilter = 'all', focusDate?: string | null, now = Date.now()) {
+    const focusStart = localDayFromKey(focusDate, now)
+    const day = startOfLocalDay(now)
+    const historicalFocus = focusStart !== null && focusStart < day
+    const key = JSON.stringify([range, agentFilter, focusStart])
+    let totals = this.liveTotals.get(key)
+    if (!totals || now < totals.from || now >= totals.until) {
+      const cutoff = rangeWindowMs(range, now)
+      const focusEnd = focusStart === null ? null : shiftLocalDays(focusStart, 1)
+      const events: TokenEventRecord[] = []
+      const bots = new Map<string, number>()
+      const projects = new Map<string, number>()
+      let until = shiftLocalDays(day, 1)
+      if (focusStart === null) {
+        for (const bot of this.botsById.values()) {
+          if (agentFilter === 'all' || bot.agent === agentFilter) bots.set(bot.id, 0)
+        }
+        if (agentFilter === 'all') {
+          for (const id of this.projectsById.keys()) projects.set(id, 0)
+        }
+      }
+      for (const ev of this.events) {
+        if (agentFilter !== 'all' && ev.provider !== agentFilter) continue
+        if (!Number.isFinite(ev.timestamp)) continue
+        if (ev.timestamp > now) {
+          until = Math.min(until, ev.timestamp)
+          continue
+        }
+        if (ev.timestamp >= cutoff) {
+          events.push(ev)
+          if (range !== 'all' && range !== 'today') until = Math.min(until, ev.timestamp + (now - cutoff) + 1)
+        }
+        if (ev.timestamp < (focusStart ?? cutoff) || (focusEnd !== null && ev.timestamp >= focusEnd)) continue
+        const map = ev.entityKind === 'bot' ? bots : projects
+        map.set(ev.entityId, (map.get(ev.entityId) ?? 0) + ev.totalTokens)
+      }
+      totals = { summary: summarizeUsage(events), bots, projects, from: now, until }
+      // Bound memory even for a LAN client cycling many distinct queries.
+      if (this.liveTotals.size >= 16 && !this.liveTotals.has(key)) {
+        const oldest = this.liveTotals.keys().next()
+        if (!oldest.done) this.liveTotals.delete(oldest.value)
+      }
+      this.liveTotals.set(key, totals)
+    }
+
+    const { activeByBot, activeByProj, activeByModel, globalLiveSpeed, globalLiveOutputSpeed, globalActiveStreams } =
+      this.liveMetrics(agentFilter, historicalFocus)
+    const rows = (kind: 'bot' | 'project', counts: Map<string, number>, liveById: typeof activeByBot) =>
+      Array.from(counts, ([id, totalTokens]) => {
+        const live = liveById.get(id)
+        const folder = this.botsById.get(id)?.folderWorkspaceId
+        const workspace = kind === 'bot' ? (folder ? 'folder:' + folder : null) : this.projectsById.get(id)?.workspaceId
+        const sparkKey = agentFilter + ':' + kind + ':' + id
+        return {
+          id, totalTokens,
+          active: !historicalFocus && Boolean(live?.active || (agentFilter === 'all' && workspace && this.hostRunningWorkspaces.has(workspace))),
+          liveSpeedTps: Math.round((live?.live ?? 0) * 10) / 10,
+          liveOutputSpeedTps: Math.round((live?.liveOut ?? 0) * 10) / 10,
+          sparkline: historicalFocus ? [] : (this.entitySparklines.get(sparkKey) ?? []).slice()
+        }
+      })
+    return {
+      summary: {
+        ...totals.summary,
+        liveSpeedTps: Math.round(globalLiveSpeed * 10) / 10,
+        liveOutputSpeedTps: Math.round(globalLiveOutputSpeed * 10) / 10,
+        peakSpeedTps: Math.max(totals.summary.peakSpeedTps, Math.round(globalLiveSpeed * 10) / 10),
+        activeStreams: globalActiveStreams
+      },
+      speedSeries: this.getSpeedSeries(agentFilter),
+      activeStreams: this.getActiveStreams(agentFilter),
+      bots: rows('bot', totals.bots, activeByBot),
+      projects: rows('project', totals.projects, activeByProj),
+      models: Array.from(activeByModel.values())
+    }
   }
 
   /** Aggregate snapshot for a given time range and agent filter. */
-  buildUsageView(range: RangePreset, agentFilter = 'all'): {
+  buildUsageView(range: RangePreset, agentFilter = 'all', focusDate?: string | null, now = Date.now()): {
     availableAgents: string[]
+    sourceToday: string
+    sourceTimeZone: string
     summary: TokenSummary
+    focusDate: string | null
+    focusSummary: TokenSummary | null
+    previousSummary: TokenSummary | null
+    sessions: SessionUsageRow[]
+    heatmapStart: string | null
     breakdown: TokenBreakdownSummary
     trends: TrendBucket[]
     heatmap: HeatmapDay[]
@@ -494,55 +755,44 @@ export class TokenCollector {
     models: ModelUsageRow[]
     activeStreams: ActiveStreamItem[]
   } {
-    const now = Date.now()
     const cutoff = rangeWindowMs(range, now)
 
+    const focusStart = localDayFromKey(focusDate, now)
+    const focusEnd = focusStart === null ? null : shiftLocalDays(focusStart, 1)
+    const historicalFocus = focusStart !== null && focusStart < startOfLocalDay(now)
+    // "Today" compares like-for-like wall clock hours. Other ranges are rolling, half-open windows.
+    const previousStart = range === 'today' ? shiftLocalDays(cutoff, -1) : cutoff - (now - cutoff)
+    const previousEnd = range === 'today' ? shiftLocalDays(now, -1) + 1 : cutoff
+    const today = new Date(now)
+    const heatmapCutoff = shiftLocalDays(startOfLocalDay(now), -52 * 7 - (today.getDay() + 6) % 7)
+    let earliest = Infinity
     const agentSet = new Set<string>()
-    for (const ev of this.events) agentSet.add(ev.provider)
-    for (const b of this.botsById.values()) if (b.agent) agentSet.add(b.agent)
-    const availableAgents = Array.from(agentSet).sort()
-
-    // Filter events by range + agent
-    const filtered: TokenEventRecord[] = []
-    const heatmapAllAgent: TokenEventRecord[] = []
-
+    const rangeEvents: TokenEventRecord[] = []
+    const previousEvents: TokenEventRecord[] = []
+    const filtered: TokenEventRecord[] = focusStart === null ? rangeEvents : []
+    const heatmapEvents: TokenEventRecord[] = []
+    const allTokensBySession = new Map<string, number>()
     for (const ev of this.events) {
+      agentSet.add(ev.provider)
       if (agentFilter !== 'all' && ev.provider !== agentFilter) continue
-      heatmapAllAgent.push(ev)
-      if (cutoff === 0 || ev.timestamp >= cutoff) {
+      if (!Number.isFinite(ev.timestamp) || ev.timestamp > now) continue
+      if (ev.sessionId) {
+        allTokensBySession.set(ev.sessionId, (allTokensBySession.get(ev.sessionId) ?? 0) + ev.totalTokens)
+      }
+      earliest = Math.min(earliest, ev.timestamp)
+      if (ev.timestamp >= heatmapCutoff) heatmapEvents.push(ev)
+      if (ev.timestamp >= cutoff) rangeEvents.push(ev)
+      else if (range !== 'all' && ev.timestamp >= previousStart && ev.timestamp < previousEnd) previousEvents.push(ev)
+      // Heatmap clicks can intentionally select a day outside the current overview range.
+      if (focusStart !== null && focusEnd !== null && ev.timestamp >= focusStart && ev.timestamp < focusEnd) {
         filtered.push(ev)
       }
     }
+    for (const b of this.botsById.values()) if (b.agent) agentSet.add(b.agent)
+    const availableAgents = Array.from(agentSet).sort()
 
-    // Active live speed by entity (deduplicating journal when exact JSONL stream exists)
-    const activeByBot = new Map<string, { live: number; liveOut: number; active: boolean; extraTokens: number }>()
-    const activeByProj = new Map<string, { live: number; liveOut: number; active: boolean; extraTokens: number }>()
-    let globalLiveSpeed = 0
-    let globalLiveOutputSpeed = 0
-    let globalActiveStreams = 0
-
-    const exactLiveEntities = new Set<string>()
-    for (const [key, st] of this.activeSessions.entries()) {
-      if ((key.startsWith('codex:') || key.startsWith('claude:')) && (st.state === 'running' || st.liveSpeedTps > 0)) {
-        exactLiveEntities.add(`${st.entityKind}:${st.entityId}`)
-      }
-    }
-
-    for (const [key, st] of this.activeSessions.entries()) {
-      if (agentFilter !== 'all' && st.provider !== agentFilter) continue
-      const ek = `${st.entityKind}:${st.entityId}`
-      if (key.startsWith('journal:') && exactLiveEntities.has(ek)) continue
-      const isLive = st.state === 'running' || st.liveSpeedTps > 0
-      if (isLive) globalActiveStreams++
-      globalLiveSpeed += st.liveSpeedTps
-      globalLiveOutputSpeed += st.liveOutputSpeedTps
-      const map = st.entityKind === 'bot' ? activeByBot : activeByProj
-      const cur = map.get(st.entityId) ?? { live: 0, liveOut: 0, active: false, extraTokens: 0 }
-      cur.live += st.liveSpeedTps
-      cur.liveOut += st.liveOutputSpeedTps
-      if (st.state === 'running') cur.active = true
-      map.set(st.entityId, cur)
-    }
+    const { activeByBot, activeByProj, activeByModel, globalLiveSpeed, globalLiveOutputSpeed, globalActiveStreams } =
+      this.liveMetrics(agentFilter, historicalFocus)
 
     // Aggregate per Bot
     interface EntityAgg {
@@ -599,13 +849,15 @@ export class TokenCollector {
       compAttributed: 0
     })
 
-    // Precompute per-session total tokens across all time so tool call counts scale accurately per time range
-    const allTokensBySession = new Map<string, number>()
-    for (const ev of this.events) {
-      if (ev.sessionId) {
-        allTokensBySession.set(ev.sessionId, (allTokensBySession.get(ev.sessionId) ?? 0) + ev.totalTokens)
-      }
-    }
+    const summary = summarizeUsage(rangeEvents, globalLiveSpeed, globalLiveOutputSpeed, globalActiveStreams)
+    const previousSummary = range === 'all' ? null : summarizeUsage(previousEvents)
+    const focusSummary = focusStart === null ? null : historicalFocus
+      ? summarizeUsage(filtered)
+      : summarizeUsage(filtered, globalLiveSpeed, globalLiveOutputSpeed, globalActiveStreams)
+    const {
+      totalTokens: sumTotal, inputTokens: sumInput, freshInputTokens: sumFreshInput, outputTokens: sumOutput,
+      cacheReadTokens: sumCacheRead, cacheWriteTokens: sumCacheWrite, reasoningTokens: sumReasoning
+    } = focusSummary ?? summary
 
     const globalComp = { tool: 0, reasoning: 0, llm: 0, user: 0, system: 0, toolCalls: 0, attributed: 0 }
     const globalTools = new Map<string, { calls: number; tokens: number }>()
@@ -622,43 +874,9 @@ export class TokenCollector {
     const projAgg = new Map<string, EntityAgg>()
     const modelAgg = new Map<string, EntityAgg & { provider: string; model: string }>()
 
-    const globalSessions = new Set<string>()
-    let sumTotal = 0
-    let sumInput = 0
-    let sumFreshInput = 0
-    let sumOutput = 0
-    let sumCacheRead = 0
-    let sumCacheWrite = 0
-    let sumReasoning = 0
-    let sumRequests = 0
-    let sumCost = 0
-    let sumSpeedTokens = 0
-    let sumSpeedSec = 0
-    let globalPeakSpeed = 0
-    let outputHasEstimate = false
-
     for (const ev of filtered) {
-      sumTotal += ev.totalTokens
-      sumInput += ev.inputTokens
-      sumFreshInput += ev.freshInputTokens
-      sumOutput += ev.outputTokens
-      sumCacheRead += ev.cacheReadTokens
-      sumCacheWrite += ev.cacheWriteTokens
-      sumReasoning += ev.reasoningTokens
-      sumRequests += ev.requests
-      sumCost += ev.costUsd
-      if (ev.outputEstimated) outputHasEstimate = true
-      if (ev.sessionId) globalSessions.add(ev.sessionId)
-
-      let evTps = 0
-      if (isReasonableDuration(ev.durationMs, ev.outputTokens)) {
-        const sec = ev.durationMs / 1000
-        evTps = ev.outputTokens / sec
-        sumSpeedTokens += ev.outputTokens
-        sumSpeedSec += sec
-        if (evTps > globalPeakSpeed) globalPeakSpeed = evTps
-      }
-
+      const evTps = isReasonableDuration(ev.durationMs, ev.outputTokens)
+        ? ev.outputTokens * 1000 / ev.durationMs : 0
       const targetMap = ev.entityKind === 'bot' ? botAgg : projAgg
       let agg = targetMap.get(ev.entityId)
       if (!agg) {
@@ -802,14 +1020,15 @@ export class TokenCollector {
     const seenBotIds = new Set<string>()
 
     for (const bot of this.botsById.values()) {
+      if (focusStart !== null && !botAgg.has(bot.id)) continue
       if (agentFilter !== 'all' && bot.agent !== agentFilter && !botAgg.has(bot.id)) continue
       seenBotIds.add(bot.id)
       const agg = botAgg.get(bot.id)
       const live = activeByBot.get(bot.id)
       const wsId = bot.folderWorkspaceId ? `folder:${bot.folderWorkspaceId}` : null
-      const isRunning = Boolean(live?.active || (wsId && this.hostRunningWorkspaces.has(wsId)))
-      const sparkKey = `bot:${bot.id}`
-      const histPeak = Math.max(agg?.peakSpeedTps ?? 0, this.entityPeakSpeed.get(sparkKey) ?? 0, live?.live ?? 0)
+      const isRunning = !historicalFocus && Boolean(live?.active || (agentFilter === 'all' && wsId && this.hostRunningWorkspaces.has(wsId)))
+      const sparkKey = `${agentFilter}:bot:${bot.id}`
+      const histPeak = Math.max(agg?.peakSpeedTps ?? 0, historicalFocus ? 0 : this.entityPeakSpeed.get(sparkKey) ?? 0, live?.live ?? 0)
       const topModel = agg ? this.pickTopModel(agg.models) : bot.model
 
       botRows.push({
@@ -839,7 +1058,7 @@ export class TokenCollector {
           ? computeCacheHitRate(agg.freshInputTokens, agg.cacheWriteTokens, agg.cacheReadTokens)
           : 0,
         lastActiveAt: agg?.lastActiveAt ?? null,
-        sparkline: (this.entitySparklines.get(sparkKey) ?? []).slice(),
+        sparkline: historicalFocus ? [] : (this.entitySparklines.get(sparkKey) ?? []).slice(),
         outputEstimated: agg?.outputEstimated ?? false,
         composition: buildEntityComposition(agg)
       })
@@ -849,7 +1068,7 @@ export class TokenCollector {
     for (const [id, agg] of botAgg.entries()) {
       if (seenBotIds.has(id)) continue
       const live = activeByBot.get(id)
-      const sparkKey = `bot:${id}`
+      const sparkKey = `${agentFilter}:bot:${id}`
       botRows.push({
         id,
         name: id.replace(/^bot:/, ''),
@@ -875,7 +1094,7 @@ export class TokenCollector {
         costUsd: agg.costUsd,
         cacheHitRate: computeCacheHitRate(agg.freshInputTokens, agg.cacheWriteTokens, agg.cacheReadTokens),
         lastActiveAt: agg.lastActiveAt,
-        sparkline: (this.entitySparklines.get(sparkKey) ?? []).slice(),
+        sparkline: historicalFocus ? [] : (this.entitySparklines.get(sparkKey) ?? []).slice(),
         outputEstimated: agg.outputEstimated,
         composition: buildEntityComposition(agg)
       })
@@ -895,13 +1114,13 @@ export class TokenCollector {
     for (const proj of this.projectsById.values()) {
       seenProjIds.add(proj.id)
       const agg = projAgg.get(proj.id)
-      if (agentFilter !== 'all' && !agg) continue
+      if ((focusStart !== null || agentFilter !== 'all') && !agg) continue
       const live = activeByProj.get(proj.id)
-      const isRunning = Boolean(
-        live?.active || (proj.workspaceId && this.hostRunningWorkspaces.has(proj.workspaceId))
+      const isRunning = !historicalFocus && Boolean(
+        live?.active || (agentFilter === 'all' && proj.workspaceId && this.hostRunningWorkspaces.has(proj.workspaceId))
       )
-      const sparkKey = `project:${proj.id}`
-      const histPeak = Math.max(agg?.peakSpeedTps ?? 0, this.entityPeakSpeed.get(sparkKey) ?? 0, live?.live ?? 0)
+      const sparkKey = `${agentFilter}:project:${proj.id}`
+      const histPeak = Math.max(agg?.peakSpeedTps ?? 0, historicalFocus ? 0 : this.entityPeakSpeed.get(sparkKey) ?? 0, live?.live ?? 0)
 
       projectRows.push({
         id: proj.id,
@@ -930,7 +1149,7 @@ export class TokenCollector {
           ? computeCacheHitRate(agg.freshInputTokens, agg.cacheWriteTokens, agg.cacheReadTokens)
           : 0,
         lastActiveAt: agg?.lastActiveAt ?? null,
-        sparkline: (this.entitySparklines.get(sparkKey) ?? []).slice(),
+        sparkline: historicalFocus ? [] : (this.entitySparklines.get(sparkKey) ?? []).slice(),
         outputEstimated: agg?.outputEstimated ?? false,
         composition: buildEntityComposition(agg)
       })
@@ -939,7 +1158,7 @@ export class TokenCollector {
     for (const [id, agg] of projAgg.entries()) {
       if (seenProjIds.has(id)) continue
       const live = activeByProj.get(id)
-      const sparkKey = `project:${id}`
+      const sparkKey = `${agentFilter}:project:${id}`
       const sampleName = id.startsWith('path:')
         ? path.basename(id.slice(5)) || id.slice(5)
         : id.startsWith('label:')
@@ -970,7 +1189,7 @@ export class TokenCollector {
         costUsd: agg.costUsd,
         cacheHitRate: computeCacheHitRate(agg.freshInputTokens, agg.cacheWriteTokens, agg.cacheReadTokens),
         lastActiveAt: agg.lastActiveAt,
-        sparkline: (this.entitySparklines.get(sparkKey) ?? []).slice(),
+        sparkline: historicalFocus ? [] : (this.entitySparklines.get(sparkKey) ?? []).slice(),
         outputEstimated: agg.outputEstimated,
         composition: buildEntityComposition(agg)
       })
@@ -984,14 +1203,6 @@ export class TokenCollector {
     })
 
     // Build Model rows
-    const liveByModel = new Map<string, number>()
-    for (const st of this.activeSessions.values()) {
-      if (st.model) {
-        const k = `${st.provider}::${st.model}`
-        liveByModel.set(k, (liveByModel.get(k) ?? 0) + st.liveSpeedTps)
-      }
-    }
-
     const modelRows: ModelUsageRow[] = Array.from(modelAgg.entries())
       .map(([k, agg]) => ({
         model: agg.model,
@@ -1006,30 +1217,10 @@ export class TokenCollector {
         requests: agg.requests,
         costUsd: agg.costUsd,
         cacheHitRate: computeCacheHitRate(agg.freshInputTokens, agg.cacheWriteTokens, agg.cacheReadTokens),
-        liveSpeedTps: Math.round((liveByModel.get(k) ?? 0) * 10) / 10,
+        liveSpeedTps: activeByModel.get(k)?.liveSpeedTps ?? 0,
         avgSpeedTps: agg.speedSec > 0 ? Math.round((agg.speedTokens / agg.speedSec) * 10) / 10 : 0
       }))
       .sort((a, b) => b.totalTokens - a.totalTokens)
-
-    const summary: TokenSummary = {
-      totalTokens: sumTotal,
-      inputTokens: sumInput,
-      freshInputTokens: sumFreshInput,
-      outputTokens: sumOutput,
-      cacheReadTokens: sumCacheRead,
-      cacheWriteTokens: sumCacheWrite,
-      reasoningTokens: sumReasoning,
-      requests: sumRequests,
-      sessions: globalSessions.size,
-      costUsd: sumCost,
-      cacheHitRate: computeCacheHitRate(sumFreshInput, sumCacheWrite, sumCacheRead),
-      liveSpeedTps: Math.round(globalLiveSpeed * 10) / 10,
-      liveOutputSpeedTps: Math.round(globalLiveOutputSpeed * 10) / 10,
-      avgSpeedTps: sumSpeedSec > 0 ? Math.round((sumSpeedTokens / sumSpeedSec) * 10) / 10 : 0,
-      peakSpeedTps: Math.round(Math.max(globalPeakSpeed, globalLiveSpeed) * 10) / 10,
-      activeStreams: globalActiveStreams,
-      outputHasEstimate
-    }
 
     let globalComposition: TokenComposition
     if (globalComp.attributed > 0 && sumTotal > 0) {
@@ -1088,18 +1279,67 @@ export class TokenCollector {
 
     return {
       availableAgents,
+      sourceToday: localDateKey(now),
+      sourceTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       summary,
       breakdown,
-      trends: this.buildTrendBuckets(filtered, range, now),
-      heatmap: this.buildHeatmapDays(heatmapAllAgent, now),
-      speedSeries: this.getSpeedSeries(),
+      previousSummary,
+      focusDate: focusStart !== null ? localDateKey(focusStart) : null,
+      focusSummary,
+      sessions: focusStart !== null ? this.buildSessionRows(filtered) : [],
+      trends: this.buildTrendBuckets(rangeEvents, range, now),
+      heatmap: this.buildHeatmapDays(heatmapEvents),
+      heatmapStart: Number.isFinite(earliest) ? localDateKey(Math.max(earliest, heatmapCutoff)) : null,
+      speedSeries: this.getSpeedSeries(agentFilter),
       bots: botRows,
       projects: projectRows,
       models: modelRows,
-      activeStreams: this.getActiveStreams().filter(
-        (s) => agentFilter === 'all' || s.agent === agentFilter
-      )
+      activeStreams: this.getActiveStreams(agentFilter)
     }
+  }
+
+  /** One row per session on the source's local day. Expose metadata only, never transcript payloads. */
+  private buildSessionRows(events: TokenEventRecord[]): SessionUsageRow[] {
+    const sessions = new Map<string, { row: SessionUsageRow; models: Map<string, number> }>()
+    for (const ev of events) {
+      const id = ev.provider + ':' + (ev.sessionId || ev.id)
+      let entry = sessions.get(id)
+      if (!entry) {
+        const stats = this.sessionContentStats.get(ev.sessionId)
+        entry = {
+          row: {
+            id,
+            sessionId: ev.sessionId || null,
+            workspaceId: ev.workspaceId,
+            entityKind: ev.entityKind,
+            entityId: ev.entityId,
+            entityName: ev.entityName,
+            provider: ev.provider,
+            model: ev.model,
+            totalTokens: 0,
+            requests: 0,
+            costUsd: 0,
+            firstActiveAt: ev.timestamp,
+            lastActiveAt: ev.timestamp,
+            tools: (stats?.tools ?? []).slice().sort((a, b) => b.bytes - a.bytes).slice(0, 8).map(t => t.name)
+          },
+          models: new Map<string, number>()
+        }
+        sessions.set(id, entry)
+      }
+      const { row, models } = entry
+      row.totalTokens += ev.totalTokens
+      row.requests += ev.requests
+      row.costUsd += ev.costUsd
+      row.firstActiveAt = Math.min(row.firstActiveAt, ev.timestamp)
+      row.lastActiveAt = Math.max(row.lastActiveAt, ev.timestamp)
+      row.workspaceId ??= ev.workspaceId
+      models.set(ev.model, (models.get(ev.model) ?? 0) + ev.totalTokens)
+    }
+    return Array.from(sessions.values(), ({ row, models }) => {
+      row.model = this.pickTopModel(models) ?? row.model
+      return row
+    }).sort((a, b) => b.totalTokens - a.totalTokens || b.lastActiveAt - a.lastActiveAt)
   }
 
   private accumulateEntity(
@@ -1133,7 +1373,7 @@ export class TokenCollector {
     agg.cacheWriteTokens += ev.cacheWriteTokens
     agg.reasoningTokens += ev.reasoningTokens
     agg.requests += ev.requests
-    if (ev.sessionId) agg.sessions.add(ev.sessionId)
+    if (ev.sessionId) agg.sessions.add(ev.provider + ':' + ev.sessionId)
     agg.costUsd += ev.costUsd
     if (ev.outputEstimated) agg.outputEstimated = true
     agg.agents.add(ev.provider)
@@ -1185,8 +1425,8 @@ export class TokenCollector {
       const start =
         range === 'today'
           ? startOfLocalDay(now)
-          : Math.floor((now - 23 * HOUR_MS) / HOUR_MS) * HOUR_MS
-      const end = Math.floor(now / HOUR_MS) * HOUR_MS
+          : startOfLocalHour(now - 23 * HOUR_MS)
+      const end = startOfLocalHour(now)
       for (let t = start; t <= end; t += HOUR_MS) {
         const d = new Date(t)
         const label = `${String(d.getHours()).padStart(2, '0')}:00`
@@ -1207,17 +1447,17 @@ export class TokenCollector {
       }
     } else {
       const daysBack = range === '7d' ? 6 : range === '14d' ? 13 : range === '30d' ? 29 : 29
-      let startDay = startOfLocalDay(now) - daysBack * DAY_MS
+      let startDay = shiftLocalDays(startOfLocalDay(now), -daysBack)
       if (range === 'all' && events.length > 0) {
         let minTs = now
         for (const ev of events) if (ev.timestamp < minTs) minTs = ev.timestamp
         startDay = Math.min(startDay, startOfLocalDay(minTs))
-        // Cap at 90 days for chart legibility
-        const cap = startOfLocalDay(now) - 89 * DAY_MS
+        // Keep the full heatmap period contiguous, plus any earlier active dates.
+        const cap = shiftLocalDays(startOfLocalDay(now), -370)
         if (startDay < cap) startDay = cap
       }
       const endDay = startOfLocalDay(now)
-      for (let t = startDay; t <= endDay; t += DAY_MS) {
+      for (let t = startDay; t <= endDay; t = shiftLocalDays(t, 1)) {
         const d = new Date(t)
         const label = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
         buckets.set(t, {
@@ -1238,7 +1478,7 @@ export class TokenCollector {
     }
 
     for (const ev of events) {
-      const key = hourly ? Math.floor(ev.timestamp / HOUR_MS) * HOUR_MS : startOfLocalDay(ev.timestamp)
+      const key = hourly ? startOfLocalHour(ev.timestamp) : startOfLocalDay(ev.timestamp)
       let b = buckets.get(key)
       if (!b) {
         const d = new Date(key)
@@ -1280,6 +1520,7 @@ export class TokenCollector {
       .map((b) => ({
         timestamp: b.timestamp,
         label: b.label,
+        date: localDateKey(b.timestamp),
         tokens: b.tokens,
         inputTokens: b.inputTokens,
         outputTokens: b.outputTokens,
@@ -1292,14 +1533,12 @@ export class TokenCollector {
       }))
   }
 
-  private buildHeatmapDays(events: TokenEventRecord[], now: number): HeatmapDay[] {
+  private buildHeatmapDays(events: TokenEventRecord[]): HeatmapDay[] {
     const byDay = new Map<
       string,
       { tokens: number; requests: number; costUsd: number; fresh: number; cWrite: number; cRead: number }
     >()
-    const cutoff = startOfLocalDay(now) - 180 * DAY_MS
     for (const ev of events) {
-      if (ev.timestamp < cutoff) continue
       const dk = localDateKey(ev.timestamp)
       const cur = byDay.get(dk) ?? { tokens: 0, requests: 0, costUsd: 0, fresh: 0, cWrite: 0, cRead: 0 }
       cur.tokens += ev.totalTokens
@@ -2697,7 +2936,7 @@ export class TokenCollector {
           // ignore
         }
       }
-      let turnBody: {
+      type TurnBody = {
         state?: string
         startedAt?: number
         completedAt?: number
@@ -2714,10 +2953,11 @@ export class TokenCollector {
             }
           }
         }
-      } | null = null
+      }
+      let turnBody: TurnBody | null = null
       if (row.turn_json) {
         try {
-          turnBody = (JSON.parse(row.turn_json) as { body?: typeof turnBody }).body ?? null
+          turnBody = (JSON.parse(row.turn_json) as { body?: TurnBody }).body ?? null
         } catch {
           // ignore
         }

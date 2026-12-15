@@ -36,49 +36,176 @@
 
 ## 📸 Screenshots
 
-<p align="center">
-  <img src="./assets/cover.jpg" alt="Orca Monitor — Token Analytics & Multi-Machine Telemetry Overview" width="100%" />
-</p>
+Explore 21 views in light and dark themes. These screenshots use the real panel with fictional machines, bots and sessions. Expand a group and select any image to see it at full size.
 
 <table>
+  <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
+  <tr><td colspan="2" align="center"><strong>Wide dashboard with period comparisons, trends and token share</strong></td></tr>
   <tr>
-    <td align="center" width="50%">
-      <img src="./assets/screenshots/01-dashboard-dark-en.jpg" alt="Token Dashboard (Dark Theme, English)" width="100%" /><br/>
-      <sub><strong>Token Dashboard (Dark · EN)</strong> — Hero strip, smooth monotone curves, active streams, proportional distribution bar &amp; bot leaderboard</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="./assets/screenshots/02-machines-dark-en.jpg" alt="Multi-Machine System Monitor" width="100%" /><br/>
-      <sub><strong>Multi-Machine Monitor</strong> — Real-time CPU, Memory, Network, Disk &amp; Orca App RAM across macOS, Linux SSH &amp; Windows LAN peers</sub>
-    </td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/dashboard-light-en.jpg"><img src="./assets/screenshots/dashboard-light-en.jpg" alt="Wide dashboard with period comparisons, trends and token share · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/dashboard-dark-en.jpg"><img src="./assets/screenshots/dashboard-dark-en.jpg" alt="Wide dashboard with period comparisons, trends and token share · dark" width="100%" /></a></td>
   </tr>
+  <tr><td colspan="2" align="center"><strong>Compact sidebar sorted by cost with token counts below each amount</strong></td></tr>
   <tr>
-    <td align="center" width="50%">
-      <img src="./assets/screenshots/03-dashboard-bento-zh.jpg" alt="Bento Avatar Grid & Chinese Locale" width="100%" /><br/>
-      <sub><strong>Bento Avatar Grid (中文 · Auto Locale)</strong> — Clean card grid for large bot fleets, automatically matching Orca's UI language</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="./assets/screenshots/04-dashboard-light-en.jpg" alt="Token Dashboard (Light Theme)" width="100%" /><br/>
-      <sub><strong>Light Theme Sync</strong> — Automatically mirrors Orca's light and dark color scheme</sub>
-    </td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/sidebar-light-en.jpg"><img src="./assets/screenshots/sidebar-light-en.jpg" alt="Compact sidebar sorted by cost with token counts below each amount · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/sidebar-dark-en.jpg"><img src="./assets/screenshots/sidebar-dark-en.jpg" alt="Compact sidebar sorted by cost with token counts below each amount · dark" width="100%" /></a></td>
   </tr>
 </table>
+
+<details><summary><strong>Filters, metric details and budgets</strong></summary>
+
+<table>
+  <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
+  <tr><td colspan="2" align="center"><strong>Machine, agent and range filters with expanded breakdown and list controls</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/filters-light-en.jpg"><img src="./assets/screenshots/filters-light-en.jpg" alt="Machine, agent and range filters with expanded breakdown and list controls · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/filters-dark-en.jpg"><img src="./assets/screenshots/filters-dark-en.jpg" alt="Machine, agent and range filters with expanded breakdown and list controls · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Input, output, cache reads and writes, comparisons and estimated savings</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/metrics-light-en.jpg"><img src="./assets/screenshots/metrics-light-en.jpg" alt="Input, output, cache reads and writes, comparisons and estimated savings · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/metrics-dark-en.jpg"><img src="./assets/screenshots/metrics-dark-en.jpg" alt="Input, output, cache reads and writes, comparisons and estimated savings · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Daily and monthly budgets, including warning and over-limit states</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/budget-light-en.jpg"><img src="./assets/screenshots/budget-light-en.jpg" alt="Daily and monthly budgets, including warning and over-limit states · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/budget-dark-en.jpg"><img src="./assets/screenshots/budget-dark-en.jpg" alt="Daily and monthly budgets, including warning and over-limit states · dark" width="100%" /></a></td>
+  </tr>
+</table>
+
+</details>
+
+<details><summary><strong>Charts and spike investigation</strong></summary>
+
+<table>
+  <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
+  <tr><td colspan="2" align="center"><strong>Trend tooltip with usage, speed and cost at a peak</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/tooltip-light-en.jpg"><img src="./assets/screenshots/tooltip-light-en.jpg" alt="Trend tooltip with usage, speed and cost at a peak · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/tooltip-dark-en.jpg"><img src="./assets/screenshots/tooltip-dark-en.jpg" alt="Trend tooltip with usage, speed and cost at a peak · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Selected day with session details, tools, ID copying and workspace navigation</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/sessions-light-en.jpg"><img src="./assets/screenshots/sessions-light-en.jpg" alt="Selected day with session details, tools, ID copying and workspace navigation · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/sessions-dark-en.jpg"><img src="./assets/screenshots/sessions-dark-en.jpg" alt="Selected day with session details, tools, ID copying and workspace navigation · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Cost bars with token counts by billing category</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/billing-light-en.jpg"><img src="./assets/screenshots/billing-light-en.jpg" alt="Cost bars with token counts by billing category · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/billing-dark-en.jpg"><img src="./assets/screenshots/billing-dark-en.jpg" alt="Cost bars with token counts by billing category · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Live rate, moving average, active streams and top tools</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/tools-light-en.jpg"><img src="./assets/screenshots/tools-light-en.jpg" alt="Live rate, moving average, active streams and top tools · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/tools-dark-en.jpg"><img src="./assets/screenshots/tools-dark-en.jpg" alt="Live rate, moving average, active streams and top tools · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>53-week cache hit heatmap with hatching for dates outside known coverage</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/heatmap-light-en.jpg"><img src="./assets/screenshots/heatmap-light-en.jpg" alt="53-week cache hit heatmap with hatching for dates outside known coverage · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/heatmap-dark-en.jpg"><img src="./assets/screenshots/heatmap-dark-en.jpg" alt="53-week cache hit heatmap with hatching for dates outside known coverage · dark" width="100%" /></a></td>
+  </tr>
+</table>
+
+</details>
+
+<details><summary><strong>Bots, projects and models</strong></summary>
+
+<table>
+  <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
+  <tr><td colspan="2" align="center"><strong>Expanded bot metrics and its estimated token mix</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/bot-detail-light-en.jpg"><img src="./assets/screenshots/bot-detail-light-en.jpg" alt="Expanded bot metrics and its estimated token mix · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/bot-detail-dark-en.jpg"><img src="./assets/screenshots/bot-detail-dark-en.jpg" alt="Expanded bot metrics and its estimated token mix · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Bot grid with live speeds</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/grid-light-en.jpg"><img src="./assets/screenshots/grid-light-en.jpg" alt="Bot grid with live speeds · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/grid-dark-en.jpg"><img src="./assets/screenshots/grid-dark-en.jpg" alt="Bot grid with live speeds · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Project rankings, workspace path and detail drawer</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/project-light-en.jpg"><img src="./assets/screenshots/project-light-en.jpg" alt="Project rankings, workspace path and detail drawer · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/project-dark-en.jpg"><img src="./assets/screenshots/project-dark-en.jpg" alt="Project rankings, workspace path and detail drawer · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Model search results with the CSV row count</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/models-light-en.jpg"><img src="./assets/screenshots/models-light-en.jpg" alt="Model search results with the CSV row count · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/models-dark-en.jpg"><img src="./assets/screenshots/models-dark-en.jpg" alt="Model search results with the CSV row count · dark" width="100%" /></a></td>
+  </tr>
+</table>
+
+</details>
+
+<details><summary><strong>Machine monitoring and recovery</strong></summary>
+
+<table>
+  <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
+  <tr><td colspan="2" align="center"><strong>Machine cards with resource charts, Orca processes and worktree memory</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/machines-light-en.jpg"><img src="./assets/screenshots/machines-light-en.jpg" alt="Machine cards with resource charts, Orca processes and worktree memory · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/machines-dark-en.jpg"><img src="./assets/screenshots/machines-dark-en.jpg" alt="Machine cards with resource charts, Orca processes and worktree memory · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Issue-first list, expanded metrics and removal confirmation</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/machine-list-light-en.jpg"><img src="./assets/screenshots/machine-list-light-en.jpg" alt="Issue-first list, expanded metrics and removal confirmation · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/machine-list-dark-en.jpg"><img src="./assets/screenshots/machine-list-dark-en.jpg" alt="Issue-first list, expanded metrics and removal confirmation · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Successful LAN connection test</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/probe-light-en.jpg"><img src="./assets/screenshots/probe-light-en.jpg" alt="Successful LAN connection test · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/probe-dark-en.jpg"><img src="./assets/screenshots/probe-dark-en.jpg" alt="Successful LAN connection test · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>SSH connection error beside the form</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/connection-light-en.jpg"><img src="./assets/screenshots/connection-light-en.jpg" alt="SSH connection error beside the form · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/connection-dark-en.jpg"><img src="./assets/screenshots/connection-dark-en.jpg" alt="SSH connection error beside the form · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>LAN sharing controls for copying the endpoint and token</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/lan-light-en.jpg"><img src="./assets/screenshots/lan-light-en.jpg" alt="LAN sharing controls for copying the endpoint and token · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/lan-dark-en.jpg"><img src="./assets/screenshots/lan-dark-en.jpg" alt="LAN sharing controls for copying the endpoint and token · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Remote dashboard source indicator</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/remote-light-en.jpg"><img src="./assets/screenshots/remote-light-en.jpg" alt="Remote dashboard source indicator · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/remote-dark-en.jpg"><img src="./assets/screenshots/remote-dark-en.jpg" alt="Remote dashboard source indicator · dark" width="100%" /></a></td>
+  </tr>
+  <tr><td colspan="2" align="center"><strong>Disconnected peer with retry and local fallback controls</strong></td></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="./assets/screenshots/offline-light-en.jpg"><img src="./assets/screenshots/offline-light-en.jpg" alt="Disconnected peer with retry and local fallback controls · light" width="100%" /></a></td>
+    <td width="50%" valign="top"><a href="./assets/screenshots/offline-dark-en.jpg"><img src="./assets/screenshots/offline-dark-en.jpg" alt="Disconnected peer with retry and local fallback controls · dark" width="100%" /></a></td>
+  </tr>
+</table>
+
+</details>
 
 ---
 
 ## ✨ Features
 
-| Capability | What You Get |
+### Trace a spike to a session
+
+1. Choose a machine, agent and time range in the sidebar. **Wide** opens the same selection in a tab. The two views can then track different filters independently.
+2. Choose **Total Tokens**, **Est. Cost** or **Cache Hit Rate** and hover for details. Select **Peak** to open sessions on the busiest day for that metric. Select any trend point, bar or heatmap day to see its breakdown and rankings. The top metrics retain the original range.
+3. Open **Sessions** and expand a row to see request counts, tool names and the session ID. **Open in Orca** focuses a matching live local terminal when possible, otherwise it opens the associated workspace. The button only appears for a known local workspace.
+4. Use **Clear date** or `Esc` to return. Keyboard users can navigate charts with the arrow keys and confirm with Enter.
+
+### Reading the numbers
+
+| Metric | How it works |
 | --- | --- |
-| **📊 Per-Bot & Per-Project Token Analytics** | Unified multi-source ingestion across Orca native sessions (`agent-session-domain.db`), Codex (`orca-codex-usage.json` + `~/.codex/sessions`), Claude Code (`~/.claude/projects`), and Orca Host API — with strict deduplication so streamed messages are never double-counted. |
-| **🧩 Token Share Breakdown (Tools · Reasoning · LLM)** | Visualizes where tokens actually go with a 3-mode **Token Share** card: **By Source** (`Tool Calls`, `Reasoning`, `LLM Output`, `User Prompt`, `System & Skills` proportionally attributed from session payloads), **Billing** (exact `Cache Read` / `Fresh Input` / `Output` / `Cache Write`), and **Top Tools** (per-tool call counts & token share such as `write_file`, `execute`, `edit_file`, `shell`, `read_file`) — plus per-bot and per-project breakdown strips inside expandable detail drawers. |
-| **⚡ Live Generation Speed (`tok/s`)** | Sliding-window live output generation speed (`outputTokens / sec`) across all active streams (strictly excluding cached prompt/input bursts), active stream ribbon with avatars/logos, 2-minute live dual-curve waveform, average & peak throughput, and real-time Orca status bar badge. |
-| **📈 Smooth Monotone Charts & Heatmap** | Fritsch–Carlson monotone cubic Bezier spline area charts (with one-click Curve / Bar toggle), interactive glass hover tooltips, expandable input / output / cache-write / cache-read breakdown drawer, and 53-week GitHub-style activity heatmap. |
-| **🎨 Real Bot Avatars & Brand Logos** | Automatically loads your Orca bot avatars (`~/.orca/bots/*/avatar.*`) and renders crisp inline vector brand logos for **Antigravity**, **Codex (OpenAI)**, **Claude**, **Gemini**, and **OpenCode**. |
-| **🗂 Clean Table & Bento Grid Layouts** | Designed for large bot fleets (18+ bots): single-surface hairline table with a Top-5 proportional stacked bar, Top-8 pagination, instant search/sort, expandable detail drawers, and a one-click **Bento Avatar Grid** view. |
-| **🖥 Multi-Machine Resource & Remote Token Monitor** | Live **CPU, Memory, Network (↓/↑), and Disk (usage + I/O + IOPS)** across your local machine (macOS / Linux / Windows), Orca SSH & WSL targets (`orca host list`), saved remote Orca environments (`orca environment list`), paired Orca devices (`orca-devices.json`), and custom SSH / LAN HTTP telemetry peers — **plus switch your Token Dashboard to any connected LAN machine** (e.g., inspect your Mac Mini's bots, real avatars, live `tok/s`, and trends straight from Windows!). |
-| **🌍 Auto-Follows Orca Language (8 Locales)** | Automatically tracks `window.orca.locale` live with zero configuration across **English, 简体中文, 繁體中文, 日本語, 한국어, Deutsch, Français, and Español**. |
-| **🖼 Sidebar + Full-Width Wide Dashboard** | Responsive right-sidebar panel plus a one-click **Wide** button (`Orca Monitor: Open Wide Dashboard`) that opens a full-width dashboard tab inside Orca over a session-token-authenticated loopback server (`127.0.0.1`). |
-| **📦 Zero Dependencies & CSV Export** | Pure TypeScript + vanilla HTML/CSS/SVG with zero runtime npm packages and zero build step. Export bot, project, or model breakdowns to CSV in one click. |
+| Usage | The collector combines read-only Orca databases and Host API data with Codex and Claude Code logs, deduplicating records by source and session. For logs that supply only a session total, usage belongs to the last active day. |
+| Comparisons | Today compares with yesterday up to the same local time. Other finite ranges compare with the preceding interval of equal length. All-time and zero baselines omit the change. Speed compares averages and cache hit rate uses percentage points. |
+| Live speed | Output tokens per second. The solid line shows current throughput and the dashed line averages the last five samples. Orca’s status bar always reports the local machine. |
+| Calendar | The heatmap covers 53 weeks independently of the overview range. Scroll horizontally on small screens. Dates use the source machine’s time zone, falling back to the viewer’s zone for older peers. Hatching marks days before known coverage. |
+| Attribution | Source shares are estimates based on session payloads. Billing groups input, output and cache reads and writes. Tool percentages use tool tokens as the denominator. Session rows show tools used across the session and the highest-usage model for the selected day. |
+| Cost | Estimates use the [built-in rate card](./src/pricing.ts) with a fallback for unknown models. Cache savings compare the price of reading cached tokens with equivalent fresh input, excluding writes. CNY display uses a fixed 7.2 CNY per USD. Check your provider’s invoice for actual charges. |
+
+### Sidebar and export
+
+In a narrow panel, expand **Token Share** for details or use the search icon to find rows and switch layouts. The right column follows cost, speed or recency sorting. The wide table highlights the sorted column. Live speed sorting marks inactive rows as idle. Search preserves shares of the full ranking. The dashboard remembers the machine, range, agent, sort, charts, layout and expansion preferences.
+
+CSV export follows the current page. Bot, project, model and session exports include matching rows even when collapsed, respect search and filters, and report costs in USD. The Machines view exports device health and resource readings. Review session IDs before sharing a session CSV.
 
 ---
 
@@ -151,6 +278,7 @@ cd orca-monitor
 
 orca plugin validate . --json
 orca plugin inspect . --json
+orca plugin install . --json
 orca plugin install . --approve <fingerprint> --json
 ```
 
@@ -159,6 +287,8 @@ Once installed, open the **Orca Monitor** panel from Orca's right sidebar (or ru
 ---
 
 ## 🖥 Multi-Machine Monitoring
+
+Choose cards or a compact list. **Issues first** prioritizes devices that need attention. Process-only readings are labeled separately and excluded from whole-host resource totals. Test SSH or LAN before saving. If a peer disconnects, the dashboard keeps the loaded history and clears its live speed.
 
 Orca Monitor automatically discovers machines connected to your Orca setup:
 
@@ -170,14 +300,14 @@ Orca Monitor automatically discovers machines connected to your Orca setup:
    - **LAN Telemetry & Token HTTP Mode** (Windows ↔ macOS ↔ Linux):
      1. On the remote host (e.g. **Mac Mini**), enable **Expose LAN Telemetry & Token Endpoint** in *Settings → Plugins → Orca Monitor*.
      2. Open the **Machines** tab on the host and click **Copy URL** & **Copy Token** in the LAN banner.
-     3. On your viewer machine (e.g. **Windows**), paste the URL & Bearer Token in **Add Machine** (`LAN Telemetry HTTP`) and click **Save & Probe**.
+     3. On your viewer machine (e.g. **Windows**), paste the URL & Bearer Token in **Add Machine** (`LAN Telemetry HTTP`) and use **Test Connection** before **Save & Probe**.
      4. Switch to that machine from the **Token Dashboard machine selector** (or click **View Tokens** on its machine card) to browse its bots, real avatars, projects, models, trends, heatmap, and live `tok/s` in real time — and export its CSV!
 
 ---
 
 ## 🌍 Languages
 
-Orca Monitor **follows Orca's UI language automatically** (`window.orca.locale`) and updates immediately if you change Orca's language — including when launching the Wide Dashboard tab.
+The sidebar follows Orca’s locale and appearance. The wide tab inherits the language when opened and has its own theme switch.
 
 | Locale | Language |
 | --- | --- |
@@ -209,6 +339,20 @@ You can also override the language manually anytime in **Settings → Plugins �
 | `enablePeerTelemetryServer` | `false` | Opt-in HTTP server exposing this machine's telemetry on your LAN, protected by a random Bearer Token. |
 | `peerTelemetryPort` | `19680` | TCP port used when `enablePeerTelemetryServer` is enabled. |
 
+### Budgets and alerts
+
+Open **Settings → Plugins → Orca Monitor**. All alerts start disabled. Set a token or cost limit to show budget progress on the local dashboard. These totals include all local agents regardless of the current filters. Reaching a limit sends a notification and leaves running work untouched.
+
+| Key | Default | Behavior |
+| --- | --- | --- |
+| `dailyTokenLimit` / `monthlyTokenLimit` | `0` | Token limits per local calendar day and month. |
+| `dailyCostLimitUsd` / `monthlyCostLimitUsd` | `0` | Daily and monthly estimated cost limits in whole USD, independent of the display currency. |
+| `botSpikePercent` | `0` | Growth in a bot’s tokens today over all of yesterday. Use `100` for a doubling. Bots without yesterday’s usage are skipped. |
+| `cpuAlertPercent` / `memoryAlertPercent` | `0` | CPU and memory thresholds for monitored hosts with full metrics. |
+| `resourceAlertDurationSec` | `60` | Seconds a resource must stay at or above the threshold. |
+| `machineStatusAlerts` | `false` | Notice when a machine goes offline or comes back. |
+| `alertCooldownMin` | `30` | Minutes between alerts of the same type per machine. Budget and bot growth alerts fire once per period during a plugin run. |
+
 ### Commands
 
 | Command ID | Title | Description |
@@ -220,12 +364,14 @@ You can also override the language manually anytime in **Settings → Plugins �
 
 ## 🔒 Privacy & Permissions
 
-Orca Monitor is **100% local-first** and sends zero telemetry to any external server:
+The plugin reads local usage data and communicates with the peers you configure. It does not send analytics to third-party services.
 
 - **Read-only data access**: Orca SQLite databases are opened strictly in `{ readOnly: true }` mode; Codex/Claude JSONL files are read incrementally from disk.
 - **Zero external network inside panels**: All SVG brand logos, charts, CSS, and bot avatars are rendered locally inside Orca's sandboxed frame.
 - **Authenticated loopback Wide Server**: Binds strictly to `127.0.0.1` on an ephemeral port and requires a random per-session token on every HTML, API, and SSE request.
 - **Opt-in LAN Telemetry & Token Endpoint**: Disabled by default (`enablePeerTelemetryServer: false`); when explicitly enabled, every `/telemetry`, `/tokens`, `/tokens/tick`, and `/avatars` request requires a 128-bit Bearer Token.
+
+The LAN endpoint uses HTTP. Share it only on a trusted network and keep its token private. An authorized viewer can read machine metrics, bots, avatars, project paths, models, session IDs and tool names for a selected day. Session details exclude message text, tool arguments and results. Budgets and alert thresholds stay local.
 
 ### Requested Capabilities
 
@@ -237,7 +383,7 @@ Orca Monitor is **100% local-first** and sends zero telemetry to any external se
 | `history:read` | Read local agent session metadata and token counts from Orca Host API. |
 | `storage:own` | Persist user-configured remote machine probes and the generated LAN peer token. |
 | `settings:own` | Read plugin settings (language, polling interval, currency, remote probe options). |
-| `notifications:show` | Surface command feedback notifications when requested. |
+| `notifications:show` | Display command feedback and enabled budget, resource and device alerts. |
 
 ---
 
@@ -255,6 +401,17 @@ orca plugin inspect . --json
 
 # Live-reload development workflow
 orca plugin dev watch .
+```
+
+### Reproducing screenshots and UI checks
+
+The plugin has no npm runtime dependencies. The optional gallery uses Node.js, Playwright and Chromium with a synthetic Orca bridge and a fixed clock. It does not read real sessions or contact remote machines.
+
+```bash
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+node scripts/gallery.cjs test
+node scripts/gallery.cjs
 ```
 
 ---

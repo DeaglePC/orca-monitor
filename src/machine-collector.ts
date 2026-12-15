@@ -10,7 +10,7 @@ import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { execFileAsync, getOrcaDataDir, OrcaCliRunner } from './orca-paths'
-import { fetchPeerJson, normalizePeerBaseUrl, resolvePeerEndpoint } from './peer-client'
+import { fetchPeerJson, normalizePeerBaseUrl, PeerRequestError, resolvePeerEndpoint } from './peer-client'
 import type {
   CustomMachineConfig,
   DiskVolume,
@@ -19,6 +19,8 @@ import type {
   MachineKind,
   MachineMetrics,
   MachineStatus,
+  ProbeInput,
+  ProbeResult,
   TokenSourceInfo,
   WorktreeResourceItem
 } from './types'
@@ -96,6 +98,29 @@ export interface PeerTelemetryResponse {
   network: MachineMetrics['network']
   disk: MachineMetrics['disk']
   orca: MachineMetrics['orca']
+}
+
+/** The same validation applies to test connections and saved configurations. */
+export function isValidProbeTarget(mode: ProbeInput['mode'], target: string): boolean {
+  if (!target || /[\s\x00-\x1f]/.test(target)) return false
+  if (mode === 'ssh') return !target.startsWith('-') && !target.includes('://')
+  if (mode !== 'http') return false
+  try {
+    const url = new URL(target.includes('://') ? target : `http://${target}`)
+    return /^https?:$/.test(url.protocol) && !!url.hostname && !url.username && !url.password && !url.search && !url.hash
+  } catch {
+    return false
+  }
+}
+
+async function readPeerTelemetry(target: string, token: string | undefined, timeoutMs: number): Promise<PeerTelemetryResponse> {
+  const payload = await fetchPeerJson<PeerTelemetryResponse>(resolvePeerEndpoint(target, '/telemetry'), token, timeoutMs)
+  if (!payload || !Number.isFinite(payload.cpu?.usagePercent) || !Array.isArray(payload.cpu.loadAvg)
+      || !Number.isFinite(payload.memory?.usagePercent) || !Number.isFinite(payload.network?.rxBytesPerSec)
+      || !Number.isFinite(payload.disk?.usagePercent) || !payload.orca) {
+    throw new PeerRequestError('peer_invalid_response', 'Invalid telemetry response from peer')
+  }
+  return payload
 }
 
 const HISTORY_MAX = 60
@@ -321,6 +346,7 @@ export class MachineCollector {
   async sampleAll(forceRemote = false): Promise<{ fleet: FleetSummary; machines: MachineMetrics[] }> {
     const now = Date.now()
 
+    if (forceRemote && this.probingRemotes) await this.probingRemotes
     if (forceRemote || now - this.lastDiscoveryAt > 20_000) {
       await this.discoverMachines()
       this.lastDiscoveryAt = now
@@ -343,6 +369,33 @@ export class MachineCollector {
     return {
       fleet: this.buildFleetSummary(machines),
       machines
+    }
+  }
+
+  /** One target only. Does not change stored settings, status, counters, or history. */
+  async testMachine(input: ProbeInput): Promise<ProbeResult> {
+    const started = Date.now()
+    const target = String(input?.target || '').trim()
+    if (!isValidProbeTarget(input?.mode, target)) {
+      return { ok: false, code: 'invalid_target', message: 'Invalid target', latencyMs: 0 }
+    }
+    if (!this.isRemoteProbeEnabled()) {
+      return { ok: false, code: 'disabled', message: 'Remote probes disabled', latencyMs: 0 }
+    }
+    try {
+      const timeout = this.getRemoteTimeoutMs()
+      const hostname = input.mode === 'http'
+        ? (await readPeerTelemetry(target, input.token?.trim(), timeout)).hostname
+        : (await this.readPosixTelemetry(target, false, timeout)).get('HOST')
+      return { ok: true, code: 'ok', message: 'OK', latencyMs: Date.now() - started, hostname: hostname || target }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      const code = err instanceof PeerRequestError ? err.code : ''
+      const reason: ProbeResult['code'] =
+        code === 'peer_unauthorized' || /permission denied|authentication failed/i.test(message) ? 'unauthorized' :
+        code === 'peer_invalid_response' || code === 'peer_upgrade_required' ? 'invalid_response' :
+        /timed? ?out/i.test(message) || Date.now() - started >= this.getRemoteTimeoutMs() ? 'timeout' : 'unreachable'
+      return { ok: false, code: reason, message: message.split('\n')[0].slice(0, 180), latencyMs: Date.now() - started }
     }
   }
 
@@ -439,14 +492,10 @@ export class MachineCollector {
   }
 
   private getOrderedMachines(): MachineMetrics[] {
-    const validIds = new Set<string>(['local', ...this.discoveredRemotes.map((r) => r.id)])
-    for (const key of this.machineCache.keys()) {
-      if (!validIds.has(key)) this.machineCache.delete(key)
-    }
-
     const list: MachineMetrics[] = []
     const local = this.machineCache.get('local')
     if (local) list.push(local)
+    if (!this.isRemoteProbeEnabled()) return list
 
     for (const remote of this.discoveredRemotes) {
       const m = this.machineCache.get(remote.id)
@@ -457,6 +506,7 @@ export class MachineCollector {
 
   private buildFleetSummary(machines: MachineMetrics[]): FleetSummary {
     const online = machines.filter((m) => m.status === 'online' || m.status === 'degraded')
+    const complete = machines.filter((m) => m.status === 'online')
     const pairedOnly = machines.filter((m) => m.status === 'paired-only')
     let totalCores = 0
     let cpuWeighted = 0
@@ -467,8 +517,9 @@ export class MachineCollector {
     let netRx = 0
     let netTx = 0
 
-    for (const m of online) {
-      const cores = Math.max(1, m.cpuCores || 1)
+    // A degraded runtime reports only the Orca process. Never add it to host totals.
+    for (const m of complete) {
+      const cores = Math.max(0, m.cpuCores || 0)
       totalCores += cores
       cpuWeighted += m.cpu.usagePercent * cores
       totalMem += m.memory.totalBytes
@@ -482,6 +533,7 @@ export class MachineCollector {
     return {
       totalMachines: machines.length,
       onlineMachines: online.length,
+      fullMetricsMachines: complete.length,
       pairedOnlyMachines: pairedOnly.length,
       totalCpuCores: totalCores,
       avgCpuPercent: totalCores > 0 ? clampPercent(cpuWeighted / totalCores) : 0,
@@ -528,25 +580,30 @@ export class MachineCollector {
         continue
       }
       if (!h.id) continue
+      const boundCustom = customByDeviceId.get(h.id)
       if (h.kind === 'ssh' || h.id.startsWith('ssh:')) {
         const sshTarget = h.sshHost || h.alias || h.id.replace(/^ssh:/, '') || h.name || ''
         remotes.set(h.id, {
           id: h.id,
-          name: h.machineName || h.name || sshTarget,
+          name: boundCustom?.name || h.machineName || h.name || sshTarget,
           kind: 'ssh',
           platform: h.platform || 'linux',
-          probeMode: sshTarget ? 'ssh' : 'none',
-          probeTarget: sshTarget || null
+          probeMode: boundCustom?.mode || (sshTarget ? 'ssh' : 'none'),
+          probeTarget: boundCustom?.target || sshTarget || null,
+          token: boundCustom?.token,
+          customConfigId: boundCustom?.id ?? null
         })
       } else if (h.kind === 'wsl' || h.id.startsWith('wsl:')) {
         const distro = h.distro || h.id.replace(/^wsl:/, '') || h.name || ''
         remotes.set(h.id, {
           id: h.id,
-          name: h.machineName || h.name || distro,
+          name: boundCustom?.name || h.machineName || h.name || distro,
           kind: 'wsl',
           platform: 'linux-wsl',
-          probeMode: distro ? 'wsl' : 'none',
-          probeTarget: distro || null
+          probeMode: boundCustom?.mode || (distro ? 'wsl' : 'none'),
+          probeTarget: boundCustom?.target || distro || null,
+          token: boundCustom?.token,
+          customConfigId: boundCustom?.id ?? null
         })
       }
     }
@@ -569,7 +626,7 @@ export class MachineCollector {
       const boundCustom = customByDeviceId.get(key) ?? customByDeviceId.get(e.id)
       remotes.set(key, {
         id: key,
-        name: e.machineName || e.name || e.id,
+        name: boundCustom?.name || e.machineName || e.name || e.id,
         kind: 'environment',
         platform: e.platform || 'unknown',
         probeMode: boundCustom ? boundCustom.mode : 'orca-env',
@@ -597,7 +654,7 @@ export class MachineCollector {
         const boundCustom = customByDeviceId.get(key) ?? customByDeviceId.get(d.deviceId)
         remotes.set(key, {
           id: key,
-          name: compName,
+          name: boundCustom?.name || compName,
           kind: 'paired',
           platform: 'orca-runtime',
           probeMode: boundCustom ? boundCustom.mode : 'none',
@@ -635,6 +692,19 @@ export class MachineCollector {
       })
     }
 
+    // Do not carry an old host's last success, history or I/O counters over to
+    // the replacement when editing a binding or switching probe mode.
+    for (const previous of this.discoveredRemotes) {
+      const id = previous.id
+      const next = remotes.get(id)
+      if (this.isRemoteProbeEnabled() && next && next.probeMode === previous.probeMode &&
+          next.probeTarget === previous.probeTarget) continue
+      this.machineCache.delete(id)
+      this.histories.delete(id)
+      this.prevNetCounters.delete(id)
+      this.prevRemoteCpu.delete(id)
+      this.prevDiskCounters.delete(id)
+    }
     this.discoveredRemotes = Array.from(remotes.values())
   }
 
@@ -1125,7 +1195,6 @@ export class MachineCollector {
       this.machineCache.set(remote.id, {
         ...(prev ?? {
           id: remote.id,
-          name: remote.name,
           kind: remote.kind,
           platform: remote.platform,
           arch: 'unknown',
@@ -1133,9 +1202,7 @@ export class MachineCollector {
           cpuCores: 0,
           uptimeSec: null,
           ipAddress: null,
-          lastSeenAt: remote.lastSeenAt ?? 0,
-          probeTarget: remote.probeTarget,
-          probeMode: remote.probeMode,
+          lastSeenAt: 0,
           cpu: { usagePercent: 0, userPercent: 0, sysPercent: 0, loadAvg: [0, 0, 0], orcaCpuPercent: null },
           memory: { totalBytes: 0, usedBytes: 0, availableBytes: 0, usagePercent: 0, swapUsedBytes: 0, orcaMemoryBytes: null },
           network: { interfaceName: '-', rxBytesPerSec: 0, txBytesPerSec: 0, totalRxBytes: 0, totalTxBytes: 0 },
@@ -1168,9 +1235,12 @@ export class MachineCollector {
             netRx: hist.netRx.slice(),
             netTx: hist.netTx.slice(),
             diskIo: hist.diskIo.slice()
-          },
-          customConfigId: remote.customConfigId
+          }
         }),
+        name: remote.name,
+        customConfigId: remote.customConfigId ?? null,
+        probeMode: remote.probeMode,
+        probeTarget: remote.probeTarget,
         status: 'offline',
         collectedAt: now,
         probeNote: msg.slice(0, 180)
@@ -1178,15 +1248,10 @@ export class MachineCollector {
     }
   }
 
-  private async probePosixHost(
-    remote: DiscoveredRemoteMachine,
-    hist: MachineHistory,
-    now: number,
-    timeoutMs: number
-  ): Promise<MachineMetrics> {
-    const target = remote.probeTarget!
+  private async readPosixTelemetry(target: string, wsl: boolean, timeoutMs: number): Promise<Map<string, string>> {
+    if (!wsl && !isValidProbeTarget('ssh', target)) throw new Error('Invalid SSH target')
     const { stdout } =
-      remote.probeMode === 'wsl'
+      wsl
         ? await execFileAsync('wsl', ['-d', target, '--', 'sh', '-c', REMOTE_POSIX_PROBE_SCRIPT], { timeoutMs })
         : await execFileAsync(
             'ssh',
@@ -1209,6 +1274,20 @@ export class MachineCollector {
       if (idx > 0) kv.set(line.slice(0, idx).trim(), line.slice(idx + 1).trim())
     }
 
+    if (!kv.get('HOST') || !['Linux', 'Darwin'].includes(kv.get('OS') || '')) {
+      throw new PeerRequestError('peer_invalid_response', 'Expected a Linux or macOS host')
+    }
+    return kv
+  }
+
+  private async probePosixHost(
+    remote: DiscoveredRemoteMachine,
+    hist: MachineHistory,
+    now: number,
+    timeoutMs: number
+  ): Promise<MachineMetrics> {
+    const target = remote.probeTarget!
+    const kv = await this.readPosixTelemetry(target, remote.probeMode === 'wsl', timeoutMs)
     const osName = kv.get('OS') || remote.platform
     const arch = kv.get('ARCH') || 'unknown'
     const host = kv.get('HOST') || remote.name
@@ -1496,10 +1575,7 @@ export class MachineCollector {
     timeoutMs: number
   ): Promise<MachineMetrics> {
     const url = resolvePeerEndpoint(remote.probeTarget!, '/telemetry')
-    const payload = await fetchPeerJson<PeerTelemetryResponse>(url, remote.token, timeoutMs)
-    if (!payload || typeof payload.cpu?.usagePercent !== 'number') {
-      throw new Error('Invalid telemetry JSON response from peer')
-    }
+    const payload = await readPeerTelemetry(remote.probeTarget!, remote.token, timeoutMs)
 
     pushHistory(
       hist,

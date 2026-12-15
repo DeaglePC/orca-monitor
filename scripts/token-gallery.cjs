@@ -1,0 +1,82 @@
+const { machineFixture } = require('./machine-gallery.cjs')
+
+async function configure(page) {
+  await page.evaluate(machineFixture)
+  await page.click('#refreshBtn')
+  await page.waitForSelector('#refreshBtn:not(.is-spinning)')
+}
+
+module.exports = async ({page, capture}) => {
+  const $ = selector => page.locator(selector)
+  await configure(page)
+  await capture('dashboard')
+  await page.click('[data-metric-btn=cost]')
+  await page.click('[data-trend-style=bar]')
+  await page.click('[data-comp-mode=billing]')
+  await capture('billing', $('.analytics-grid'))
+  await page.click('[data-metric-btn=speed]')
+  await page.click('[data-comp-mode=tools]')
+  await capture('tools', $('.analytics-grid'))
+  await page.click('[data-metric-btn=hitRate]')
+  await page.click('[data-chart=heatmap]')
+  await capture('heatmap', $('.chart-card'))
+  await page.click('[data-chart=trend]')
+  await page.click('[data-metric-btn=tokens]')
+  await page.click('[data-trend-style=curve]')
+  await page.click('[data-comp-mode=content]')
+  const box = await $('#chartHit').boundingBox()
+  await page.mouse.move(box.x + box.width * 5 / 6,box.y + 30)
+  await capture('tooltip', $('.chart-card'), true)
+  await page.mouse.click(box.x + box.width * 5 / 6,box.y + 30)
+  await $('#focusDay').waitFor()
+  await $('[data-tab=sessions]').click()
+  await $('.session-row').first().click()
+  await capture('sessions')
+  await page.click('#clearFocus')
+  await $('.rank-row').first().waitFor()
+  await $('.rank-row').first().click()
+  await capture('bot-detail', $('.rank-item').first())
+  await page.click('[data-tab=projects]')
+  await $('.rank-row').first().click()
+  await capture('project', $('.breakdown-section'))
+  await page.click('[data-tab=models]')
+  await page.fill('#searchInput','claude')
+  await capture('models', $('.breakdown-section'))
+  await page.click('[data-tab=bots]')
+  await page.click('[data-layout=grid]')
+  await capture('grid', $('.breakdown-section'))
+}
+
+module.exports.sidebar = async ({page,capture}) => {
+  const $ = selector => page.locator(selector)
+  await configure(page)
+  await page.selectOption('#sortSelect','cost')
+  await capture('sidebar')
+  await page.click('#compositionToggle')
+  await page.click('#toolsToggle')
+  await page.click('#filterToggle')
+  await capture('filters')
+  await page.click('#filterToggle')
+  await page.click('#toolsToggle')
+  await page.evaluate(() => {
+    window.demo.budgets = {
+      dailyTokens: 1290000, dailyTokenLimit: 2000000, dailyCostUsd: 3.07, dailyCostLimitUsd: 5,
+      monthlyTokens: 20870000, monthlyTokenLimit: 24000000, monthlyCostUsd: 46.28, monthlyCostLimitUsd: 45
+    }
+  })
+  await page.click('#refreshBtn')
+  await capture('budget', $('#budgetStrip'))
+  await page.evaluate(() => { window.demo.budgets = null })
+  await page.click('#refreshBtn')
+  await page.click('#heroExpandBtn')
+  await capture('metrics', $('.hero-section').first())
+  await page.click('#heroExpandBtn')
+  await page.click('#filterToggle')
+  await page.selectOption('#sourceSelect','lab')
+  await $('#remoteSourceBanner').waitFor()
+  await capture('remote', $('#remoteSourceBanner'))
+  await page.evaluate(() => {
+    window.listeners['monitor.tick']({sourceId:'lab',range:'7d',agentFilter:'all',sourceError:'peer_unreachable:timeout'})
+  })
+  await capture('offline', $('#remoteSourceBanner'))
+}

@@ -4,18 +4,26 @@ import type {
   CustomMachineConfig,
   DashboardSnapshot,
   LiveTickPayload,
-  RangePreset
+  DashboardQuery, CsvQuery, WideOptions, ProbeInput, ProbeResult
 } from './types'
 
 declare module 'orca' {
   interface PluginRequests {
     'monitor.getSnapshot': {
-      input?: { range?: RangePreset; agent?: string; source?: string; forceRefresh?: boolean }
+      input: DashboardQuery | undefined
       output: DashboardSnapshot
     }
+    'monitor.getTick': {
+      input: DashboardQuery | undefined
+      output: LiveTickPayload
+    }
+    'monitor.testMachine': {
+      input: ProbeInput
+      output: ProbeResult
+    }
     'monitor.getBotAvatars': {
-      input?: { source?: string; forceRefresh?: boolean }
-      output: { sourceId: string; avatars: Record<string, string> }
+      input: { source?: string; forceRefresh?: boolean } | undefined
+      output: { sourceId: string; avatars: Record<string, string>; unavailable?: boolean }
     }
     'monitor.saveCustomMachine': {
       input: {
@@ -33,19 +41,19 @@ declare module 'orca' {
       output: { ok: true; machines: CustomMachineConfig[] }
     }
     'monitor.probeMachinesNow': {
-      input?: Record<string, never>
+      input: Record<string, never> | undefined
       output: { ok: true; generatedAt: number }
     }
     'monitor.openWideDashboard': {
-      input?: { locale?: string; source?: string }
+      input: WideOptions | undefined
       output: { ok: boolean; url: string | null; message: string }
     }
     'monitor.openWorkspace': {
-      input: { workspaceId: string }
-      output: { ok: boolean; message?: string }
+      input: { workspaceId: string; sessionId?: string }
+      output: { ok: boolean; focused?: boolean; message?: string }
     }
     'monitor.exportCsv': {
-      input: { range?: RangePreset; agent?: string; source?: string; kind: 'bots' | 'projects' | 'models' }
+      input: CsvQuery
       output: { filename: string; csv: string }
     }
   }

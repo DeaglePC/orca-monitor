@@ -3,9 +3,12 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, assert, mockHost, mountWorker, test } from 'orca/testing'
+import { AlertMonitor } from './alerts'
+import { OrcaCliRunner } from './orca-paths'
 import { BotAvatarLoader } from './avatar-loader'
 import {
   MachineCollector,
+  isValidProbeTarget,
   parseLinuxMeminfo,
   parseMacIostat,
   parseMacNetstat,
@@ -16,6 +19,17 @@ import { estimateCostUsd } from './pricing'
 import { TokenCollector } from './token-collector'
 import { WideDashboardServer } from './wide-server'
 import * as workerModule from './worker'
+
+// Keep discovery in tests independent of the developer's real hosts and paired devices.
+class TestCli extends OrcaCliRunner {
+  constructor(private responses: Record<string, unknown> = {}) {
+    super()
+  }
+
+  override async runJson<T>(args: readonly string[]): Promise<T | null> {
+    return (this.responses[args.join(' ')] as T) ?? null
+  }
+}
 
 afterEach(() => {
   workerModule.setWorkerDepsForTest(null)
@@ -164,6 +178,7 @@ test('worker answers snapshot, custom machine CRUD, CSV export, and events with 
       homeDir: tmpBase
     })
     const machineCollector = new MachineCollector({
+      cliRunner: new TestCli(),
       orcaDataDir: tmpBase,
       isRemoteProbeEnabled: () => false
     })
@@ -182,7 +197,9 @@ test('worker answers snapshot, custom machine CRUD, CSV export, and events with 
       results: {
         'project.list': { projects: [] },
         'workspace.list': { workspaces: [], truncated: false },
-        'agents.list': { agents: [] },
+        'agents.list': { agents: [{ terminalId: 't1', sessionId: 's1', title: 'Demo', agent: 'codex', state: 'done', stateStartedAt: 1000 }] },
+        'terminal.focus': { focused: true },
+        'workspace.open': { opened: true },
         'agent.listSessions': { sessions: [], truncated: false }
       }
     })
@@ -190,9 +207,37 @@ test('worker answers snapshot, custom machine CRUD, CSV export, and events with 
 
     const snap = await worker.request('monitor.getSnapshot', { range: '7d', agent: 'all' })
     assert.equal(snap.range, '7d')
+    assert.equal(snap.budgets, null)
     assert.ok(Array.isArray(snap.machines))
     assert.ok(snap.machines.length >= 1)
     assert.equal(snap.machines[0].id, 'local')
+
+    const skipped = await worker.request('monitor.testMachine', { mode: 'ssh', target: 'not-connected' })
+    assert.equal(skipped.code, 'disabled')
+    const machines = await worker.request('monitor.exportCsv', { kind: 'machines' })
+    assert.ok(machines.csv.startsWith('Machine,Kind,Status'))
+    assert.ok(!machines.csv.includes(snap.settings.peerTelemetryToken!))
+    const missing = await worker.request('monitor.getTick', { source: 'custom:removed' })
+    assert.equal(missing.sourceId, 'custom:removed')
+    assert.ok(missing.sourceError)
+    assert.ok(missing.machines.length >= 1)
+    const reset = await worker.request('monitor.getSnapshot', { source: 'custom:removed' })
+    assert.equal(reset.sourceId, 'local')
+    await assert.rejects(
+      () => worker.request('monitor.exportCsv', { source: 'custom:removed', kind: 'projects' }),
+      /Unknown remote machine/
+    )
+    const tick = await worker.request('monitor.getTick', { source: 'local', range: 'today', agent: 'codex' })
+    assert.equal(tick.sourceError, null)
+    assert.equal(tick.range, 'today')
+    assert.equal(tick.agentFilter, 'codex')
+    const focused = await worker.request('monitor.openWorkspace', { workspaceId: 'w1', sessionId: 's1' })
+    assert.equal(focused.focused, true)
+    assert.equal(host.callsOf('workspace.open').length, 0)
+    const fallback = await worker.request('monitor.openWorkspace', { workspaceId: 'w1', sessionId: 'gone' })
+    assert.equal(fallback.focused, false)
+    assert.equal(host.callsOf('workspace.open').length, 1)
+    assert.equal(host.callsOf('notifications.show').length, 0)
 
     const avRes = await worker.request('monitor.getBotAvatars', {})
     assert.ok(avRes && typeof avRes.avatars === 'object')
@@ -299,11 +344,19 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
 
     const remoteTokens = new TokenCollector({ orcaDataDir: path.join(tmpRemote, 'orca'), homeDir: path.join(tmpRemote, 'home') })
     await remoteTokens.refreshAll(true)
-    const remoteMachines = new MachineCollector({ orcaDataDir: path.join(tmpRemote, 'orca'), isRemoteProbeEnabled: () => false })
+    const remoteMachines = new MachineCollector({ cliRunner: new TestCli(), orcaDataDir: path.join(tmpRemote, 'orca'), isRemoteProbeEnabled: () => false })
     await remoteMachines.sampleAll(true)
 
     const remoteUsage = remoteTokens.buildUsageView('7d', 'all')
+    let preferences: Record<string, string | boolean> = {}
     peerServer = new WideDashboardServer({
+      getTick: async () => { throw new Error('not used') },
+      testMachine: async () => { throw new Error('not used') },
+      getPreferences: async () => preferences,
+      setPreferences: async (input) => {
+        preferences = input
+        return { ok: true }
+      },
       getSnapshot: async () => {
         throw new Error('not used')
       },
@@ -319,13 +372,18 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
       exportCsv: async () => ({ filename: 'x.csv', csv: '' }),
       getPeerTelemetry: () => remoteMachines.getLocalTelemetryForPeer(),
       getPeerTokenSnapshot: async (opts) => {
-        const view = remoteTokens.buildUsageView(opts.range || '7d', opts.agent || 'all')
+        const view = remoteTokens.buildUsageView(opts.range || '7d', opts.agent || 'all', opts.focusDate || undefined)
         return {
           schemaVersion: 1,
           generatedAt: Date.now(),
           hostname: 'Mac-Mini-M4',
           range: opts.range || '7d',
           agentFilter: opts.agent || 'all',
+          focusDate: view.focusDate,
+          focusSummary: view.focusSummary,
+          previousSummary: view.previousSummary,
+          sessions: view.sessions,
+          heatmapStart: view.heatmapStart,
           availableAgents: view.availableAgents,
           summary: view.summary,
           breakdown: view.breakdown,
@@ -340,7 +398,7 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
       },
       getPeerTokenTick: async (opts) => {
         const speedPoint = await remoteTokens.sampleLiveSpeed()
-        const view = remoteTokens.buildUsageView(opts.range || '7d', opts.agent || 'all')
+        const view = remoteTokens.buildUsageView(opts.range || '7d', opts.agent || 'all', opts.focusDate || undefined)
         return {
           schemaVersion: 1,
           generatedAt: Date.now(),
@@ -363,17 +421,43 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
         }
       },
       getPeerBotAvatars: async () => ({ avatars: { 'bot-remote-1': 'data:image/png;base64,AAAA' } })
-    })
+    }, '127.0.0.1')
 
     // Bind ephemeral port on peer server
     await peerServer.syncPeerTelemetryServer(true, 0, peerToken)
     const peerPort = peerServer.getPeerServerPort()
     assert.ok(peerPort > 0, 'Expected peer telemetry server to listen on an ephemeral port')
 
+    const url = new URL(await peerServer.ensureWideServer({
+      source: 'local', locale: 'zh-CN', range: '30d', tab: 'sessions', focusDate: '2026-12-01', expand: '0'
+    }))
+    assert.equal(url.searchParams.get('source'), 'local')
+    assert.equal(url.searchParams.get('lang'), 'zh-CN')
+    assert.equal(url.searchParams.get('tab'), 'sessions')
+    assert.equal(url.searchParams.get('focusDate'), '2026-12-01')
+    assert.equal(url.searchParams.get('expand'), '0')
+    const rpc = async (name: string, input: unknown) => {
+      const response = await fetch(new URL('/api/request', url), {
+        method: 'POST',
+        headers: { 'x-orca-monitor-token': url.searchParams.get('token')! },
+        body: JSON.stringify({ name, input })
+      })
+      assert.equal(response.status, 200)
+      return response.json() as Promise<{ output: unknown }>
+    }
+    await rpc('monitor.setPreferences', { theme: 'light', machineIssuesFirst: true, nested: { ignore: true } })
+    assert.deepEqual((await rpc('monitor.getPreferences', {})).output, { theme: 'light', machineIssuesFirst: true })
+    const blocked = new WideDashboardServer({} as import('./wide-server').WideServerHandlers, '127.0.0.1')
+    await blocked.syncPeerTelemetryServer(true, peerPort, peerToken)
+    assert.equal(blocked.getPeerServerPort(), 0)
+    assert.ok(blocked.getPeerServerError())
+    await blocked.close()
+
     // Mount client worker (simulating Windows PC viewing Mac Mini over LAN)
     let savedCustom: import('./types').CustomMachineConfig[] = []
     const clientTokens = new TokenCollector({ orcaDataDir: tmpClient, homeDir: tmpClient })
     const clientMachines = new MachineCollector({
+      cliRunner: new TestCli(),
       orcaDataDir: tmpClient,
       isRemoteProbeEnabled: () => true,
       getCustomMachines: () => savedCustom
@@ -387,6 +471,7 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     })
 
     const host = mockHost({
+      settings: { dailyCostLimitUsd: 35 },
       results: {
         'project.list': { projects: [] },
         'workspace.list': { workspaces: [], truncated: false },
@@ -395,6 +480,13 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
       }
     })
     const clientWorker = await mountWorker(workerModule, { host })
+
+    const target = `http://127.0.0.1:${peerPort}/telemetry`
+    const testOk = await clientWorker.request('monitor.testMachine', { mode: 'http', target, token: peerToken })
+    const testFail = await clientWorker.request('monitor.testMachine', { mode: 'http', target, token: 'wrong' })
+    assert.equal(testOk.ok, true)
+    assert.equal(testFail.code, 'unauthorized')
+    assert.equal(host.data().storage.customMachines, undefined)
 
     // Register Mac Mini LAN peer
     const saved = await clientWorker.request('monitor.saveCustomMachine', {
@@ -409,6 +501,7 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     // Refresh local snapshot first -> should advertise Mac Mini in tokenSources
     const localSnap = await clientWorker.request('monitor.getSnapshot', { range: '7d', source: 'local', forceRefresh: true })
     assert.equal(localSnap.sourceId, 'local')
+    assert.equal(localSnap.budgets?.dailyCostLimitUsd, 35)
     assert.equal(localSnap.summary.totalTokens, 0)
     assert.ok(localSnap.tokenSources.some((s) => s.id === 'custom:mac-mini' && s.status === 'online'))
 
@@ -417,6 +510,7 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     assert.equal(remoteSnap.sourceId, 'custom:mac-mini')
     assert.equal(remoteSnap.sourceName, 'Mac Mini')
     assert.equal(remoteSnap.sourceKind, 'lan-http')
+    assert.ok(!('budgets' in remoteSnap))
     assert.equal(remoteSnap.sourceError, null)
     assert.equal(remoteSnap.summary.totalTokens, remoteUsage.summary.totalTokens)
     assert.equal(remoteSnap.summary.totalTokens, 42500)
@@ -424,9 +518,28 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     assert.equal(remoteSnap.breakdown.billing.cacheRead, 30000)
     assert.ok(remoteSnap.projects.some((p) => p.name === 'mac-app'))
 
+    const focusDate = remoteUsage.heatmap.find((d) => d.tokens > 0)!.date
+    const focused = await clientWorker.request('monitor.getSnapshot', { source: 'custom:mac-mini', range: '7d', focusDate })
+    assert.equal(focused.focusSummary?.totalTokens, 42500)
+    const sessionCsv = await clientWorker.request('monitor.exportCsv', { source: 'custom:mac-mini', kind: 'sessions', focusDate, search: 'RM-1' })
+    assert.ok(sessionCsv.csv.includes('rm-1'))
+    const filtered = await clientWorker.request('monitor.exportCsv', { source: 'custom:mac-mini', kind: 'projects', search: 'missing' })
+    assert.equal(filtered.csv.split('\n').length, 1)
+    const [remoteTick, localTick] = await Promise.all([
+      clientWorker.request('monitor.getTick', { source: 'custom:mac-mini', range: '7d', focusDate }),
+      clientWorker.request('monitor.getTick', { source: 'local', range: 'today', agent: 'claude' })
+    ])
+    assert.equal(remoteTick.summary.totalTokens, 42500)
+    assert.equal(remoteTick.focusDate, focusDate)
+    assert.equal(remoteTick.range, '7d')
+    assert.equal(localTick.range, 'today')
+    assert.equal(localTick.agentFilter, 'claude')
+    assert.equal(localTick.summary.totalTokens, 0)
+
     // Fetch remote bot avatars over LAN
     const remoteAv = await clientWorker.request('monitor.getBotAvatars', { source: 'custom:mac-mini' })
     assert.equal(remoteAv.sourceId, 'custom:mac-mini')
+    assert.ok(!remoteAv.unavailable)
     assert.equal(remoteAv.avatars['bot-remote-1'], 'data:image/png;base64,AAAA')
 
     // Export CSV for remote peer includes host slug in filename
@@ -453,6 +566,18 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
       /Unauthorized/
     )
 
+    // Editing a target must not assign the old machine's history to the new one.
+    savedCustom[0].target = `http://127.0.0.1:${peerPort}/missing`
+    const changedHost = (await clientMachines.sampleAll(true)).machines.find(m => m.id === 'custom:mac-mini')
+    assert.equal(changedHost?.status, 'offline')
+    assert.equal(changedHost?.lastSeenAt, 0)
+    assert.equal(changedHost?.history.cpu.length, 0)
+    await peerServer.close()
+    const failedAv = await clientWorker.request('monitor.getBotAvatars', { source: 'custom:mac-mini', forceRefresh: true })
+    assert.equal(failedAv.unavailable, true)
+    const failedTick = await clientWorker.request('monitor.getTick', { source: 'custom:mac-mini' })
+    assert.ok(failedTick.sourceError?.startsWith('peer_unreachable:'))
+    assert.ok(failedTick.machines.some(m => m.id === 'local'))
     await clientWorker.deactivate()
   } finally {
     if (peerServer) await peerServer.close()
@@ -646,5 +771,150 @@ test('TokenCollector attributes token composition across tool calls, reasoning, 
     assertStrictJson(emptyView, 'emptyView')
   } finally {
     await fs.rm(tmpBase, { recursive: true, force: true })
+  }
+})
+
+test('probe target validation prevents passing options as an SSH host', () => {
+  assert.equal(isValidProbeTarget('ssh', 'dev@workstation'), true)
+  assert.equal(isValidProbeTarget('ssh', '-bad'), false)
+  assert.equal(isValidProbeTarget('http', 'http://name:password@example.com'), false)
+  assert.equal(isValidProbeTarget('http', 'host:19680/telemetry'), true)
+})
+
+test('process-only diagnostics do not inflate host memory or CPU totals', async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-fleet-'))
+  try {
+    const cliRunner = new TestCli({
+      'environment list --json': { environments: [{ id: 'partial' }] },
+      '--environment partial diagnostics memory --json': { app: { cpu: 0.5, memory: 2 * 1024 ** 3 } }
+    })
+    const collector = new MachineCollector({ cliRunner, orcaDataDir: base })
+    const { machines, fleet } = await collector.sampleAll(true)
+    assert.equal(fleet.onlineMachines, 2)
+    assert.equal(fleet.fullMetricsMachines, 1)
+    assert.equal(fleet.totalCpuCores, machines[0].cpuCores)
+    assert.equal(fleet.usedMemBytes, machines[0].memory.usedBytes)
+    assert.equal(machines[1].status, 'degraded')
+  } finally {
+    await fs.rm(base, { recursive: true, force: true })
+  }
+})
+
+test('bound SSH and WSL hosts are not duplicated as standalone HTTP machines', async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-bind-'))
+  try {
+    const ids = ['ssh:test', 'wsl:test']
+    const cliRunner = new TestCli({ 'host list --json': { hosts: ids.map(id => ({ id })) } })
+    const collector = new MachineCollector({
+      cliRunner, orcaDataDir: base, isRemoteProbeEnabled: () => false,
+      getCustomMachines: () => ids.map(id => ({
+        id: 'config-' + id, linkedDeviceId: id, name: id, mode: 'http', target: '127.0.0.1'
+      }))
+    })
+    await collector.sampleAll(true)
+    assert.deepEqual(collector.getHttpPeers().map(peer => peer.id), ids)
+  } finally {
+    await fs.rm(base, { recursive: true, force: true })
+  }
+})
+
+test('budget and bot spike alerts are opt-in, fire once per period and exclude zero baselines', () => {
+  const monitor = new AlertMonitor()
+  const now = new Date(2026, 4, 8, 12).getTime()
+  const usage = () => ({
+    dailyCostUsd: 6, monthlyCostUsd: 18, dailyTokens: 400, monthlyTokens: 500,
+    bots: [
+      { id: '1', name: 'Builder', today: 300, yesterday: 150 },
+      { id: '2', name: 'New bot', today: 500, yesterday: 0 }
+    ]
+  })
+  assert.deepEqual(monitor.evaluate([], () => { throw new Error('unexpected usage scan') }, now), [])
+  monitor.configure({
+    dailyCostLimitUsd: 5, monthlyCostLimitUsd: 18, dailyTokenLimit: 400, monthlyTokenLimit: 500, botSpikePercent: 100
+  }, 'en')
+  assert.equal(monitor.evaluate([], usage, now).length, 5)
+  assert.equal(monitor.evaluate([], usage, now + 3600000).length, 0)
+  assert.equal(monitor.evaluate([], usage, now + 86400000).length, 3)
+})
+
+test('resource alerts require new, sustained samples and debounce each direction of status change', () => {
+  const monitor = new AlertMonitor()
+  monitor.configure({
+    cpuAlertPercent: 90, memoryAlertPercent: 80, machineStatusAlerts: true, resourceAlertDurationSec: 30, alertCooldownMin: 1
+  }, 'en')
+  const sample = (sec: number, status = 'online', value = 99) => {
+    const time = 10000 + sec * 1000
+    const m = {
+      id: '1', name: 'Test', collectedAt: time, status, cpu: { usagePercent: value }, memory: { usagePercent: value }
+    } as import('./types').MachineMetrics
+    return monitor.evaluate([m], () => { throw new Error('unexpected usage scan') }, time)
+  }
+  assert.equal(sample(0).length, 0)
+  assert.equal(sample(25, 'online', 5).length, 0)
+  assert.equal(sample(30).length, 0)
+  assert.equal(sample(60).length, 2)
+  assert.equal(sample(65).length, 0)
+  assert.equal(sample(70, 'offline').length, 1)
+  assert.equal(sample(71, 'offline').length, 0)
+  assert.equal(sample(90).length, 1)
+  assert.equal(sample(100, 'offline').length, 0)
+  assert.equal(sample(110, 'degraded').length, 0)
+  assert.equal(sample(150, 'degraded').length, 0)
+})
+
+test('an enabled local budget routes a localized alert through the declared notification capability', async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-alerts-'))
+  const collector = new TokenCollector({ orcaDataDir: base, homeDir: base })
+  collector.sampleLiveSpeed = async () => ({ timestamp: Date.now(), totalTps: 51, outputTps: 35, activeStreams: 1 })
+  collector.getAlertUsage = () => ({
+    dailyTokens: 120, dailyCostUsd: 1, monthlyTokens: 120, monthlyCostUsd: 1, bots: []
+  })
+  const host = mockHost({
+    settings: { dailyTokenLimit: 100, language: 'zh-CN' },
+    results: {
+      'notifications.show': { delivered: true },
+      'statusBar.update': { ok: true }
+    }
+  })
+  workerModule.setWorkerDepsForTest({
+    tokenCollector: collector,
+    machineCollector: new MachineCollector({ cliRunner: new TestCli(), orcaDataDir: base }),
+    avatarLoader: new BotAvatarLoader({ orcaDataDir: base, homeDir: base })
+  })
+  const worker = await mountWorker(workerModule, { host })
+  try {
+    const deadline = Date.now() + 3000
+    while (!worker.posts.length && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 15))
+    }
+    const snapshot = await worker.request('monitor.getSnapshot', { range: 'all', agent: 'claude' })
+    assert.deepEqual(snapshot.budgets, {
+      dailyTokens: 120, dailyCostUsd: 1, monthlyTokens: 120, monthlyCostUsd: 1,
+      dailyTokenLimit: 100, monthlyTokenLimit: 0, dailyCostLimitUsd: 0, monthlyCostLimitUsd: 0
+    })
+    assert.ok(JSON.stringify(host.callsOf('statusBar.update')).includes('51/s'))
+    assert.equal(host.callsOf('notifications.show').length, 1)
+    assert.ok(JSON.stringify(host.callsOf('notifications.show')).includes('今日'))
+    assert.deepEqual(worker.refusals, [])
+  } finally {
+    await worker.deactivate()
+    await fs.rm(base, { recursive: true, force: true })
+  }
+})
+
+test('a stale form cannot save a new remote configuration after probes are disabled', async () => {
+  const host = mockHost({ settings: { remoteProbeEnabled: false } })
+  workerModule.setWorkerDepsForTest({ disablePolling: true })
+  const worker = await mountWorker(workerModule, { host })
+  try {
+    const avatars = await worker.request('monitor.getBotAvatars', { source: 'custom:missing' })
+    assert.equal(avatars.unavailable, true)
+    await assert.rejects(
+      () => worker.request('monitor.saveCustomMachine', { mode: 'ssh', name: 'Demo', target: 'demo' }),
+      /Remote probes disabled/
+    )
+    assert.equal(host.data().storage.customMachines, undefined)
+  } finally {
+    await worker.deactivate()
   }
 })

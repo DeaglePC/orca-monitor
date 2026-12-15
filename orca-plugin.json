@@ -2,36 +2,36 @@
   "manifestVersion": 2,
   "id": "pulse-monitor",
   "name": "Orca Monitor",
-  "version": "1.5.3",
+  "version": "1.6.0",
   "description": "Real-time per-bot and per-project token consumption, generation speed (tok/s), and multi-machine CPU, memory, network, and disk monitoring dashboard for Orca.",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.jpg",
-    "alt": "Orca Monitor dashboard showing per-bot token analytics, smooth Bezier curves, provider logos, and multi-machine resource telemetry"
+    "alt": "Orca Monitor in wide and sidebar layouts, showing the dark and light themes"
   },
   "screenshots": [
     {
-      "path": "assets/screenshots/01-dashboard-dark-en.jpg",
-      "alt": "Dark Token Dashboard with hero strip, smooth trend curve, live active streams, distribution bar, and per-bot leaderboard",
-      "caption": "Per-bot & project token analytics, smooth trend curves, live tok/s streams, and provider brand logos",
+      "path": "assets/screenshots/dashboard-dark-en.jpg",
+      "alt": "Dark dashboard with trends, live speeds and a usage ranking",
+      "caption": "Compare usage and cost with the previous period and see which bots are active.",
       "theme": "dark"
     },
     {
-      "path": "assets/screenshots/02-machines-dark-en.jpg",
-      "alt": "Multi-Machine Monitor with fleet KPIs and CPU, memory, network, and disk ring gauges across macOS, Linux SSH, and Windows LAN nodes",
-      "caption": "Real-time CPU, Memory, Network, Disk, and Orca App RAM across macOS, Linux SSH, and Windows LAN nodes",
+      "path": "assets/screenshots/machines-dark-en.jpg",
+      "alt": "Machine health with CPU, memory, network and disk history",
+      "caption": "Monitor local, SSH and LAN devices and surface issues first.",
       "theme": "dark"
     },
     {
-      "path": "assets/screenshots/03-dashboard-bento-zh.jpg",
-      "alt": "Simplified Chinese UI auto-following Orca locale with Bento avatar card grid view for large bot fleets",
-      "caption": "Auto-follows Orca UI language (8 locales) with Table and Bento Avatar Grid layouts",
-      "theme": "dark"
+      "path": "assets/screenshots/sessions-light-zh-CN.jpg",
+      "alt": "Daily sessions with tools and workspace navigation in Simplified Chinese",
+      "caption": "Select a date to inspect sessions and return to a local workspace.",
+      "theme": "light"
     },
     {
-      "path": "assets/screenshots/04-dashboard-light-en.jpg",
-      "alt": "Token Dashboard in light theme synced automatically with Orca's light appearance",
-      "caption": "Automatic light and dark theme synchronization with Orca Desktop",
+      "path": "assets/screenshots/dashboard-light-en.jpg",
+      "alt": "Light dashboard with per-bot consumption and token breakdown",
+      "caption": "Switch between light and dark themes in the wide dashboard.",
       "theme": "light"
     }
   ],
@@ -169,6 +169,94 @@
         "default": 19680,
         "minimum": 1024,
         "maximum": 65535
+      },
+      {
+        "key": "dailyCostLimitUsd",
+        "title": "Daily cost limit / 每日费用上限",
+        "description": "Local estimated daily cost in USD. Zero disables this alert.",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1000000
+      },
+      {
+        "key": "monthlyCostLimitUsd",
+        "title": "Monthly cost limit / 每月费用上限",
+        "description": "Local estimated calendar-month cost in USD. Zero disables this alert.",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1000000
+      },
+      {
+        "key": "dailyTokenLimit",
+        "title": "Daily tokens / 每日 Token 上限",
+        "description": "Local daily token budget. Zero disables this alert.",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1000000000000
+      },
+      {
+        "key": "monthlyTokenLimit",
+        "title": "Monthly tokens / 每月 Token 上限",
+        "description": "Local calendar-month token budget. Zero disables this alert.",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1000000000000
+      },
+      {
+        "key": "botSpikePercent",
+        "title": "Bot token increase (%) / Bot 用量增幅",
+        "description": "Alert when today’s usage grows by this percentage over yesterday. Zero or no usage yesterday disables the comparison.",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 100000
+      },
+      {
+        "key": "cpuAlertPercent",
+        "title": "High CPU (%) / CPU 占用阈值",
+        "description": "Sustained host CPU usage across monitored machines. Zero disables this alert.",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 100
+      },
+      {
+        "key": "memoryAlertPercent",
+        "title": "High RAM (%) / 内存占用阈值",
+        "description": "Sustained host memory usage across monitored machines. Zero disables this alert.",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 100
+      },
+      {
+        "key": "machineStatusAlerts",
+        "title": "Machine offline and recovery / 机器上下线提醒",
+        "description": "Notify when a monitored machine goes offline or comes back online.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "resourceAlertDurationSec",
+        "title": "High usage duration (s) / 占用持续秒数",
+        "description": "How long CPU or RAM must stay at or above its threshold.",
+        "type": "integer",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 86400
+      },
+      {
+        "key": "alertCooldownMin",
+        "title": "Alert cooldown (min) / 相同提醒冷却分钟",
+        "description": "Minimum delay per machine and alert type. Budgets and bot spikes alert once per period.",
+        "type": "integer",
+        "default": 30,
+        "minimum": 1,
+        "maximum": 1440
       }
     ]
   }
