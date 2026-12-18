@@ -68,7 +68,19 @@ module.exports = async (browser, panel) => {
   await page.click('#wideBtn')
   const wide = await last('openWideDashboard')
   assert.deepEqual([wide.range,wide.tab,wide.agent],['30d','projects','claude'])
+  await page.evaluate(require('./machine-gallery.cjs').machineFixture)
+  await page.evaluate(() => {
+    window.showDemoFleet(4)
+    const [, server, , peer] = window.demo.machines
+    Object.assign(server, {kind:'environment', status:'degraded', probeMode:'orca-env'})
+    Object.assign(peer, {kind:'paired', status:'paired-only', probeMode:'none', probeTarget:null})
+    Object.assign(window.demo.fleet, {onlineMachines:3, fullMetricsMachines:2, pairedOnlyMachines:1})
+  })
   await page.click('[data-view=machines]')
+  // The user enabled remote probes after the panel's previous snapshot.
+  await page.click('#probeNowBtn')
+  await $('#probeNowBtn:enabled').waitFor()
+  assert.match(await activeText('#fleetCoresSub'), /· 2 已配对$/)
   await page.click('#exportBtn')
   assert.deepEqual(await last('exportCsv'),{kind:'machines'})
   await page.click('[data-view=tokens]')

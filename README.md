@@ -296,7 +296,7 @@ Choose cards or a compact list. **Issues first** prioritizes devices that need a
 
 1. **Local Machine** — no setup required on macOS, Linux or Windows. The plugin uses `orca diagnostics memory` for Orca and worktree memory usage.
 2. **SSH & WSL Hosts** — discovered through `orca host list` after opt-in. SSH runs non-interactively with `BatchMode=yes` and `StrictHostKeyChecking=yes`. Verify the host key independently before the first probe. Unknown or changed keys block the connection. WSL probes use the configured distribution name.
-3. **Remote Orca Environments** — discovered from `orca environment list`.
+3. **Remote Orca Environments** — Pulse Monitor combines servers from `orca host list` and `orca environment list` by environment ID. The paired count includes these servers and incoming desktop clients. Orca provides process diagnostics. Bind SSH or LAN telemetry for whole-machine metrics.
 4. **Paired Orca Devices & Cross-Platform LAN Peers (Hardware + Token Dashboard)** — paired devices from `orca-devices.json` appear automatically. Click **Bind Probe** (or **+ Add Remote LAN Machine…** in the Token Dashboard machine switcher) to connect:
    - **SSH Mode** (Linux / macOS): enter an SSH config alias or `user@host` for CPU / RAM / Network / Disk.
    - **LAN Telemetry & Token HTTP Mode** (Windows ↔ macOS ↔ Linux):
@@ -304,6 +304,8 @@ Choose cards or a compact list. **Issues first** prioritizes devices that need a
      2. Open the **Machines** tab on the host and click **Copy URL** & **Copy Token** in the LAN banner.
      3. On your viewer machine (e.g. **Windows**), paste the URL & Bearer Token in **Add Machine** (`LAN Telemetry HTTP`) and use **Test Connection** before **Save & Probe**.
      4. Switch to that machine from the **Token Dashboard machine selector** (or click **View Tokens** on its machine card) to browse its bots, real avatars, projects, models, trends, heatmap, and live `tok/s` in real time — and export its CSV!
+
+**Windows connects to a Mac but the Mac is missing from Machines?** Run `orca environment list` on Windows. If the Mac is listed, check **Probe Remote Machines**, set **Custom Orca CLI Path** to `resources\bin\orca.exe` inside the Orca installation folder, then click **Probe Now**. The top-level `Orca.exe` launches the desktop app.
 
 ---
 
@@ -368,7 +370,7 @@ Open **Settings → Plugins → Pulse Monitor for Orca**. All alerts start disab
 
 Pulse Monitor collects usage and resource metrics locally. It does not send analytics to third parties.
 
-- **Local data.** The worker reads `orca-profile-index.json`, `orca-codex-usage.json`, and the read-only SQLite databases `profile-state.db` and `agent-session-domain.db`. It reads local session logs under `~/.codex/sessions/` and `~/.claude/projects/`. It looks for `avatar.*` in bot workspaces and `~/.orca/bots/*/`. With remote discovery enabled it also reads `orca-devices.json`.
+- **Local data.** The worker reads `orca-profile-index.json`, `orca-codex-usage.json`, and the read-only SQLite databases `profile-state.db` and `agent-session-domain.db`. It reads local session logs under `~/.codex/sessions/` and `~/.claude/projects/`. It looks for `avatar.*` in bot workspaces and `~/.orca/bots/*/`. With remote discovery enabled it also reads `orca-devices.json`. If the environment command fails and the host list supplies no servers, it extracts only IDs and names from `orca-environments.json` for display. It never uses the pairing credentials in that file.
 - **System commands.** Depending on the platform, the worker may run `orca` for diagnostics and discovery, `sqlite3` as a read-only fallback, and `vm_stat`, `sysctl`, `netstat`, `df` and `iostat` for resource metrics. Linux also uses `/proc/meminfo` and `/proc/net/dev`. On macOS, `sips` may create a temporary avatar thumbnail that the worker removes after reading.
 - **Remote monitoring.** Only after opt-in can the worker run `ssh` or `wsl` for system metrics, query remote Orca environments, or contact configured HTTP peers. The peer client and panel accept only inline Base64 PNG, JPEG and WebP avatars. The panel never loads a peer-supplied image URL.
 - **Wide dashboard.** The server listens on a random port at `127.0.0.1`. The page, API and live event stream require a random session token.

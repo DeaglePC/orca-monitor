@@ -3741,9 +3741,11 @@
     if (!snap) return;
     const f = snap.fleet;
     const machines = snap.machines || [];
+    // Both saved servers and incoming Orca clients stay paired after a probe is bound.
+    const paired = machines.filter((m) => m.kind === 'environment' || m.kind === 'paired').length;
     const full = f.fullMetricsMachines ?? machines.filter((m) => m.status === 'online').length;
     $('fleetOnline').textContent = `${f.onlineMachines} / ${f.totalMachines}`;
-    $('fleetCoresSub').textContent = t('fleetCoresSub')(f.totalCpuCores, f.pairedOnlyMachines);
+    $('fleetCoresSub').textContent = t('fleetCoresSub')(f.totalCpuCores, paired);
     $('fleetCpu').textContent = full ? `${f.avgCpuPercent.toFixed(1)}%` : '—';
     $('fleetCpuSub').textContent = `${machineText('coverage')} · ${full}/${f.totalMachines}`;
     $('fleetMem').textContent = full ? `${f.memPercent.toFixed(1)}%` : '—';
@@ -4420,7 +4422,7 @@
     try {
       await bridge.request('monitor.probeMachinesNow', {});
       await loadSnapshot(false);
-      showToast(t('toastMachinesRefreshed'));
+      showToast(state.snapshot?.settings?.remoteProbeEnabled === true ? t('toastMachinesRefreshed') : machineText('disabled'));
     } catch (err) {
       showToast(String(err));
     } finally {

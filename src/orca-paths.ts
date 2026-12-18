@@ -32,6 +32,7 @@ export function execFileAsync(
       args,
       {
         env,
+        windowsHide: true,
         timeout: opts?.timeoutMs ?? 10_000,
         maxBuffer: opts?.maxBuffer ?? 16 * 1024 * 1024,
         signal: opts?.signal
@@ -49,7 +50,7 @@ export function execFileAsync(
 }
 
 export function getOrcaDataDir(): string {
-  const fromEnv = (process.env.ORCA_DATA_DIR ?? '').trim()
+  const fromEnv = process.env.ORCA_DATA_DIR?.trim() || process.env.ORCA_USER_DATA_PATH?.trim()
   if (fromEnv) return fromEnv
   const home = os.homedir()
   if (process.platform === 'darwin') {
@@ -81,6 +82,27 @@ export async function getActiveProfileStateDbPath(orcaDataDir = getOrcaDataDir()
   }
 }
 
+// On Windows the desktop Orca.exe and the native CLI have the same name.
+// A bare execFile('orca') searches the worker's current directory before PATH.
+export async function findWindowsOrcaCli(appDir: string, searchPath: string): Promise<string | null> {
+  const dirs = [path.join(appDir, 'resources', 'bin')]
+  for (const part of searchPath.split(';')) {
+    const dir = part.trim().replace(/^"|"$/g, '')
+    if (path.isAbsolute(dir) && path.resolve(dir).toLowerCase() !== path.resolve(appDir).toLowerCase()) {
+      dirs.push(dir)
+    }
+  }
+  for (const dir of dirs) {
+    const exe = path.join(dir, 'orca.exe')
+    try {
+      if ((await fs.stat(exe)).isFile()) return exe
+    } catch {
+      // Missing or inaccessible PATH entry.
+    }
+  }
+  return null
+}
+
 export class OrcaCliRunner {
   private cachedExe: string | null = null
   private getOverride: () => string
@@ -89,12 +111,21 @@ export class OrcaCliRunner {
     this.getOverride = getOverride
   }
 
-  async resolveExecutable(): Promise<string> {
+  async resolveExecutable(): Promise<string | null> {
     const override = this.getOverride().trim()
     if (override) return override
     const fromEnv = (process.env.ORCA_CLI_COMMAND ?? '').trim()
     if (fromEnv) return fromEnv
     if (this.cachedExe) return this.cachedExe
+    if (process.platform === 'win32') {
+      // The compiled Bun worker runs outside the installation, with the desktop
+      // app directory as its working directory. Electron forks use Orca.exe.
+      const appDir = process.versions.bun && process.connected && process.env.ORCA_USER_DATA_PATH
+        ? process.cwd()
+        : path.dirname(process.execPath)
+      this.cachedExe = await findWindowsOrcaCli(appDir, process.env.PATH ?? '')
+      return this.cachedExe
+    }
 
     const candidates =
       process.platform === 'darwin'
@@ -124,6 +155,7 @@ export class OrcaCliRunner {
     opts?: { timeoutMs?: number; signal?: AbortSignal }
   ): Promise<T | null> {
     const exe = await this.resolveExecutable()
+    if (!exe) return null
     try {
       const { stdout } = await execFileAsync(exe, args, {
         timeoutMs: opts?.timeoutMs ?? 8_000,

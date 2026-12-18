@@ -4,7 +4,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, assert, mockHost, mountWorker, test } from 'orca/testing'
 import { AlertMonitor } from './alerts'
-import { OrcaCliRunner } from './orca-paths'
+import { findWindowsOrcaCli, OrcaCliRunner } from './orca-paths'
 import { BotAvatarLoader } from './avatar-loader'
 import {
   MachineCollector,
@@ -827,6 +827,77 @@ test('without opt-in even a forced refresh skips remote discovery and saved peer
   assert.ok(cliRunner.commands.every(command => command === 'diagnostics memory --json'))
   assert.equal((await collector.testMachine({ mode: 'ssh', target: 'demo' })).code, 'disabled')
   assert.equal((await collector.testMachine({ mode: 'http', target: 'localhost' })).code, 'disabled')
+})
+
+test('Windows prefers the packaged CLI and never launches the desktop executable from the app directory', async () => {
+  const appDir = await fs.mkdtemp(path.join(os.tmpdir(), 'Orca app-'))
+  try {
+    const bin = path.join(appDir, 'resources', 'bin')
+    const other = path.join(appDir, 'other')
+    await fs.mkdir(bin, { recursive: true })
+    await fs.mkdir(other)
+    await fs.writeFile(path.join(appDir, 'orca.exe'), '')
+    const searchPath = `.;${appDir};"${other}"`
+    assert.equal(await findWindowsOrcaCli(appDir, searchPath), null)
+    await fs.writeFile(path.join(other, 'orca.exe'), '')
+    assert.equal(await findWindowsOrcaCli(appDir, searchPath), path.join(other, 'orca.exe'))
+    await fs.writeFile(path.join(bin, 'orca.exe'), '')
+    assert.equal(await findWindowsOrcaCli(appDir, searchPath), path.join(bin, 'orca.exe'))
+  } finally {
+    await fs.rm(appDir, { recursive: true, force: true })
+  }
+})
+
+test('a paired server listed as a host survives a failed environment lookup and is probed once', async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-hosts-'))
+  try {
+    const responses: Record<string, unknown> = {
+      'host list --json': { hosts: [{ kind: 'environment', id: 'mac', name: 'Mac' }] },
+      '--environment mac diagnostics memory --json': { app: { memory: 1024 } }
+    }
+    const cliRunner = new TestCli(responses)
+    const collector = new MachineCollector({ cliRunner, orcaDataDir: base, isRemoteProbeEnabled: () => true })
+    const first = await collector.sampleAll(true)
+    assert.deepEqual(first.machines.map(m => m.id), ['local', 'env:mac'])
+    assert.equal(first.machines[1].status, 'degraded')
+    responses['environment list --json'] = { environments: [{ id: 'mac', name: 'Studio Mac' }] }
+    const second = await collector.sampleAll(true)
+    assert.deepEqual(second.machines.map(m => m.id), ['local', 'env:mac'])
+    assert.equal(second.machines[1].name, 'Studio Mac')
+    assert.equal(cliRunner.commands.filter(cmd => cmd.startsWith('--environment')).length, 2)
+  } finally {
+    await fs.rm(base, { recursive: true, force: true })
+  }
+})
+
+test('when the CLI is unavailable, saved pairings remain bindable without exposing or probing credentials', async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-pairing-'))
+  try {
+    await fs.writeFile(path.join(base, 'orca-environments.json'), JSON.stringify({
+      version: 1,
+      environments: [null, { id: 5 }, { id: 'mac', name: 'Mac mini', endpoints: [{ deviceToken: 'private-token' }] }]
+    }))
+    await fs.writeFile(path.join(base, 'orca-devices.json'), JSON.stringify([
+      { scope: 'runtime', deviceId: 'desktop', orcaAccount: { computer: 'Desktop' } },
+      { scope: 'mobile', deviceId: 'phone' }
+    ]))
+    const responses: Record<string, unknown> = {}
+    const cliRunner = new TestCli(responses)
+    let enabled = false
+    const collector = new MachineCollector({ cliRunner, orcaDataDir: base, isRemoteProbeEnabled: () => enabled })
+    assert.equal((await collector.sampleAll(true)).machines.length, 1)
+    enabled = true
+    const result = await collector.sampleAll(true)
+    assert.deepEqual(result.machines.slice(1).map(m => [m.id, m.name, m.status]), [
+      ['env:mac', 'Mac mini', 'paired-only'], ['paired:desktop', 'Desktop', 'paired-only']
+    ])
+    assert.ok(!JSON.stringify(result).includes('private-token'))
+    assert.ok(!cliRunner.commands.some(cmd => cmd.startsWith('--environment')))
+    responses['environment list --json'] = { environments: [] }
+    assert.deepEqual((await collector.sampleAll(true)).machines.map(m => m.id), ['local', 'paired:desktop'])
+  } finally {
+    await fs.rm(base, { recursive: true, force: true })
+  }
 })
 
 test('process-only diagnostics do not inflate host memory or CPU totals', async () => {

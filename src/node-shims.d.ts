@@ -6,7 +6,10 @@ declare const process: {
   readonly platform: string
   readonly arch: string
   readonly pid: number
+  readonly execPath: string
+  readonly connected?: boolean
   readonly versions: Record<string, string | undefined>
+  cwd(): string
   uptime(): number
 }
 
@@ -24,6 +27,7 @@ declare const Buffer: {
 declare module 'node:child_process' {
   export interface ExecFileOptions {
     cwd?: string
+    windowsHide?: boolean
     env?: Record<string, string | undefined>
     timeout?: number
     maxBuffer?: number
@@ -110,6 +114,7 @@ declare module 'node:os' {
 }
 
 declare module 'node:path' {
+  export function isAbsolute(path: string): boolean
   export function join(...paths: string[]): string
   export function resolve(...paths: string[]): string
   export const sep: string

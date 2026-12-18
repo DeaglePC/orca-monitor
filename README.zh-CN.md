@@ -296,7 +296,7 @@ orca plugin install . --approve <fingerprint> --json
 
 1. **本机（Local）**：零配置自动采集 macOS / Linux / Windows 的 CPU、内存、网络、磁盘，以及 Orca 主进程 / 渲染进程和各 Worktree 的内存占用（`orca diagnostics memory`）。
 2. **SSH / WSL 主机**：开启后从 `orca host list` 发现主机。SSH 采用非交互模式（`BatchMode=yes`）并严格校验主机密钥（`StrictHostKeyChecking=yes`）。请在首次探测前自行核验并信任主机密钥。遇到未知或变更的密钥，插件会拒绝连接。WSL 按已配置的发行版名称采集。
-3. **远程 Orca 环境**：自动读取 `orca environment list` 中已保存的远程环境。
+3. **远程 Orca 环境**：从 `orca host list` 和 `orca environment list` 识别查看端已保存的服务器，按环境 ID 去重。「已配对」统计这些服务器和连接到本机的 Orca 桌面端。配对后可通过 Orca 获取进程诊断，整机指标需另行绑定 SSH 或 LAN 探针。
 4. **跨平台局域网节点（机器监控 + 远程 Token 看板，如 Windows 看 Mac Mini）**：
    - **SSH 模式**（Linux / macOS）：填写 SSH 别名或 `user@host`，实时采集 CPU / 内存 / 网络 / 磁盘。
    - **LAN Telemetry HTTP 模式**（Windows ↔ macOS ↔ Linux 双向支持）：
@@ -304,6 +304,8 @@ orca plugin install . --approve <fingerprint> --json
      2. 打开 Mac Mini 的「机器监控」页，在顶部 LAN 提示条中直接点击 **复制地址** 和 **复制 Token**。
      3. 在查看端（如 **Windows**）点击「添加机器」（或直接在 Token 看板右上角机器下拉框选择 **+ 添加局域网机器…**），选择 **LAN Telemetry HTTP**，粘贴地址与 Token，测试连接成功后点击「保存并立即采集」。
      4. 随后即可在 Token 看板顶部切换为 **Mac Mini**（或在机器卡片上点击 **查看 Token**），实时查看 Mac Mini 的全部 Bot（含真实头像）、项目、模型、趋势曲线、热力图与实时 `tok/s`，并支持导出远程机器的 CSV。
+
+**Windows 能连上 Mac，机器页却没有 Mac？** 在 Windows 上运行 `orca environment list`。如果能看到 Mac，请确认已开启 **Probe Remote Machines**，在 **Custom Orca CLI Path** 中指定 Orca 安装目录下的 `resources\bin\orca.exe`，再点「立即探测」。安装目录根部的 `Orca.exe` 用于启动桌面应用。
 
 ---
 
@@ -368,7 +370,7 @@ orca plugin install . --approve <fingerprint> --json
 
 Pulse Monitor 在本地统计用量和资源指标，不向第三方发送分析数据。
 
-- **本地数据**。插件读取 `orca-profile-index.json`、`orca-codex-usage.json`，以只读方式访问 `profile-state.db` 和 `agent-session-domain.db`，并读取 `~/.codex/sessions/` 和 `~/.claude/projects/` 下的会话日志。头像来自 Bot 工作区或 `~/.orca/bots/*/avatar.*`。开启远程发现后还会读取 `orca-devices.json`。
+- **本地数据**。插件读取 `orca-profile-index.json`、`orca-codex-usage.json`，以只读方式访问 `profile-state.db` 和 `agent-session-domain.db`，并读取 `~/.codex/sessions/` 和 `~/.claude/projects/` 下的会话日志。头像来自 Bot 工作区或 `~/.orca/bots/*/avatar.*`。开启远程发现后还会读取 `orca-devices.json`。若环境列表命令失败且主机列表未返回服务器，插件从 `orca-environments.json` 中提取 ID 和名称供展示，不使用文件里的配对凭据。
 - **系统命令**。插件使用 `orca` 获取诊断信息和发现设备，必要时通过 `sqlite3` 只读查询数据库。根据系统平台，可能调用 `vm_stat`、`sysctl`、`netstat`、`df`、`iostat` 采集资源指标。Linux 还会读取 `/proc/meminfo` 和 `/proc/net/dev`。macOS 上可能使用 `sips` 生成头像临时缩略图，读取后删除。
 - **远程监控**。只有开启远程探测后，插件才会调用 `ssh` 或 `wsl` 采集系统指标、查询远程 Orca 环境或连接已配置的 HTTP 节点。接收端和面板只允许 Base64 内嵌的 PNG、JPEG 或 WebP 头像，面板不会加载远端提供的图片网址。
 - **全宽大屏**。服务仅监听 `127.0.0.1` 的随机端口，页面、API 和实时事件流均需校验随机会话令牌。

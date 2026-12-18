@@ -2,8 +2,8 @@
 // Discovers and probes:
 //   1. Local machine (macOS / Linux / Windows) + `orca diagnostics memory`
 //   2. Orca SSH & WSL targets (`orca host list --json`)
-//   3. Saved remote Orca environments (`orca environment list --json`)
-//   4. Paired Orca runtime peers (`orca-devices.json` / `orca pair devices --json`)
+//   3. Saved remote Orca servers (CLI listings, or local pairing metadata if unavailable)
+//   4. Paired Orca clients (`orca-devices.json`)
 //   5. User-configured SSH or LAN HTTP telemetry peers (persisted in plugin storage)
 
 import * as fs from 'node:fs/promises'
@@ -68,6 +68,33 @@ interface OrcaDiagnosticsMemoryResult {
     memory?: number
     sessions?: unknown[]
   }>
+}
+
+interface OrcaEnvironment {
+  id?: string
+  name?: string
+  machineName?: string
+  platform?: string
+  lastSeenAt?: number
+}
+
+// The pairing store also contains private connection credentials. Only project
+// display metadata, and never use a file-only entry to initiate a new connection.
+async function readSavedEnvironments(dataDir: string): Promise<OrcaEnvironment[]> {
+  try {
+    const file = path.join(dataDir, 'orca-environments.json')
+    const store = JSON.parse(await fs.readFile(file, 'utf8'))
+    if (store?.version !== 1 || !Array.isArray(store.environments)) return []
+    const rows: OrcaEnvironment[] = []
+    for (const entry of store.environments) {
+      if (typeof entry?.id !== 'string' || !entry.id.trim() ||
+          typeof entry.name !== 'string' || !entry.name.trim() || 'kind' in entry) continue
+      rows.push({ id: entry.id, name: entry.name })
+    }
+    return rows
+  } catch {
+    return []
+  }
 }
 
 interface DiscoveredRemoteMachine {
@@ -599,12 +626,17 @@ export class MachineCollector {
       }>
     }>(['host', 'list', '--json'], { timeoutMs: 5_000 })
 
+    const environments = new Map<string, OrcaEnvironment>()
     for (const h of hostListRes?.hosts ?? []) {
       if (h.kind === 'local' || h.id === 'local') {
         if (h.machineName) this.localMachineName = h.machineName
         continue
       }
       if (!h.id) continue
+      if (h.kind === 'environment') {
+        environments.set(h.id, h)
+        continue
+      }
       const boundCustom = customByDeviceId.get(h.id)
       if (h.kind === 'ssh' || h.id.startsWith('ssh:')) {
         const sshTarget = h.sshHost || h.alias || h.id.replace(/^ssh:/, '') || h.name || ''
@@ -635,28 +667,29 @@ export class MachineCollector {
 
     if (!this.isRemoteProbeEnabled()) return
     // 2. `orca environment list --json` (Saved remote Orca runtimes)
-    const envRes = await this.cli.runJson<{
-      environments?: Array<{
-        id?: string
-        name?: string
-        machineName?: string
-        platform?: string
-        url?: string
-        lastSeenAt?: number
-      }>
-    }>(['environment', 'list', '--json'], { timeoutMs: 5_000 })
-
-    for (const e of envRes?.environments ?? []) {
-      if (!e.id) continue
-      const key = `env:${e.id}`
-      const boundCustom = customByDeviceId.get(key) ?? customByDeviceId.get(e.id)
+    const envRes = await this.cli.runJson<{ environments?: OrcaEnvironment[] }>(
+      ['environment', 'list', '--json'], { timeoutMs: 5_000 }
+    )
+    if (!this.isRemoteProbeEnabled()) return
+    // An empty CLI list is authoritative. Fall back to disk only when the CLI
+    // failed and host list did not already supply the paired servers.
+    const fileOnly = !Array.isArray(envRes?.environments) && environments.size === 0
+    const rows = fileOnly ? await readSavedEnvironments(this.orcaDataDir) : envRes?.environments
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        if (row?.id) environments.set(row.id, row)
+      }
+    }
+    for (const [id, e] of environments) {
+      const key = `env:${id}`
+      const boundCustom = customByDeviceId.get(key) ?? customByDeviceId.get(id)
       remotes.set(key, {
         id: key,
-        name: boundCustom?.name || e.machineName || e.name || e.id,
+        name: boundCustom?.name || e.machineName || e.name || id,
         kind: 'environment',
         platform: e.platform || 'unknown',
-        probeMode: boundCustom ? boundCustom.mode : 'orca-env',
-        probeTarget: boundCustom ? boundCustom.target : e.id,
+        probeMode: boundCustom ? boundCustom.mode : fileOnly ? 'none' : 'orca-env',
+        probeTarget: boundCustom ? boundCustom.target : fileOnly ? null : id,
         token: boundCustom?.token,
         lastSeenAt: e.lastSeenAt,
         customConfigId: boundCustom?.id ?? null
