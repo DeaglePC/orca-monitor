@@ -75,12 +75,76 @@ module.exports = async (browser, panel) => {
     Object.assign(server, {kind:'environment', status:'degraded', probeMode:'orca-env'})
     Object.assign(peer, {kind:'paired', status:'paired-only', probeMode:'none', probeTarget:null})
     Object.assign(window.demo.fleet, {onlineMachines:3, fullMetricsMachines:2, pairedOnlyMachines:1})
+    Object.assign(window.demo.settings, {
+      enablePeerTelemetryServer:true, peerTelemetryReady:true, peerTelemetryPort:19680, peerTelemetryToken:'manual-only'
+    })
+    const viewer = {id:'viewer', name:'Windows <pc>', code:'1234 5678 9ABC'}
+    const candidate = {name:'Mac <img src=x>', target:'http://192.0.2.22:19680', linkedDeviceId:server.id}
+    const local = {openUntil:0, pending:[], approved:[]}
+    const request = window.orca.plugin.request
+    window.orca.plugin.request = async (name, args) => {
+      if (name !== 'monitor.lanPairing') return request(name, args)
+      window.calls.push({name, args})
+      switch (args.action) {
+        case 'open': local.openUntil = Date.now() + 120000; break
+        case 'state': if (local.openUntil) local.pending = [viewer]; break
+        case 'approve': Object.assign(local, {openUntil:0, pending:[], approved:[viewer]}); break
+        case 'revoke': local.approved = []; break
+        case 'find': return {...local, candidates:[candidate]}
+        case 'connect': return {...local, status:'waiting', code:viewer.code}
+        case 'poll':
+          window.demo.customMachines.push({id:'signed', mode:'http', signed:true, ...candidate})
+          Object.assign(server, {customConfigId:'signed', probeMode:'http', status:'online', probeTarget:candidate.target})
+          return {...local, status:'connected'}
+      }
+      return local
+    }
   })
   await page.click('[data-view=machines]')
   // The user enabled remote probes after the panel's previous snapshot.
   await page.click('#probeNowBtn')
   await $('#probeNowBtn:enabled').waitFor()
   assert.match(await activeText('#fleetCoresSub'), /· 2 已配对$/)
+  // Host and viewer pairing controls share the narrow sidebar. Never contact the network.
+  const lan = action => $('#lanPairing [data-lan="' + action + '"]')
+  const fits = () => $('#lanPairing').evaluate(el => el.scrollWidth <= el.clientWidth + 1)
+  await lan('open').click()
+  await page.clock.fastForward(2100)
+  await lan('approve').waitFor()
+  assert.equal(await activeText('#lanPairing .lan-code'), '1234 5678 9ABC')
+  assert.match(await activeText('#lanPairing'), /Windows <pc>/)
+  assert.ok(await fits())
+  await lan('approve').click()
+  assert.deepEqual(await last('lanPairing'), {action:'approve', id:'viewer'})
+  await lan('revoke').click()
+  assert.deepEqual(await last('lanPairing'), {action:'revoke', id:'viewer'})
+  assert.equal(await lan('revoke').count(), 0)
+  await page.click('#addMachineBtn')
+  await page.selectOption('#mfMode', 'http')
+  await page.fill('#mfTarget', 'http://192.0.2.33:19680')
+  await page.click('#pairMachineBtn')
+  assert.deepEqual(await last('lanPairing'), {action:'connect', target:'http://192.0.2.33:19680'})
+  await lan('cancel').click()
+  assert.equal(await $('#lanPairing .lan-code').count(), 0)
+  await page.click('#cancelMachineFormBtn')
+  await lan('find').click()
+  assert.match(await activeText('#lanPairing'), /Mac <img src=x>/)
+  assert.equal(await $('#lanPairing img').count(), 0)
+  await $('[data-connect-lan=build]').click()
+  assert.deepEqual(await last('lanPairing'), {action:'find', linkedDeviceId:'build'})
+  await lan('connect').click()
+  assert.deepEqual(await last('lanPairing'), {action:'connect', target:'http://192.0.2.22:19680', linkedDeviceId:'build'})
+  assert.equal(await activeText('#lanPairing .lan-code'), '1234 5678 9ABC')
+  assert.ok(await fits())
+  await page.clock.fastForward(2100)
+  await $('[data-delete-custom=signed]').waitFor()
+  assert.equal(await $('[data-bind-machine=build]').count(), 0)
+  assert.equal(await $('[data-bind-machine=lab]').count(), 1)
+  await $('[data-machine-test=build]').click()
+  assert.deepEqual(await last('testMachine'), {mode:'http', target:'http://192.0.2.22:19680', signed:true})
+  await page.evaluate(() => { window.testResult = {ok:false, code:'unauthorized'} })
+  await $('[data-machine-test=build]').click()
+  assert.match(await activeText('[data-machine-id=build] .machine-feedback'), /重新配对/)
   await page.click('#exportBtn')
   assert.deepEqual(await last('exportCsv'),{kind:'machines'})
   await page.click('[data-view=tokens]')
@@ -224,5 +288,5 @@ module.exports = async (browser, panel) => {
     assert.deepEqual(problems,[],lang)
     await p.close()
   }
-  console.log('Panel checks passed · filters, independent ticks, export, recovery, drilldown, preferences, eight locales')
+  console.log('Panel checks passed · filters, independent ticks, LAN pairing, export, recovery, drilldown, preferences, eight locales')
 }

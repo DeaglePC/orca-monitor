@@ -9,12 +9,14 @@
 import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { isLanIPv4 } from './lan-auth'
 import { execFileAsync, getOrcaDataDir, OrcaCliRunner } from './orca-paths'
-import { fetchPeerJson, normalizePeerBaseUrl, PeerRequestError, resolvePeerEndpoint } from './peer-client'
+import { fetchPeerJson, normalizePeerBaseUrl, type PeerAuth, PeerRequestError, resolvePeerEndpoint } from './peer-client'
 import type {
   CustomMachineConfig,
   DiskVolume,
   FleetSummary,
+  LanCandidate,
   MachineHistory,
   MachineKind,
   MachineMetrics,
@@ -76,6 +78,27 @@ interface OrcaEnvironment {
   machineName?: string
   platform?: string
   lastSeenAt?: number
+  connectionDependency?: string
+  preferredEndpointId?: string
+  endpoints?: Array<{ id?: string; kind?: string; endpoint?: string }>
+}
+
+type OrcaLanCandidate = Required<LanCandidate>
+
+// Only use the private host in a direct CLI endpoint. Never retain the
+// original pairing URL or try to connect to the Orca runtime port.
+function lanTarget(env: OrcaEnvironment): string | null {
+  if (env.connectionDependency || !Array.isArray(env.endpoints)) return null
+  let fallback: string | null = null
+  for (const entry of env.endpoints) {
+    if (typeof entry?.endpoint !== 'string' || (entry.kind && entry.kind !== 'websocket')) continue
+    const match = /^wss?:\/\/([\d.]+)(?::(\d{1,5}))?\/?$/i.exec(entry.endpoint)
+    if (!match || !isLanIPv4(match[1]) || (match[2] && (+match[2] < 1 || +match[2] > 65535))) continue
+    const target = `http://${match[1]}:19680`
+    if (env.preferredEndpointId && entry.id === env.preferredEndpointId) return target
+    fallback ??= target
+  }
+  return fallback
 }
 
 // The pairing store also contains private connection credentials. Only project
@@ -104,7 +127,7 @@ interface DiscoveredRemoteMachine {
   platform: string
   probeMode: 'ssh' | 'wsl' | 'orca-env' | 'http' | 'none'
   probeTarget: string | null
-  token?: string
+  token?: PeerAuth
   lastSeenAt?: number
   probeNote?: string | null
   customConfigId?: string | null
@@ -159,7 +182,7 @@ export function posixProbeArgs(target: string, wsl: boolean, timeoutMs: number):
   ]
 }
 
-async function readPeerTelemetry(target: string, token: string | undefined, timeoutMs: number): Promise<PeerTelemetryResponse> {
+async function readPeerTelemetry(target: string, token: PeerAuth, timeoutMs: number): Promise<PeerTelemetryResponse> {
   const payload = await fetchPeerJson<PeerTelemetryResponse>(resolvePeerEndpoint(target, '/telemetry'), token, timeoutMs)
   if (!payload || !Number.isFinite(payload.cpu?.usagePercent) || !Array.isArray(payload.cpu.loadAvg)
       || !Number.isFinite(payload.memory?.usagePercent) || !Number.isFinite(payload.network?.rxBytesPerSec)
@@ -354,6 +377,7 @@ export interface MachineCollectorDeps {
   isRemoteProbeEnabled?: () => boolean
   getRemoteTimeoutMs?: () => number
   getLocalActiveAgents?: () => number
+  signRequest?: (url: string, method: string) => string
 }
 
 export class MachineCollector {
@@ -363,6 +387,8 @@ export class MachineCollector {
   private isRemoteProbeEnabled: () => boolean
   private getRemoteTimeoutMs: () => number
   private getLocalActiveAgents: () => number
+  private signRequest: MachineCollectorDeps['signRequest']
+  private lanCandidates: OrcaLanCandidate[] = []
 
   private prevLocalCpu: CpuTickSnapshot | null = null
   private prevNetCounters = new Map<string, NetCounterSnapshot>()
@@ -386,6 +412,7 @@ export class MachineCollector {
     this.isRemoteProbeEnabled = deps?.isRemoteProbeEnabled ?? (() => false)
     this.getRemoteTimeoutMs = deps?.getRemoteTimeoutMs ?? (() => 4000)
     this.getLocalActiveAgents = deps?.getLocalActiveAgents ?? (() => 0)
+    this.signRequest = deps?.signRequest
   }
 
   /** Samples local machine immediately and refreshes remote machines on cadence or when forced. */
@@ -393,6 +420,7 @@ export class MachineCollector {
     const now = Date.now()
 
     if (!this.isRemoteProbeEnabled()) {
+      this.lanCandidates = []
       this.lastDiscoveryAt = 0
       this.lastRemoteProbeAt = 0
       if (this.discoveredRemotes.length) this.replaceDiscoveredRemotes(new Map())
@@ -432,10 +460,20 @@ export class MachineCollector {
     if (!this.isRemoteProbeEnabled()) {
       return { ok: false, code: 'disabled', message: 'Remote probes disabled', latencyMs: 0 }
     }
+    if (input.signed === true) {
+      const endpoint = resolvePeerEndpoint(target, '/telemetry')
+      const saved = this.getCustomMachines().some(cfg =>
+        cfg.signed === true && cfg.mode === 'http' && typeof cfg.target === 'string' &&
+        resolvePeerEndpoint(cfg.target, '/telemetry') === endpoint
+      )
+      if (input.mode !== 'http' || !saved || !this.signRequest) {
+        return { ok: false, code: 'unauthorized', message: 'No saved LAN authorization', latencyMs: 0 }
+      }
+    }
     try {
       const timeout = this.getRemoteTimeoutMs()
       const hostname = input.mode === 'http'
-        ? (await readPeerTelemetry(target, input.token?.trim(), timeout)).hostname
+        ? (await readPeerTelemetry(target, input.signed === true ? this.signRequest : input.token?.trim(), timeout)).hostname
         : (await this.readPosixTelemetry(target, false, timeout)).get('HOST')
       return { ok: true, code: 'ok', message: 'OK', latencyMs: Date.now() - started, hostname: hostname || target }
     } catch (err) {
@@ -453,11 +491,29 @@ export class MachineCollector {
     return this.localMachineName || os.hostname()
   }
 
+  getLanCandidates(): OrcaLanCandidate[] {
+    if (!this.isRemoteProbeEnabled()) return []
+    const linked = new Set<string>()
+    const targets = new Set<string>()
+    for (const cfg of this.getCustomMachines()) {
+      if (cfg.linkedDeviceId) linked.add(cfg.linkedDeviceId)
+      if (cfg.mode === 'http' && typeof cfg.target === 'string') targets.add(normalizePeerBaseUrl(cfg.target))
+    }
+    return this.lanCandidates.filter(({ linkedDeviceId, target }) =>
+      !linked.has(linkedDeviceId) && !linked.has(linkedDeviceId.slice('env:'.length)) && !targets.has(target)
+    )
+  }
+
+  private peerAuth(cfg?: CustomMachineConfig): PeerAuth {
+    if (cfg?.mode !== 'http' || cfg.signed !== true) return cfg?.token
+    return this.signRequest ?? (() => { throw new PeerRequestError('peer_unauthorized', 'LAN identity unavailable') })
+  }
+
   getHttpPeers(): Array<{
     id: string
     name: string
     target: string
-    token?: string
+    token?: PeerAuth
     status: MachineStatus
     hostname: string | null
   }> {
@@ -465,7 +521,7 @@ export class MachineCollector {
       id: string
       name: string
       target: string
-      token?: string
+      token?: PeerAuth
       status: MachineStatus
       hostname: string | null
     }> = []
@@ -489,7 +545,7 @@ export class MachineCollector {
     id: string
     name: string
     target: string
-    token?: string
+    token?: PeerAuth
     status: MachineStatus
     hostname: string | null
   } | null {
@@ -647,7 +703,7 @@ export class MachineCollector {
           platform: h.platform || 'linux',
           probeMode: boundCustom?.mode || (sshTarget ? 'ssh' : 'none'),
           probeTarget: boundCustom?.target || sshTarget || null,
-          token: boundCustom?.token,
+          token: this.peerAuth(boundCustom),
           customConfigId: boundCustom?.id ?? null
         })
       } else if (h.kind === 'wsl' || h.id.startsWith('wsl:')) {
@@ -659,7 +715,7 @@ export class MachineCollector {
           platform: 'linux-wsl',
           probeMode: boundCustom?.mode || (distro ? 'wsl' : 'none'),
           probeTarget: boundCustom?.target || distro || null,
-          token: boundCustom?.token,
+          token: this.peerAuth(boundCustom),
           customConfigId: boundCustom?.id ?? null
         })
       }
@@ -675,9 +731,15 @@ export class MachineCollector {
     // failed and host list did not already supply the paired servers.
     const fileOnly = !Array.isArray(envRes?.environments) && environments.size === 0
     const rows = fileOnly ? await readSavedEnvironments(this.orcaDataDir) : envRes?.environments
+    const candidates = new Map<string, OrcaLanCandidate>()
     if (Array.isArray(rows)) {
       for (const row of rows) {
-        if (row?.id) environments.set(row.id, row)
+        if (!row?.id) continue
+        environments.set(row.id, row)
+        const target = !fileOnly && lanTarget(row)
+        if (target) candidates.set(row.id, {
+          name: row.machineName || row.name || row.id, target, linkedDeviceId: `env:${row.id}`
+        })
       }
     }
     for (const [id, e] of environments) {
@@ -690,7 +752,7 @@ export class MachineCollector {
         platform: e.platform || 'unknown',
         probeMode: boundCustom ? boundCustom.mode : fileOnly ? 'none' : 'orca-env',
         probeTarget: boundCustom ? boundCustom.target : fileOnly ? null : id,
-        token: boundCustom?.token,
+        token: this.peerAuth(boundCustom),
         lastSeenAt: e.lastSeenAt,
         customConfigId: boundCustom?.id ?? null
       })
@@ -719,7 +781,7 @@ export class MachineCollector {
           platform: 'orca-runtime',
           probeMode: boundCustom ? boundCustom.mode : 'none',
           probeTarget: boundCustom ? boundCustom.target : null,
-          token: boundCustom?.token,
+          token: this.peerAuth(boundCustom),
           lastSeenAt: d.lastSeenAt,
           probeNote: boundCustom
             ? null
@@ -747,12 +809,15 @@ export class MachineCollector {
         platform: cfg.mode === 'ssh' ? 'ssh' : 'http-peer',
         probeMode: cfg.mode,
         probeTarget: cfg.target,
-        token: cfg.token,
+        token: this.peerAuth(cfg),
         customConfigId: cfg.id
       })
     }
 
-    if (this.isRemoteProbeEnabled()) this.replaceDiscoveredRemotes(remotes)
+    if (this.isRemoteProbeEnabled()) {
+      if (Array.isArray(envRes?.environments)) this.lanCandidates = Array.from(candidates.values())
+      this.replaceDiscoveredRemotes(remotes)
+    }
   }
 
   private replaceDiscoveredRemotes(remotes: Map<string, DiscoveredRemoteMachine>): void {

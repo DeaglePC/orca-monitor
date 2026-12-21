@@ -2571,6 +2571,43 @@ body.is-wide .footer-bar {
 .machine-form .field { min-width: 0; }
 .machine-form .field input, .machine-form .field select { width: 100%; min-width: 0; }
 .machine-form-drawer { scroll-margin-block: 8px; }
+.lan-address, .lan-actions, .lan-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lan-address input { flex: 1; }
+.lan-pairing {
+  margin-bottom: 10px;
+  scroll-margin-block: 12px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.lan-actions, .lan-row { flex-wrap: wrap; }
+.lan-actions [data-lan="open"], .lan-actions [data-lan="find"],
+.machine-head-actions [data-connect-lan], #pairMachineBtn { color: var(--action-text); }
+.lan-actions [data-lan="close"] { color: var(--success-text); }
+.lan-results:not(:empty) {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+.lan-results > * + * { margin-top: 8px; }
+.lan-row + .lan-row { border-top: 1px solid var(--border); padding-top: 8px; }
+.lan-label { flex: 1 1 128px; min-width: 0; }
+.lan-label strong { display: block; font-weight: 600; color: var(--text-1); }
+.lan-label small { display: block; font-size: 10.5px; color: var(--text-3); }
+.lan-code {
+  display: inline-block;
+  font: 600 14px/1.5 var(--font-mono);
+  color: var(--action-text);
+  letter-spacing: .08em;
+  user-select: text;
+}
+.lan-results [data-lan="revoke"]:hover, .lan-error { color: var(--danger-text); }
 .machines-grid.is-list {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "pulse-monitor",
   "name": "Pulse Monitor for Orca",
-  "version": "1.6.4",
+  "version": "1.7.0",
   "description": "Track token usage, estimated costs and live output speed by bot, project or model. Inspect sessions, set budget alerts and monitor CPU, memory, network and disk across machines.",
   "icon": "assets/icon.png",
   "cover": {
@@ -54,6 +54,7 @@
     { "kind": "agent:read" },
     { "kind": "history:read" },
     { "kind": "storage:own" },
+    { "kind": "secrets:own" },
     { "kind": "settings:own" },
     { "kind": "notifications:show" }
   ],
@@ -157,7 +158,7 @@
       {
         "key": "enablePeerTelemetryServer",
         "title": "Expose LAN Telemetry & Token Endpoint (Opt-in)",
-        "description": "Allow other Pulse Monitor instances on your LAN to view this machine's CPU/Memory/Network/Disk AND live Token Dashboard (bots, avatars, tok/s) with a Bearer Token.",
+        "description": "Share machine metrics and the live Token Dashboard on your trusted LAN with approved viewers or a Bearer Token. Open pairing in Machines to approve a new viewer.",
         "type": "boolean",
         "default": false
       },

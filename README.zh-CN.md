@@ -301,9 +301,11 @@ orca plugin install . --approve <fingerprint> --json
    - **SSH 模式**（Linux / macOS）：填写 SSH 别名或 `user@host`，实时采集 CPU / 内存 / 网络 / 磁盘。
    - **LAN Telemetry HTTP 模式**（Windows ↔ macOS ↔ Linux 双向支持）：
      1. 在被查看的机器（如 **Mac Mini**）的「设置 → 插件 → Pulse Monitor for Orca」中开启 **Expose LAN Telemetry & Token Endpoint**。
-     2. 打开 Mac Mini 的「机器监控」页，在顶部 LAN 提示条中直接点击 **复制地址** 和 **复制 Token**。
-     3. 在查看端（如 **Windows**）点击「添加机器」（或直接在 Token 看板右上角机器下拉框选择 **+ 添加局域网机器…**），选择 **LAN Telemetry HTTP**，粘贴地址与 Token，测试连接成功后点击「保存并立即采集」。
+     2. 两端都安装支持局域网配对的版本后，在 Mac 的「机器」页点击 **允许配对**。在两分钟内，到已开启远程探测的 Windows 上点击 Mac 卡片的 **连接 LAN**，或点击 **发现局域网**，选中 Mac 并点击 **配对连接**。
+     3. 核对两台电脑上的验证码。相同时在 Mac 上点 **允许**，Windows 自动保存连接。地址不变时，重启后也无需再配对。可在 Mac 的「已授权设备」中单独撤销。
      4. 随后即可在 Token 看板顶部切换为 **Mac Mini**（或在机器卡片上点击 **查看 Token**），实时查看 Mac Mini 的全部 Bot（含真实头像）、项目、模型、趋势曲线、热力图与实时 `tok/s`，并支持导出远程机器的 CSV。
+
+发现功能使用私有 IPv4 网络上的 UDP 组播（端口 19681），并参考 Orca 已保存的直连地址。若网络拦截组播，可在「添加机器 → LAN Telemetry HTTP」填入共享端地址并点击「配对连接」。旧版仍可使用「复制地址」和「复制 Token」手动连接。
 
 **Windows 能连上 Mac，机器页却没有 Mac？** 在 Windows 上运行 `orca environment list`。如果能看到 Mac，请确认已开启 **Probe Remote Machines**，在 **Custom Orca CLI Path** 中指定 Orca 安装目录下的 `resources\bin\orca.exe`，再点「立即探测」。安装目录根部的 `Orca.exe` 用于启动桌面应用。
 
@@ -340,7 +342,7 @@ orca plugin install . --approve <fingerprint> --json
 | `remoteProbeEnabled` | `false` | 是否启用远程发现及探测，覆盖 SSH、WSL、远程环境及已配置的 LAN 探针节点。 |
 | `remoteProbeTimeoutSec` | `4` | 单台远程机器探测超时时间（2–15 秒）。 |
 | `orcaCliPath` | `""` | 可选自定义 `orca` CLI 路径，留空自动检测。 |
-| `enablePeerTelemetryServer` | `false` | 开启后，局域网内其他设备上的 Pulse Monitor 可凭 Bearer Token 读取本机指标。 |
+| `enablePeerTelemetryServer` | `false` | 允许已授权的查看端或持有 Bearer Token 的设备读取本机指标和 Token 看板。 |
 | `peerTelemetryPort` | `19680` | 开启局域网探针端点时监听的 TCP 端口。 |
 
 ### 预算与异常提醒
@@ -374,9 +376,9 @@ Pulse Monitor 在本地统计用量和资源指标，不向第三方发送分析
 - **系统命令**。插件使用 `orca` 获取诊断信息和发现设备，必要时通过 `sqlite3` 只读查询数据库。根据系统平台，可能调用 `vm_stat`、`sysctl`、`netstat`、`df`、`iostat` 采集资源指标。Linux 还会读取 `/proc/meminfo` 和 `/proc/net/dev`。macOS 上可能使用 `sips` 生成头像临时缩略图，读取后删除。
 - **远程监控**。只有开启远程探测后，插件才会调用 `ssh` 或 `wsl` 采集系统指标、查询远程 Orca 环境或连接已配置的 HTTP 节点。接收端和面板只允许 Base64 内嵌的 PNG、JPEG 或 WebP 头像，面板不会加载远端提供的图片网址。
 - **全宽大屏**。服务仅监听 `127.0.0.1` 的随机端口，页面、API 和实时事件流均需校验随机会话令牌。
-- **局域网共享**。默认关闭。开启后，访问 `/telemetry`、`/tokens`、`/tokens/tick` 和 `/avatars` 均需提供自动生成的 128 位 Bearer 令牌。
+- **局域网共享**。默认关闭。仅在配对窗口内，插件才响应发现请求，返回设备名、端口及本次发现的随机标识。查看端使用自己的 Ed25519 密钥签名请求，需在共享端明确批准才能读取数据。手动连接仍支持原有 128 位 Bearer 令牌，撤销某台设备的配对授权不会使该令牌失效。
 
-局域网接口使用 HTTP。请只在可信网络共享，并妥善保管令牌。持有令牌的查看端可以读取机器指标、Bot、头像、项目路径、模型、所选日期的会话 ID 与工具名称。会话明细不包含消息正文、工具参数或输出。预算和提醒阈值留在本机。
+局域网接口使用未加密的 HTTP。请只在可信网络共享，并妥善保管令牌。获准访问的查看端可以读取机器指标、Bot、头像、项目路径、模型、所选日期的会话 ID 与工具名称。会话明细不包含消息正文、工具参数或输出。预算和提醒阈值留在本机。
 
 ### 权限清单
 
@@ -386,7 +388,8 @@ Pulse Monitor 在本地统计用量和资源指标，不向第三方发送分析
 | `workspace:write` | 支持详情抽屉中「在 Orca 中打开」快速跳转对应工作区。 |
 | `agent:read` | 订阅 `agent.status.changed` 事件，实时感知活跃生成流。 |
 | `history:read` | 通过 Orca Host API 读取本机会话元数据与 Token 统计。 |
-| `storage:own` | 保存用户自定义的远程机器配置与局域网探针 Token。 |
+| `storage:own` | 保存远程机器配置、已授权设备的名称和公钥，以及手动连接使用的局域网探针 Token。 |
+| `secrets:own` | 通过 Orca 的加密存储保存查看端的配对私钥。 |
 | `settings:own` | 读取插件设置（语言、刷新频率、币种、远程探测开关等）。 |
 | `notifications:show` | 显示命令结果及用户开启的预算、异常和上下线提醒。 |
 

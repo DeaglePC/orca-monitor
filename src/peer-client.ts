@@ -5,11 +5,14 @@ import * as http from 'node:http'
 import * as https from 'node:https'
 import type { PeerTokenSnapshot, PeerTokenTickResponse, RangePreset } from './types'
 
+// Signed requests stay in the worker. Only a boolean is saved with the machine.
+export type PeerAuth = string | ((url: string, method: string) => string) | undefined
+
 export interface RemotePeerEndpoint {
   id: string
   name: string
   target: string
-  token?: string
+  token?: PeerAuth
 }
 
 export class PeerRequestError extends Error {
@@ -54,12 +57,13 @@ export function resolvePeerEndpoint(rawTarget: string, endpointPath: string): st
   return `${base}${suffix}`
 }
 
-export function fetchPeerJson<T>(url: string, token: string | undefined, timeoutMs: number): Promise<T> {
+export function fetchPeerJson<T>(url: string, token: PeerAuth, timeoutMs: number, method: 'GET' | 'POST' = 'GET'): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const mod = url.startsWith('https://') ? https : http
     const headers: Record<string, string> = { Accept: 'application/json' }
-    if (token) headers.Authorization = `Bearer ${token}`
-    const req = mod.request(url, { method: 'GET', headers, timeout: timeoutMs }, (res) => {
+    if (typeof token === 'function') headers.Authorization = token(url, method)
+    else if (token) headers.Authorization = `Bearer ${token}`
+    const req = mod.request(url, { method, headers, timeout: timeoutMs }, (res) => {
       const chunks: Buffer[] = []
       let totalBytes = 0
       const maxBytes = 4 * 1024 * 1024 // 4 MiB safety ceiling
@@ -76,7 +80,7 @@ export function fetchPeerJson<T>(url: string, token: string | undefined, timeout
         const text = Buffer.concat(chunks).toString('utf8')
         const status = res.statusCode ?? 500
         if (status === 401 || status === 403) {
-          reject(new PeerRequestError('peer_unauthorized', `HTTP ${status}: Unauthorized — check Bearer Token`, status))
+          reject(new PeerRequestError('peer_unauthorized', `HTTP ${status}: Unauthorized`, status))
           return
         }
         if (status === 404) {

@@ -1036,6 +1036,12 @@ test('a stale form cannot save a new remote configuration after probes are disab
   try {
     const avatars = await worker.request('monitor.getBotAvatars', { source: 'custom:missing' })
     assert.equal(avatars.unavailable, true)
+    for (const action of ['open', 'find', 'connect', 'poll'] as const) {
+      const reply = await worker.request('monitor.lanPairing', { action, target: 'http://192.168.1.10:19680' })
+      assert.equal(reply.error, 'disabled')
+      assert.equal(reply.openUntil, 0)
+    }
+    assert.deepEqual(host.data().secrets, {})
     await assert.rejects(
       () => worker.request('monitor.saveCustomMachine', { mode: 'ssh', name: 'Demo', target: 'demo' }),
       /Remote probes disabled/

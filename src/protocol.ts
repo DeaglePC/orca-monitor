@@ -4,11 +4,15 @@ import type {
   CustomMachineConfig,
   DashboardSnapshot,
   LiveTickPayload,
-  DashboardQuery, CsvQuery, WideOptions, ProbeInput, ProbeResult
+  DashboardQuery, CsvQuery, WideOptions, ProbeInput, ProbeResult, LanPairingRequest, LanPairingState
 } from './types'
 
 declare module 'orca' {
   interface PluginRequests {
+    'monitor.lanPairing': {
+      input: LanPairingRequest
+      output: LanPairingState
+    }
     'monitor.getSnapshot': {
       input: DashboardQuery | undefined
       output: DashboardSnapshot

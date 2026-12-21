@@ -301,9 +301,11 @@ Choose cards or a compact list. **Issues first** prioritizes devices that need a
    - **SSH Mode** (Linux / macOS): enter an SSH config alias or `user@host` for CPU / RAM / Network / Disk.
    - **LAN Telemetry & Token HTTP Mode** (Windows ↔ macOS ↔ Linux):
      1. On the remote host (e.g. **Mac Mini**), enable **Expose LAN Telemetry & Token Endpoint** in *Settings → Plugins → Pulse Monitor for Orca*.
-     2. Open the **Machines** tab on the host and click **Copy URL** & **Copy Token** in the LAN banner.
-     3. On your viewer machine (e.g. **Windows**), paste the URL & Bearer Token in **Add Machine** (`LAN Telemetry HTTP`) and use **Test Connection** before **Save & Probe**.
+     2. With a pairing-capable build on both devices, choose **Allow pairing** in **Machines** on the Mac. Within two minutes, choose **Connect via LAN** on the Mac card in Windows or use **Find on LAN**. Select the Mac and click **Pair**.
+     3. Compare the codes on both screens. If they match, click **Allow** on the Mac. Windows saves the connection and reconnects at the same address after a restart. To remove a viewer, choose **Revoke** under **Authorized viewers** on the Mac.
      4. Switch to that machine from the **Token Dashboard machine selector** (or click **View Tokens** on its machine card) to browse its bots, real avatars, projects, models, trends, heatmap, and live `tok/s` in real time — and export its CSV!
+
+Discovery uses multicast on private IPv4 networks (UDP port 19681) and direct addresses already saved by Orca. If multicast is blocked, enter the sharing computer's address under **Add Machine → LAN Telemetry HTTP** and click **Pair**. For older builds, use **Copy URL** and **Copy Token** to connect manually.
 
 **Windows connects to a Mac but the Mac is missing from Machines?** Run `orca environment list` on Windows. If the Mac is listed, check **Probe Remote Machines**, set **Custom Orca CLI Path** to `resources\bin\orca.exe` inside the Orca installation folder, then click **Probe Now**. The top-level `Orca.exe` launches the desktop app.
 
@@ -340,7 +342,7 @@ You can also override the language manually anytime in **Settings → Plugins �
 | `remoteProbeEnabled` | `false` | Enable discovery and probes for SSH, WSL, remote Orca environments, and configured HTTP telemetry peers. |
 | `remoteProbeTimeoutSec` | `4` | Per-machine timeout (`2–15` seconds) for remote telemetry probes. |
 | `orcaCliPath` | `""` | Optional custom path to the `orca` CLI executable (leave empty for auto-detection). |
-| `enablePeerTelemetryServer` | `false` | Opt-in HTTP server exposing this machine's telemetry on your LAN, protected by a random Bearer Token. |
+| `enablePeerTelemetryServer` | `false` | Share machine metrics and the Token dashboard with approved viewers or devices using the Bearer token. |
 | `peerTelemetryPort` | `19680` | TCP port used when `enablePeerTelemetryServer` is enabled. |
 
 ### Budgets and alerts
@@ -374,9 +376,9 @@ Pulse Monitor collects usage and resource metrics locally. It does not send anal
 - **System commands.** Depending on the platform, the worker may run `orca` for diagnostics and discovery, `sqlite3` as a read-only fallback, and `vm_stat`, `sysctl`, `netstat`, `df` and `iostat` for resource metrics. Linux also uses `/proc/meminfo` and `/proc/net/dev`. On macOS, `sips` may create a temporary avatar thumbnail that the worker removes after reading.
 - **Remote monitoring.** Only after opt-in can the worker run `ssh` or `wsl` for system metrics, query remote Orca environments, or contact configured HTTP peers. The peer client and panel accept only inline Base64 PNG, JPEG and WebP avatars. The panel never loads a peer-supplied image URL.
 - **Wide dashboard.** The server listens on a random port at `127.0.0.1`. The page, API and live event stream require a random session token.
-- **LAN sharing.** The server is off by default. When you enable sharing, every request to `/telemetry`, `/tokens`, `/tokens/tick` or `/avatars` requires the generated 128-bit Bearer token.
+- **LAN sharing.** Sharing is off by default. The host answers discovery requests only during pairing, returning its name, port and the search nonce. Viewers sign requests with their own Ed25519 keys and need explicit approval on the host to read data. Manual connections still accept the original 128-bit Bearer token. Revoking a viewer does not invalidate that token.
 
-The LAN endpoint uses HTTP. Share it only on a trusted network and keep its token private. An authorized viewer can read machine metrics, bots, avatars, project paths, models, session IDs and tool names for a selected day. Session details exclude message text, tool arguments and results. Budgets and alert thresholds stay local.
+The LAN endpoint uses unencrypted HTTP. Share it only on a trusted network and keep its token private. An authorized viewer can read machine metrics, bots, avatars, project paths, models, session IDs and tool names for a selected day. Session details exclude message text, tool arguments and results. Budgets and alert thresholds stay local.
 
 ### Requested Capabilities
 
@@ -386,7 +388,8 @@ The LAN endpoint uses HTTP. Share it only on a trusted network and keep its toke
 | `workspace:write` | Support the **Open in Orca** button inside bot/project detail drawers. |
 | `agent:read` | Receive live `agent.status.changed` events for instant active-stream updates. |
 | `history:read` | Read local agent session metadata and token counts from Orca Host API. |
-| `storage:own` | Persist user-configured remote machine probes and the generated LAN peer token. |
+| `storage:own` | Persist probe settings, approved viewer names and public keys, and the manual LAN token. |
+| `secrets:own` | Keep the viewer's private signing key in Orca's encrypted store. |
 | `settings:own` | Read plugin settings (language, polling interval, currency, remote probe options). |
 | `notifications:show` | Display command feedback and enabled budget, resource and device alerts. |
 

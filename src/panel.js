@@ -190,7 +190,7 @@
       orcaMem: 'Orca App RAM',
       pairedHint: 'Paired Orca peer — bind an SSH target or LAN Telemetry endpoint to stream live CPU, Memory, Network & Disk.',
       pairedStep1: '• Linux / macOS: pick SSH mode and enter an SSH alias or user@host',
-      pairedStep2: "• Windows / cross-platform: enable LAN Telemetry in the peer's Pulse Monitor settings and paste URL + token",
+      pairedStep2: "• LAN: enable LAN telemetry on the other device, select “Allow pairing”, then “Connect via LAN” here.",
       liveNow: 'Live',
       colBot: 'Bot / Model',
       colProject: 'Project / Agent',
@@ -258,7 +258,7 @@
       remoteErrUnauthorized: 'Bearer Token rejected (401) — verify the token in Edit Probe.',
       remoteErrUpgrade: 'Remote machine is running an older Pulse Monitor without /tokens support — update it to v1.4.0+.',
       remoteErrUnreachable: 'Cannot reach remote LAN peer — check that Pulse Monitor is running and LAN Endpoint is enabled.',
-      peerBannerHint: 'Shares Machine Telemetry & Token Dashboard over LAN (Bearer Token required)',
+      peerBannerHint: "Share metrics and the Token dashboard via pairing or a token.",
       compTitle: 'Token Share',
       compModeContent: 'By Source',
       compModeBilling: 'Billing',
@@ -351,7 +351,7 @@
       orcaMem: 'Orca 进程占用',
       pairedHint: '已配对的 Orca 设备 — 绑定 SSH 或局域网探针即可实时采集该机器的 CPU、内存、网络和磁盘监控。',
       pairedStep1: '• Linux / macOS 机器：选择 SSH 模式，填写 SSH 别名或 user@ip',
-      pairedStep2: '• Windows / 跨平台机器：在对端 Pulse Monitor 设置开启 LAN 探针并粘贴地址与 Token',
+      pairedStep2: "• 在对端开启 LAN 探针并点击「允许配对」，再在这里点击「连接 LAN」。",
       liveNow: '实时',
       colBot: 'Bot / 模型',
       colProject: '项目 / 引擎',
@@ -419,7 +419,7 @@
       remoteErrUnauthorized: 'Bearer Token 校验失败（401）— 请点击「编辑」核对对端 Token。',
       remoteErrUpgrade: '对端机器的 Pulse Monitor 版本较旧，暂不支持远程 Token 接口 — 请先更新至 v1.4.0+。',
       remoteErrUnreachable: '无法连接远程局域网节点 — 请确认对端 Orca 正在运行且已开启 LAN 探针服务。',
-      peerBannerHint: '局域网内共享机器监控与 Token 看板数据（需携带 Bearer Token）',
+      peerBannerHint: "通过配对或 Token 共享本机指标与 Token 看板。",
       compTitle: 'Token 消耗占比',
       compModeContent: '按来源构成',
       compModeBilling: '按计费项',
@@ -512,7 +512,7 @@
       orcaMem: 'Orca 行程佔用',
       pairedHint: '已配對的 Orca 裝置 — 綁定 SSH 或區域網路探針即可即時採集 CPU、記憶體、網路與磁碟監控。',
       pairedStep1: '• Linux / macOS 機器：選擇 SSH 模式，填寫 SSH 別名或 user@ip',
-      pairedStep2: '• Windows / 跨平台機器：在對端 Pulse Monitor 設定開啟 LAN 探針並貼上位址與 Token',
+      pairedStep2: "• 在對端啟用 LAN 探針並點選「允許配對」，再於此點選「連線至 LAN」。",
       liveNow: '即時',
       colBot: 'Bot / 模型',
       colProject: '專案 / 引擎',
@@ -580,7 +580,7 @@
       remoteErrUnauthorized: 'Bearer Token 驗證失敗（401）— 請點擊「編輯」確認對端 Token。',
       remoteErrUpgrade: '對端機器的 Pulse Monitor 版本較舊，尚未支援遠端 Token 接口 — 請先更新至 v1.4.0+。',
       remoteErrUnreachable: '無法連線遠端區域網路節點 — 請確認對端 Orca 正在執行且已開啟 LAN 探針服務。',
-      peerBannerHint: '於區域網路內共享機器監控與 Token 看板資料（需攜帶 Bearer Token）',
+      peerBannerHint: "透過配對或 Token 分享本機指標與 Token 看板。",
       compTitle: 'Token 消耗佔比',
       compModeContent: '依來源構成',
       compModeBilling: '依計費項',
@@ -673,7 +673,7 @@
       orcaMem: 'Orca アプリメモリ',
       pairedHint: 'ペア済みの Orca デバイス — SSH または LAN Telemetry を設定すると CPU・メモリ・ネットワーク・ディスクをリアルタイム監視できます。',
       pairedStep1: '• Linux / macOS: SSH モードを選び、SSH エイリアスまたは user@host を入力',
-      pairedStep2: '• Windows / クロスプラットフォーム: 相手側の Pulse Monitor 設定で LAN Telemetry を有効化し URL と Token を入力',
+      pairedStep2: "• 共有側で LAN 計測を有効にし「ペアリングを許可」、こちらで「LAN 接続」を選択してください。",
       liveNow: 'ライブ',
       colBot: 'Bot / モデル',
       colProject: 'プロジェクト / エンジン',
@@ -741,7 +741,7 @@
       remoteErrUnauthorized: 'Bearer Token が拒否されました (401) — 編集画面で Token を確認してください。',
       remoteErrUpgrade: 'リモート側の Pulse Monitor が旧バージョンのため /tokens に対応していません — v1.4.0+ へ更新してください。',
       remoteErrUnreachable: 'LAN ピアに接続できません — リモート側で Pulse Monitor が起動し LAN エンドポイントが有効か確認してください。',
-      peerBannerHint: 'LAN 経由でマシン監視とトークン看板を共有（Bearer Token 認証）',
+      peerBannerHint: "ペアリングまたはトークンで指標とトークンダッシュボードを共有します。",
       compTitle: 'トークン内訳',
       compModeContent: 'ソース別',
       compModeBilling: '課金別',
@@ -834,7 +834,7 @@
       orcaMem: 'Orca 앱 메모리',
       pairedHint: '페어링된 Orca 기기 — SSH 또는 LAN Telemetry를 연결하면 CPU, 메모리, 네트워크, 디스크를 실시간 모니터링할 수 있습니다.',
       pairedStep1: '• Linux / macOS: SSH 모드를 선택하고 SSH 별칭 또는 user@host 입력',
-      pairedStep2: '• Windows / 크로스 플랫폼: 상대 Pulse Monitor 설정에서 LAN Telemetry를 켜고 URL과 Token 입력',
+      pairedStep2: "• 상대 기기에서 LAN 수집을 켜고 ‘페어링 허용’을 누른 뒤 여기에서 ‘LAN 연결’을 누르세요.",
       liveNow: '실시간',
       colBot: 'Bot / 모델',
       colProject: '프로젝트 / 엔진',
@@ -902,7 +902,7 @@
       remoteErrUnauthorized: 'Bearer Token 인증 실패 (401) — 편집에서 토큰을 확인하세요.',
       remoteErrUpgrade: '원격 머신의 Pulse Monitor 버전이 낮아 /tokens를 지원하지 않습니다 — v1.4.0+로 업데이트하세요.',
       remoteErrUnreachable: '원격 LAN 피어에 연결할 수 없습니다 — 원격 Orca 실행 여부 및 LAN 엔드포인트 설정을 확인하세요.',
-      peerBannerHint: 'LAN에서 머신 모니터링 및 토큰 대시보드 공유 (Bearer Token 필요)',
+      peerBannerHint: "페어링 또는 토큰으로 지표와 토큰 대시보드를 공유합니다.",
       compTitle: '토큰 소비 비중',
       compModeContent: '출처별',
       compModeBilling: '과금별',
@@ -995,7 +995,7 @@
       orcaMem: 'Orca-App-RAM',
       pairedHint: 'Gekoppeltes Orca-Gerät — SSH oder LAN Telemetry verbinden, um CPU, RAM, Netzwerk & Festplatte live anzuzeigen.',
       pairedStep1: '• Linux / macOS: SSH-Modus wählen und Alias oder user@host eingeben',
-      pairedStep2: '• Windows / plattformübergreifend: LAN Telemetry in den Orca-Monitor-Einstellungen aktivieren und URL + Token einfügen',
+      pairedStep2: "• Am Ziel LAN-Telemetrie aktivieren und „Kopplung erlauben“ wählen, dann hier „Per LAN verbinden“.",
       liveNow: 'Live',
       colBot: 'Bot / Modell',
       colProject: 'Projekt / Engine',
@@ -1063,7 +1063,7 @@
       remoteErrUnauthorized: 'Bearer Token abgelehnt (401) — Token in den Probe-Einstellungen prüfen.',
       remoteErrUpgrade: 'Remote-Maschine nutzt eine ältere Orca-Monitor-Version ohne /tokens — bitte auf v1.4.0+ aktualisieren.',
       remoteErrUnreachable: 'Remote-LAN-Peer nicht erreichbar — prüfen, ob Pulse Monitor läuft und der LAN-Endpunkt aktiv ist.',
-      peerBannerHint: 'Teilt Systemmonitor & Token-Dashboard im LAN (Bearer Token erforderlich)',
+      peerBannerHint: "Systemdaten und Token-Dashboard per Kopplung oder Token teilen.",
       compTitle: 'Token-Anteile',
       compModeContent: 'Nach Quelle',
       compModeBilling: 'Abrechnung',
@@ -1156,7 +1156,7 @@
       orcaMem: 'RAM App Orca',
       pairedHint: 'Pair Orca appairé — liez une cible SSH ou LAN Telemetry pour suivre CPU, RAM, réseau et disque en direct.',
       pairedStep1: '• Linux / macOS : choisissez SSH et saisissez un alias ou user@host',
-      pairedStep2: "• Windows / multiplateforme : activez LAN Telemetry dans les réglages de Pulse Monitor du pair et collez l'URL + le token",
+      pairedStep2: "• Sur l’autre appareil, activez la télémétrie LAN et autorisez le jumelage. Cliquez ici sur « Connexion LAN ».",
       liveNow: 'Live',
       colBot: 'Bot / Modèle',
       colProject: 'Projet / Moteur',
@@ -1224,7 +1224,7 @@
       remoteErrUnauthorized: 'Bearer Token refusé (401) — vérifiez le jeton dans Modifier.',
       remoteErrUpgrade: 'La machine distante exécute une version plus ancienne sans /tokens — mettez à jour vers v1.4.0+.',
       remoteErrUnreachable: 'Pair LAN inaccessible — vérifiez que Pulse Monitor tourne et que le point LAN est activé.',
-      peerBannerHint: 'Partage le moniteur matériel et le tableau Tokens sur le LAN (Bearer Token requis)',
+      peerBannerHint: "Partage des mesures et du tableau de bord par jumelage ou jeton.",
       compTitle: 'Répartition Tokens',
       compModeContent: 'Par source',
       compModeBilling: 'Facturation',
@@ -1317,7 +1317,7 @@
       orcaMem: 'RAM de Orca',
       pairedHint: 'Dispositivo Orca emparejado — vincula SSH o LAN Telemetry para monitorizar CPU, memoria, red y disco en tiempo real.',
       pairedStep1: '• Linux / macOS: elige SSH e introduce un alias o user@host',
-      pairedStep2: '• Windows / multiplataforma: activa LAN Telemetry en ajustes de Pulse Monitor del par y pega URL + token',
+      pairedStep2: "• Activa la telemetría LAN y permite la vinculación en el otro equipo. Pulsa «Conectar por LAN» aquí.",
       liveNow: 'Live',
       colBot: 'Bot / Modelo',
       colProject: 'Proyecto / Motor',
@@ -1385,7 +1385,7 @@
       remoteErrUnauthorized: 'Bearer Token rechazado (401) — revisa el token en Editar.',
       remoteErrUpgrade: 'La máquina remota usa una versión anterior sin /tokens — actualízala a v1.4.0+.',
       remoteErrUnreachable: 'No se puede conectar al par LAN — comprueba que Pulse Monitor esté activo y con LAN habilitado.',
-      peerBannerHint: 'Comparte telemetría de máquina y panel de tokens en LAN (requiere Bearer Token)',
+      peerBannerHint: "Comparte las métricas y el panel de tokens mediante vinculación o token.",
       compTitle: 'Desglose de Tokens',
       compModeContent: 'Por origen',
       compModeBilling: 'Facturación',
@@ -1427,6 +1427,27 @@
     heatWeeks: ['weeks', '周', '週', '週間', '주', 'Wochen', 'semaines', 'semanas'],
     pp: ['pp', '个百分点', '個百分點', 'pt', '%p', 'Pkt.', 'pts', 'pp'],
     shortMachines: ['Hosts', '机器', '機器', 'マシン', '기기', 'Hosts', 'Hôtes', 'Equipos'],
+    lanFind: ['Find on LAN', '发现局域网', '搜尋區域網路', 'LAN を検索', 'LAN 검색', 'Im LAN suchen', 'Chercher sur le réseau', 'Buscar en la red'],
+    lanFinding: ['Searching…', '正在搜索…', '正在搜尋…', '検索中…', '검색 중…', 'Suche läuft…', 'Recherche…', 'Buscando…'],
+    lanOpen: ['Allow pairing', '允许配对', '允許配對', 'ペアリングを許可', '페어링 허용', 'Kopplung erlauben', 'Autoriser le jumelage', 'Permitir vinculación'],
+    lanClose: ['Stop pairing', '停止配对', '停止配對', 'ペアリングを停止', '페어링 중지', 'Kopplung beenden', 'Arrêter le jumelage', 'Detener vinculación'],
+    lanPair: ['Pair', '配对连接', '配對連線', 'ペアリング', '페어링', 'Koppeln', 'Jumeler', 'Vincular'],
+    lanConnect: ['Connect via LAN', '连接 LAN', '連線至 LAN', 'LAN 接続', 'LAN 연결', 'Per LAN verbinden', 'Connexion LAN', 'Conectar por LAN'],
+    lanAllow: ['Allow', '允许', '允許', '許可', '허용', 'Erlauben', 'Autoriser', 'Permitir'],
+    lanDeny: ['Deny', '拒绝', '拒絕', '拒否', '거부', 'Ablehnen', 'Refuser', 'Rechazar'],
+    lanViewers: ['Authorized viewers', '已授权设备', '已授權裝置', '許可済みの端末', '허용한 기기', 'Autorisierte Geräte', 'Appareils autorisés', 'Equipos autorizados'],
+    lanRevoke: ['Revoke', '撤销授权', '撤銷授權', '許可を取り消す', '권한 취소', 'Zugriff entziehen', 'Révoquer', 'Revocar'],
+    lanHostHint: ['On the viewing computer, select “Find on LAN” within two minutes.', '请在两分钟内到查看端点击「发现局域网」。', '請在兩分鐘內至檢視端點選「搜尋區域網路」。', '2 分以内に閲覧側の端末で「LAN を検索」を選択してください。', '2분 안에 확인할 기기에서 ‘LAN 검색’을 누르세요.', 'Am anderen Gerät innerhalb von zwei Minuten „Im LAN suchen“ wählen.', 'Sur l’autre ordinateur, cliquez sur « Chercher sur le réseau » dans les deux minutes.', 'En el otro equipo, pulsa «Buscar en la red» antes de dos minutos.'],
+    lanNoPeers: ['No devices found. Enable LAN telemetry and select “Allow pairing” on the other computer, then try again.', '未发现设备。请在对端开启 LAN 探针并点击「允许配对」，再试一次。', '找不到裝置。請在對端啟用 LAN 探針並點選「允許配對」後再試。', '端末が見つかりません。相手側で LAN 計測を有効にし、「ペアリングを許可」を選んでから再検索してください。', '기기를 찾지 못했습니다. 상대 기기에서 LAN 수집을 켜고 ‘페어링 허용’을 누른 뒤 다시 검색하세요.', 'Keine Geräte gefunden. Am Ziel LAN-Telemetrie aktivieren und „Kopplung erlauben“ wählen. Dann erneut suchen.', 'Aucun appareil trouvé. Activez la télémétrie LAN sur l’autre ordinateur, cliquez sur « Autoriser le jumelage » et réessayez.', 'No se encontraron equipos. Activa la telemetría LAN en el otro equipo, pulsa «Permitir vinculación» y vuelve a buscar.'],
+    lanCompare: ['Compare this code on both screens. If it matches, select “Allow” on the sharing computer.', '请核对两端的验证码。确认一致后，在共享端点击「允许」。', '請核對兩端的驗證碼。確認一致後，在分享端點選「允許」。', '双方のコードが一致したら、共有側で「許可」を選択してください。', '두 화면의 코드가 같으면 공유 기기에서 ‘허용’을 누르세요.', 'Codes auf beiden Geräten vergleichen. Bei Übereinstimmung auf dem freigebenden Gerät „Erlauben“ wählen.', 'Comparez les codes. S’ils correspondent, cliquez sur « Autoriser » sur l’ordinateur qui partage ses données.', 'Compara ambos códigos. Si coinciden, pulsa «Permitir» en el equipo que comparte los datos.'],
+    lanConsent: ['Allow access to machine metrics and the Token dashboard only if both codes match.', '仅在两端验证码一致时，允许该设备查看本机指标和 Token 看板。', '僅在兩端驗證碼一致時，允許該裝置檢視本機指標與 Token 看板。', '両端のコードが一致した場合のみ、この端末の指標とトークンダッシュボードへのアクセスを許可してください。', '두 코드가 일치할 때만 이 기기의 지표와 토큰 대시보드 조회를 허용하세요.', 'Zugriff auf Systemdaten und Token-Dashboard nur bei übereinstimmenden Codes erlauben.', 'Autorisez l’accès aux mesures et au tableau de bord des jetons uniquement si les codes correspondent.', 'Permite el acceso a las métricas y al panel de tokens solo si ambos códigos coinciden.'],
+    lanExpired: ['Pairing timed out. Start again.', '配对已超时，请重新发起。', '配對逾時，請重試。', '時間切れです。もう一度ペアリングしてください。', '페어링 시간이 만료되었습니다. 다시 시도하세요.', 'Kopplung abgelaufen. Erneut versuchen.', 'Délai de jumelage dépassé. Réessayez.', 'La vinculación caducó. Inténtalo de nuevo.'],
+    lanDenied: ['Pairing declined.', '对端拒绝了配对。', '對端已拒絕配對。', 'ペアリングが拒否されました。', '페어링이 거절되었습니다.', 'Kopplung abgelehnt.', 'Jumelage refusé.', 'Vinculación rechazada.'],
+    lanUnauthorized: ['Access denied. Remove this connection and pair again.', '授权失效，请移除此连接后重新配对。', '授權失效，請移除此連線後重新配對。', 'アクセスが拒否されました。接続を削除し、再度ペアリングしてください。', '접근이 거부되었습니다. 연결을 삭제하고 다시 페어링하세요.', 'Zugriff verweigert. Verbindung entfernen und erneut koppeln.', 'Accès refusé. Supprimez la connexion et relancez le jumelage.', 'Acceso denegado. Elimina la conexión y vuelve a vincular.'],
+    lanKeychain: ['Unlock the system keychain and try again.', '请解锁系统钥匙串后重试。', '請解鎖系統鑰匙圈後重試。', 'システムのキーチェーンのロックを解除して再試行してください。', '시스템 키 저장소를 잠금 해제하고 다시 시도하세요.', 'Systemschlüsselbund entsperren und erneut versuchen.', 'Déverrouillez le trousseau système et réessayez.', 'Desbloquea el llavero del sistema e inténtalo de nuevo.'],
+    lanConflict: ['A connection already exists. Check the device list.', '已有连接，请检查机器列表。', '已有連線，請檢查機器清單。', '既存の接続があります。端末一覧を確認してください。', '기존 연결이 있습니다. 기기 목록을 확인하세요.', 'Verbindung vorhanden. Geräteliste prüfen.', 'Une connexion existe déjà. Vérifiez la liste des appareils.', 'Ya existe una conexión. Comprueba la lista de equipos.'],
+    lanUnavailable: ['Update Pulse Monitor on both devices and enable pairing on the sharing computer.', '请更新两端的 Pulse Monitor，并在共享端点击「允许配对」。', '請更新兩端的 Pulse Monitor 並在分享端點選「允許配對」。', '両方の Pulse Monitor を更新し、共有側でペアリングを許可してください。', '두 기기에서 Pulse Monitor를 업데이트하고 공유 기기에서 페어링을 허용하세요.', 'Pulse Monitor auf beiden Geräten aktualisieren und die Kopplung am Ziel erlauben.', 'Mettez à jour Pulse Monitor sur les deux appareils et autorisez le jumelage côté partage.', 'Actualiza Pulse Monitor en ambos equipos y permite la vinculación en el que comparte los datos.'],
+    lanDiscoveryError: ['Discovery unavailable. Try pairing by LAN address.', '暂时无法自动发现，可用局域网地址配对。', '無法自動搜尋，可用區域網路位址配對。', '自動検索を利用できません。LAN アドレスでペアリングしてください。', '자동 검색을 사용할 수 없습니다. LAN 주소로 페어링하세요.', 'Keine automatische Suche möglich. Per LAN-Adresse koppeln.', 'Recherche indisponible. Jumelez les appareils via l’adresse LAN.', 'Búsqueda no disponible. Usa la dirección LAN para vincular.'],
     shortTrend: ['Trend', '趋势', '趨勢', '傾向', '추세', 'Trend', 'Tendance', 'Tendencia'],
     shortHeat: ['Heatmap', '热力图', '熱圖', 'ヒート', '히트맵', 'Heatmap', 'Activité', 'Mapa'],
     budgets: ['Local budgets', '本机预算', '本機預算', 'ローカル予算', '로컬 예산', 'Lokale Budgets', 'Budgets locaux', 'Presupuestos locales'],
@@ -2180,7 +2201,10 @@
 
     let errText = '';
     if (isErr) {
-      if (errRaw.startsWith('peer_unauthorized:')) errText = t('remoteErrUnauthorized');
+      if (errRaw.startsWith('peer_unauthorized:')) {
+        const machine = snap.machines?.find((m) => m.id === snap.sourceId);
+        errText = t(machine && machineConfig(machine).signed ? 'lanUnauthorized' : 'remoteErrUnauthorized');
+      }
       else if (errRaw.startsWith('peer_upgrade_required:')) errText = t('remoteErrUpgrade');
       else errText = t('remoteErrUnreachable');
     }
@@ -3718,7 +3742,7 @@
         </div>
         <div class="peer-banner-actions">
           <button type="button" class="pill-btn is-compact" id="copyPeerUrlBtn"></button>
-          <button type="button" class="pill-btn is-compact is-accent" id="copyPeerTokenBtn"></button>
+          <button type="button" class="pill-btn is-compact" id="copyPeerTokenBtn"></button>
         </div>`;
       $('copyPeerUrlBtn').onclick = async () => {
         const ok = await copyToClipboard(banner.querySelector('strong').textContent);
@@ -3735,6 +3759,169 @@
     $('copyPeerUrlBtn').textContent = t('copyUrlBtn');
     $('copyPeerTokenBtn').textContent = t('copyTokenBtn');
   }
+
+  // Only the worker holds the signing key. Both panels receive display codes and
+  // opaque request IDs, and neither screen needs the other machine's bearer token.
+  const lan = {
+    openUntil: 0, pending: [], approved: [], candidates: null, linkedDeviceId: null,
+    code: '', name: '', error: '', busy: '', active: '', request: 0, timer: null
+  };
+  const lanMarkup = new WeakMap();
+
+  function syncLanPairing() {
+    const settings = state.snapshot?.settings;
+    const viewer = settings?.remoteProbeEnabled === true;
+    const host = settings?.peerTelemetryReady === true;
+    const active = state.view === 'machines' && !document.hidden && (viewer || host)
+      ? JSON.stringify([viewer, host]) : '';
+    if (!viewer) {
+      lan.code = '';
+      lan.candidates = null;
+    }
+    if (!host) {
+      lan.openUntil = 0;
+      lan.pending = lan.approved = [];
+    }
+    if (active !== lan.active) {
+      lan.active = active;
+      clearTimeout(lan.timer);
+      if (active && !lan.busy) void requestLan({ action: lan.code ? 'poll' : 'state' });
+    }
+    renderLanPairing();
+  }
+
+  function renderLanPairing() {
+    const el = $('lanPairing');
+    el.classList.toggle('is-hidden', !lan.active);
+    if (!lan.active) return;
+    const settings = state.snapshot.settings;
+    const host = settings.peerTelemetryReady;
+    const open = host && lan.openUntil > Date.now();
+    const button = (action, label, attrs = '', accent = false) =>
+      `<button type="button" class="pill-btn is-compact${accent ? ' is-accent' : ''}" data-lan="${action}" ${attrs}>${escHtml(label)}</button>`;
+    const identity = (name, code) => `<div class="lan-label"><strong><bdi>${escHtml(name)}</bdi></strong><span class="lan-code">${escHtml(code)}</span></div>`;
+    const controls = [];
+    const rows = [];
+    if (settings.remoteProbeEnabled && !lan.code) {
+      controls.push(button('find', t(lan.busy === 'find' ? 'lanFinding' : 'lanFind')));
+    }
+    if (host) {
+      controls.push(open ? button('close', t('lanClose')) : button('open', t('lanOpen')));
+    }
+    if (open) {
+      rows.push(`<div>${escHtml(t(lan.pending.length ? 'lanConsent' : 'lanHostHint'))}</div>`);
+      for (const peer of lan.pending) {
+        const id = `data-id="${escHtml(peer.id)}"`;
+        rows.push(`<div class="lan-row">${identity(peer.name, peer.code)}${button('deny', t('lanDeny'), id)}${button('approve', t('lanAllow'), id, true)}</div>`);
+      }
+    }
+    if (lan.code) {
+      rows.push(`<div>${escHtml(t('lanCompare'))}</div>
+        <div class="lan-row">${identity(lan.name, lan.code)}${button('cancel', t('cancel'))}</div>`);
+    } else if (lan.candidates) {
+      const binding = state.snapshot.machines?.find((m) => m.id === lan.linkedDeviceId);
+      rows.push(`<div class="lan-row"><div class="lan-label">${escHtml(lan.candidates.length ? binding?.name || t('lanConnect') : t('lanNoPeers'))}</div>${button('dismiss', t('cancel'))}</div>`);
+      lan.candidates.forEach((peer, index) => {
+        rows.push(`<div class="lan-row">
+          <div class="lan-label"><strong><bdi>${escHtml(peer.name)}</bdi></strong><small class="mono">${escHtml(peer.target)}</small></div>
+          ${button('connect', t('lanPair'), `data-index="${index}"`, true)}</div>`);
+      });
+    }
+    if (lan.error) {
+      const keys = { expired:'lanExpired', denied:'lanDenied', keychain:'lanKeychain', conflict:'lanConflict', discovery:'lanDiscoveryError' };
+      const message = machineText(lan.error) || t(keys[lan.error] || 'lanUnavailable');
+      rows.push(`<div class="lan-error">${escHtml(message)}</div>`);
+    }
+    if (host && lan.approved.length) {
+      rows.push(`<div>${escHtml(t('lanViewers'))}</div>`);
+      for (const peer of lan.approved) {
+        rows.push(`<div class="lan-row">${identity(peer.name, peer.code)}${button('revoke', t('lanRevoke'), `data-id="${escHtml(peer.id)}"`)}</div>`);
+      }
+    }
+    // Avoid replacing an approval button under the pointer during live ticks.
+    for (const [selector, parts] of [['.lan-actions', controls], ['.lan-results', rows]]) {
+      const section = el.querySelector(selector);
+      const html = parts.join('');
+      if (lanMarkup.get(section) !== html) {
+        section.innerHTML = html;
+        lanMarkup.set(section, html);
+      }
+    }
+    el.querySelectorAll('button').forEach((btn) => { btn.disabled = Boolean(lan.busy); });
+    $('pairMachineBtn').disabled = Boolean(lan.busy || lan.code || machineFormSaving);
+  }
+
+  async function requestLan(input, name = '') {
+    if (lan.busy) return;
+    clearTimeout(lan.timer);
+    const seq = ++lan.request;
+    const action = input.action;
+    const passive = action === 'state' || action === 'poll';
+    if (!passive) {
+      lan.busy = action;
+      lan.error = '';
+      if (action === 'find') {
+        lan.candidates = null;
+        lan.linkedDeviceId = input.linkedDeviceId;
+      }
+      renderLanPairing();
+    }
+    let reply;
+    try {
+      reply = await bridge.request('monitor.lanPairing', input);
+    } catch {
+      reply = { error: 'unavailable' };
+    }
+    // A user action can supersede a background status read.
+    if (seq !== lan.request) return;
+    lan.busy = '';
+    if (state.snapshot?.settings?.peerTelemetryReady && Number.isFinite(reply.openUntil)) {
+      lan.openUntil = reply.openUntil;
+      lan.pending = reply.pending || [];
+      lan.approved = reply.approved || [];
+    }
+    if (reply.error) {
+      if (action !== 'state') lan.error = reply.error;
+      if (action === 'poll') lan.code = '';
+    } else if (action === 'find' && state.snapshot?.settings?.remoteProbeEnabled) {
+      lan.candidates = reply.candidates || [];
+    } else if (action === 'connect' || action === 'poll' || action === 'cancel') {
+      lan.code = '';
+      if (reply.status === 'waiting' && state.snapshot?.settings?.remoteProbeEnabled) {
+        lan.name = name || lan.name;
+        lan.code = reply.code;
+        lan.candidates = null;
+      } else if (reply.status === 'denied') {
+        lan.error = 'denied';
+      } else if (reply.status === 'connected') {
+        lan.candidates = null;
+        if (!$('machineFormDrawer').classList.contains('is-hidden') && $('mfTarget').value.trim() === (input.target || lan.name)) closeMachineForm();
+        void loadSnapshot(false);
+        showToast(machineText('ok'));
+      }
+    }
+    renderLanPairing();
+    if (action === 'find' || action === 'connect') $('lanPairing').scrollIntoView({ block: 'nearest' });
+    if (lan.active && (lan.code || lan.openUntil > Date.now())) {
+      lan.timer = setTimeout(() => void requestLan({ action: lan.code ? 'poll' : 'state' }), 2000);
+    }
+  }
+
+  $('lanPairing').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-lan]');
+    if (!btn || btn.disabled) return;
+    const { lan: action, id, index } = btn.dataset;
+    if (action === 'connect') {
+      const peer = lan.candidates?.[index];
+      if (peer) void requestLan({ action, target: peer.target, linkedDeviceId: lan.linkedDeviceId || peer.linkedDeviceId }, peer.name);
+    } else if (action === 'dismiss') {
+      lan.candidates = null;
+      lan.error = '';
+      renderLanPairing();
+    } else {
+      void requestLan({ action, id });
+    }
+  });
 
   function renderMachines() {
     const snap = state.snapshot;
@@ -3753,6 +3940,7 @@
     $('fleetNet').textContent = full ? `↓ ${fmtBytesRate(f.totalNetRxBps)}` : '—';
     $('fleetNetSub').textContent = full ? `↑ ${fmtBytesRate(f.totalNetTxBps)}` : '—';
     renderPeerBanner(snap.settings, machines.find((m) => m.kind === 'local'));
+    syncLanPairing();
 
     const grid = $('machinesGrid');
     grid.classList.toggle('is-list', machineLayout === 'list');
@@ -3816,7 +4004,9 @@
     if (m.status === 'degraded') return machineText('degraded');
     const note = m.probeNote || '';
     if (/timed? ?out|ETIMEDOUT/i.test(note)) return machineText('timeout');
-    if (/401|permission denied|authentication failed|unauthorized/i.test(note)) return machineText('unauthorized');
+    if (/401|permission denied|authentication failed|unauthorized/i.test(note)) {
+      return machineConfig(m).signed ? t('lanUnauthorized') : machineText('unauthorized');
+    }
     if (/ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH/i.test(note)) return machineText('unreachable');
     return note;
   }
@@ -3849,6 +4039,9 @@
     const compact = machineLayout === 'list';
     const expanded = !compact || expandedMachines.has(m.id);
     const canTest = m.probeMode === 'ssh' || m.probeMode === 'http';
+    const signed = machineConfig(m).signed;
+    const canPair = !m.customConfigId && (m.kind === 'environment' || m.kind === 'paired') &&
+      state.snapshot.settings?.remoteProbeEnabled === true;
     const test = machineTests.get(m.id);
     const date = new Date(last);
     const now = new Date();
@@ -3870,14 +4063,15 @@
     const btn = (action, label) =>
       `<button type="button" class="pill-btn" data-${action}="${escHtml(m.id)}">${escHtml(label)}</button>`;
     const actions = card.querySelector('.machine-head-actions');
-    const actionKey = JSON.stringify([compact, m.status, m.probeMode, m.customConfigId, getLang()]);
+    const actionKey = JSON.stringify([compact, m.status, m.probeMode, m.customConfigId, signed, canPair, getLang()]);
     if (actions.dataset.key !== actionKey) {
       actions.dataset.key = actionKey;
       actions.innerHTML = [
         compact && m.status !== 'offline' && btn('machine-details', machineText('details')),
         m.probeMode === 'http' && btn('view-tokens', t('viewTokensBtn')),
         canTest && btn('machine-test', machineText('test')),
-        m.kind !== 'local' && btn('bind-machine', t(m.customConfigId || canTest ? 'editProbe' : 'bindProbe')),
+        canPair && btn('connect-lan', t('lanConnect')),
+        m.kind !== 'local' && !signed && btn('bind-machine', t(m.customConfigId || canTest ? 'editProbe' : 'bindProbe')),
         m.customConfigId && `<button type="button" class="pill-btn" data-delete-custom="${escHtml(m.customConfigId)}">${escHtml(t('remove'))}</button>`
       ].filter(Boolean).join('');
     }
@@ -4061,6 +4255,7 @@
       name: existing?.name || m.name,
       mode: existing?.mode || (m.probeMode === 'http' ? 'http' : 'ssh'),
       target: existing?.target || (m.probeMode === 'ssh' || m.probeMode === 'http' ? m.probeTarget || '' : ''),
+      signed: existing?.signed === true,
       token: existing?.token || ''
     };
   }
@@ -4069,6 +4264,7 @@
     syncMachineControls();
     const isHttp = $('mfMode').value === 'http';
     $('mfTokenField').classList.toggle('is-hidden', !isHttp);
+    $('pairMachineBtn').classList.toggle('is-hidden', !isHttp || Boolean($('mfId').value));
     $('mfTargetLabel').textContent = isHttp ? t('fieldTargetHttp') : t('fieldTargetSsh');
     $('mfTarget').placeholder = isHttp ? 'http://192.168.31.100:19680/telemetry' : 'user@192.168.1.100';
     const title = $('mfId').value ? 'editProbe' : $('mfLinkedDeviceId').value ? 'formBindTitle' : 'formAddTitle';
@@ -4087,10 +4283,12 @@
     };
   }
 
-  async function testProbe({ mode, target, token }) {
+  async function testProbe({ mode, target, token, signed }) {
     if (!target) return { ok: false, code: 'invalid_target' };
     try {
-      return await bridge.request('monitor.testMachine', { mode, target, token: mode === 'http' ? token : undefined });
+      const result = await bridge.request('monitor.testMachine', signed ? { mode, target, signed } :
+        { mode, target, token: mode === 'http' ? token : undefined });
+      return signed && result?.code === 'unauthorized' ? { ok: false, message: t('lanUnauthorized') } : result;
     } catch (err) {
       return { ok: false, message: err.message || String(err) };
     }
@@ -4246,6 +4444,7 @@
     syncControls();
     document.querySelector('.main-scroll').scrollTop = 0;
     if (view === 'tokens') {
+      syncLanPairing();
       renderHero();
       renderChart();
       renderBreakdown();
@@ -4463,6 +4662,9 @@
       syncSelectPillLabel('sourceSelect', 'sourceSelectLabel');
       switchToView('tokens');
       filterChanged();
+    } else if (d.connectLan) {
+      if (lan.code) return $('lanPairing').scrollIntoView({ block: 'nearest' });
+      void requestLan({ action: 'find', linkedDeviceId: id });
     } else if (d.bindMachine) {
       openMachineForm(machineConfig(m));
     } else if (d.machineTest) {
@@ -4515,6 +4717,11 @@
   $('closeMachineFormBtn').addEventListener('click', closeMachineForm);
   $('cancelMachineFormBtn').addEventListener('click', closeMachineForm);
   $('mfMode').addEventListener('change', syncMachineFormMode);
+  $('pairMachineBtn').addEventListener('click', () => {
+    if (!$('mfTarget').reportValidity()) return;
+    const { target, linkedDeviceId } = machineFormValues();
+    void requestLan({ action: 'connect', target, linkedDeviceId: linkedDeviceId || undefined }, target);
+  });
   $('machineForm').addEventListener('input', clearMachineTest);
   $('machineForm').addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
@@ -4596,6 +4803,7 @@
     });
     window.addEventListener('focus', syncLocaleIfChanged);
     document.addEventListener('visibilitychange', () => {
+      syncLanPairing();
       if (!document.hidden) { syncLocaleIfChanged(); checkFreshness(); }
     });
     window.orca?.settings?.onDidChange?.(() => setTimeout(() => void loadSnapshot(false, true), 500));

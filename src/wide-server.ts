@@ -7,8 +7,9 @@ import * as http from 'node:http'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { PeerTelemetryResponse } from './machine-collector'
+import type { LanPairing } from './lan-pairing'
 import type {
-  CsvQuery, DashboardQuery, ProbeInput, ProbeResult, WideOptions,
+  CsvQuery, DashboardQuery, ProbeInput, ProbeResult, WideOptions, LanPairingRequest,
   CustomMachineConfig,
   DashboardSnapshot,
   LiveTickPayload,
@@ -18,6 +19,7 @@ import type {
 } from './types'
 
 export interface WideServerHandlers {
+  pairing?: Pick<LanPairing, 'handle' | 'authorize'>
   getSnapshot(opts: DashboardQuery): Promise<DashboardSnapshot>
   getTick(opts: DashboardQuery): Promise<LiveTickPayload>
   testMachine(input: ProbeInput): Promise<ProbeResult>
@@ -191,11 +193,20 @@ export class WideDashboardServer {
     res: http.ServerResponse,
     token: string
   ): Promise<void> {
-    const auth = Buffer.from(String(req.headers.authorization || ''))
+    const header = String(req.headers.authorization || '')
+    const auth = Buffer.from(header)
     const expected = Buffer.from(`Bearer ${token}`)
-    if (!token || auth.length !== expected.length || !crypto.timingSafeEqual(auth, expected)) {
+    const allowed = header.startsWith('Pulse1 ')
+      ? this.handlers.pairing?.authorize(req)
+      : token && auth.length === expected.length && crypto.timingSafeEqual(auth, expected)
+    if (!allowed) {
       res.writeHead(401, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ error: 'unauthorized' }))
+      return
+    }
+    if (typeof allowed === 'object') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(allowed))
       return
     }
     const reqUrl = new URL(req.url || '/', 'http://127.0.0.1')
@@ -323,6 +334,8 @@ export class WideDashboardServer {
           const entries = Object.entries(input || {}).filter(([key, value]) =>
             /^[a-z][a-z0-9_]{0,48}$/i.test(key) && (typeof value === 'boolean' || (typeof value === 'string' && value.length <= 512)))
           output = await this.handlers.setPreferences(Object.fromEntries(entries) as Record<string, string | boolean>)
+        } else if (name === 'monitor.lanPairing' && this.handlers.pairing) {
+          output = await this.handlers.pairing.handle(input as unknown as LanPairingRequest)
         } else if (name === 'monitor.testMachine') {
           output = await this.handlers.testMachine(input as unknown as ProbeInput)
         } else if (name === 'monitor.getBotAvatars') {

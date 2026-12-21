@@ -441,10 +441,13 @@
                     <option value="http" data-i18n="modeHttp">LAN Telemetry HTTP (Cross-platform / Windows)</option>
                   </select>
                 </label>
-                <label class="field field-wide">
-                  <span id="mfTargetLabel" data-i18n="fieldTargetSsh">SSH Target (alias or user@host)</span>
-                  <input id="mfTarget" type="text" required placeholder="user@192.168.1.100" />
-                </label>
+                <div class="field field-wide">
+                  <label for="mfTarget" id="mfTargetLabel" data-i18n="fieldTargetSsh">SSH Target (alias or user@host)</label>
+                  <div class="lan-address">
+                    <input id="mfTarget" type="text" required placeholder="user@192.168.1.100" />
+                    <button type="button" id="pairMachineBtn" class="pill-btn is-hidden" data-i18n="lanPair">Pair</button>
+                  </div>
+                </div>
                 <label id="mfTokenField" class="field field-wide is-hidden">
                   <span data-i18n="fieldToken">Bearer Token (Peer LAN Token)</span>
                   <input id="mfToken" type="password" data-i18n-placeholder="placeholderToken" placeholder="Paste the peer's LAN Telemetry Token" />
@@ -465,6 +468,10 @@
 
         <!-- Machines Grid -->
         <section class="panel-section machines-section">
+          <div id="lanPairing" class="lan-pairing is-hidden">
+            <div class="lan-actions"></div>
+            <div class="lan-results" aria-live="polite"></div>
+          </div>
           <div class="machine-toolbar">
             <div class="segmented">
               <button type="button" class="seg-btn" data-machine-layout="cards" data-machine-label="cards">Cards</button>

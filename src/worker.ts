@@ -7,7 +7,9 @@ import { BotAvatarLoader } from './avatar-loader'
 import { AlertMonitor } from './alerts'
 import { isValidProbeTarget, MachineCollector } from './machine-collector'
 import { OrcaCliRunner } from './orca-paths'
-import { PeerRequestError, RemotePeerTokenClient } from './peer-client'
+import { normalizePeerBaseUrl, PeerRequestError, RemotePeerTokenClient } from './peer-client'
+import { LanIdentity } from './lan-auth'
+import { LanPairing } from './lan-pairing'
 import './protocol'
 import { TokenCollector } from './token-collector'
 import type {
@@ -107,10 +109,12 @@ export default function activate(orca: OrcaWorkerApi): void {
   const tokenCollector = testDepsOverride?.tokenCollector ?? new TokenCollector({ orca })
   const avatarLoader = testDepsOverride?.avatarLoader ?? new BotAvatarLoader()
   const remoteTokenClient = new RemotePeerTokenClient()
+  const identity = new LanIdentity(orca.secrets)
   const machineCollector =
     testDepsOverride?.machineCollector ??
     new MachineCollector({
       cliRunner,
+      signRequest: identity.sign,
       getCustomMachines: () => customMachines,
       isRemoteProbeEnabled: () => settings.remoteProbeEnabled,
       getRemoteTimeoutMs: () => settings.remoteProbeTimeoutSec * 1000,
@@ -137,6 +141,24 @@ export default function activate(orca: OrcaWorkerApi): void {
     machines: [] as DashboardSnapshot['machines']
   }
 
+  const pairing = new LanPairing({
+    storage: orca.storage,
+    identity,
+    name: () => machineCollector.getLocalMachineName(),
+    port: () => !disposed && settings.enablePeerTelemetryServer && settings.peerTelemetryReady ? settings.peerTelemetryPort : 0,
+    canProbe: () => !disposed && settings.remoteProbeEnabled,
+    candidates: () => machineCollector.getLanCandidates(),
+    canSave: ({ target, linkedDeviceId }) => {
+      if (linkedDeviceId && !latestMachines.machines.some(m => m.id === linkedDeviceId &&
+          (m.kind === 'environment' || m.kind === 'paired') && !m.customConfigId)) return false
+      return !customMachines.some(m => (linkedDeviceId && m.linkedDeviceId === linkedDeviceId) ||
+        (m.mode === 'http' && normalizePeerBaseUrl(m.target) === target))
+    },
+    save: async peer => {
+      await saveCustomMachine({ ...peer, mode: 'http' }, true)
+    }
+  })
+
   async function loadSettingsAndStorage(): Promise<void> {
     try {
       const s = await orca.settings.get()
@@ -157,7 +179,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     } catch {
       // Fail closed if permissions/settings become unavailable after activation.
       settings.remoteProbeEnabled = false
+      settings.enablePeerTelemetryServer = false
+      settings.peerTelemetryReady = false
     }
+    if (!settings.remoteProbeEnabled) pairing.cancel()
+    if (!settings.enablePeerTelemetryServer || settings.peerTelemetryPort !== wideServer.getPeerServerPort()) pairing.close()
 
     try {
       const saved: unknown = await orca.storage.get(STORAGE_CUSTOM_MACHINES)
@@ -171,6 +197,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       customMachines = []
     }
 
+    if (settings.remoteProbeEnabled && customMachines.some(m => m.signed)) {
+      await identity.ensure(false).catch(() => orca.log('LAN identity unavailable. Unlock the system keychain and retry.'))
+    }
     try {
       let peerToken = await orca.storage.get(STORAGE_PEER_TOKEN)
       if (typeof peerToken !== 'string' || peerToken.length < 16) {
@@ -186,6 +215,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       settings.peerTelemetryReady = settings.enablePeerTelemetryServer && wideServer.getPeerServerPort() === settings.peerTelemetryPort
       settings.peerTelemetryError = wideServer.getPeerServerError()
     } catch {
+      await wideServer.syncPeerTelemetryServer(false, 0, '')
+      settings.peerTelemetryReady = false
       if (settings.enablePeerTelemetryServer) settings.peerTelemetryError = 'Unable to initialize LAN telemetry'
     }
   }
@@ -388,7 +419,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     target: string
     token?: string
     linkedDeviceId?: string | null
-  }): Promise<{ ok: true; machine: CustomMachineConfig; machines: CustomMachineConfig[] }> {
+  }, signed = false): Promise<{ ok: true; machine: CustomMachineConfig; machines: CustomMachineConfig[] }> {
     // A wide tab can still have the form open when probing is disabled elsewhere.
     if (!settings.remoteProbeEnabled) throw new Error('Remote probes disabled')
     const cleanTarget = input.target.trim()
@@ -409,16 +440,15 @@ export default function activate(orca: OrcaWorkerApi): void {
       linkedDeviceId: input.linkedDeviceId ?? null
     }
     const cleanToken = input.token?.trim()
-    if (entry.mode === 'http' && cleanToken) entry.token = cleanToken
+    if (signed) entry.signed = true
+    else if (entry.mode === 'http' && cleanToken) entry.token = cleanToken
 
     const idx = customMachines.findIndex((m) => m.id === id)
-    if (idx >= 0) {
-      customMachines[idx] = entry
-    } else {
-      customMachines.push(entry)
-    }
-
-    await orca.storage.set(STORAGE_CUSTOM_MACHINES, customMachines as unknown as import('orca/host').JsonValue)
+    const updated = customMachines.slice()
+    if (idx >= 0) updated[idx] = entry
+    else updated.push(entry)
+    await orca.storage.set(STORAGE_CUSTOM_MACHINES, updated as unknown as import('orca/host').JsonValue)
+    customMachines = updated
     remoteTokenClient.clearAvatarCache()
     latestMachines = await machineCollector.sampleAll(true)
     return { ok: true, machine: entry, machines: customMachines.slice() }
@@ -565,6 +595,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   const wideServer = new WideDashboardServer({
+    pairing,
     getSnapshot: buildSnapshot,
     getTick,
     testMachine: (opts) => machineCollector.testMachine(opts),
@@ -688,7 +719,10 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   // Register panel RPC handlers — keep `ready` lightweight (settings/storage only) so panel
   // initial snapshot never stalls waiting behind an extra startup tick.
-  const ready = loadSettingsAndStorage().then(() => {
+  const ready = Promise.all([
+    loadSettingsAndStorage(),
+    pairing.restore().catch(() => orca.log('Could not load approved LAN viewers'))
+  ]).then(() => {
     if (!testDepsOverride?.disablePolling) {
       void runLiveTick().then(() => restartPolling())
     }
@@ -712,6 +746,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('monitor.getTick', async (input) => {
     await ready
     return toStrictJson(await getTick(input))
+  })
+
+  orca.panels.handle('monitor.lanPairing', async (input) => {
+    await ready
+    return pairing.handle(input)
   })
 
   orca.panels.handle('monitor.testMachine', async (input) => {
@@ -794,6 +833,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   activeCleanup = async () => {
     disposed = true
+    pairing.close()
+    pairing.cancel()
     if (pollTimer) {
       clearInterval(pollTimer)
       pollTimer = null

@@ -311,7 +311,37 @@ export interface CustomMachineConfig {
   mode: 'ssh' | 'http'
   target: string // ssh target e.g. user@host or ssh alias; or http://ip:port/telemetry
   token?: string
+  signed?: boolean
   linkedDeviceId?: string | null
+}
+
+export interface LanCandidate {
+  name: string
+  target: string
+  linkedDeviceId?: string
+}
+
+export interface LanPairingRequest {
+  action: 'state' | 'open' | 'close' | 'approve' | 'deny' | 'revoke' | 'find' | 'connect' | 'poll' | 'cancel'
+  id?: string
+  target?: string
+  linkedDeviceId?: string
+}
+
+export interface LanViewer {
+  id: string
+  name: string
+  code: string
+}
+
+export interface LanPairingState {
+  openUntil: number
+  pending: LanViewer[]
+  approved: LanViewer[]
+  candidates?: LanCandidate[]
+  code?: string
+  status?: 'waiting' | 'connected' | 'denied'
+  error?: 'disabled' | 'unavailable' | 'expired' | 'keychain' | 'conflict' | 'unreachable' | 'discovery'
 }
 
 export interface FleetSummary {
@@ -447,7 +477,7 @@ export interface CsvQuery extends DashboardQuery {
   search?: string
 }
 
-export type ProbeInput = Pick<CustomMachineConfig, 'mode' | 'target' | 'token'>
+export type ProbeInput = Pick<CustomMachineConfig, 'mode' | 'target' | 'token' | 'signed'>
 export interface ProbeResult {
   ok: boolean
   code: 'ok' | 'invalid_target' | 'unauthorized' | 'timeout' | 'unreachable' | 'disabled' | 'invalid_response'

@@ -46,6 +46,17 @@ declare module 'node:child_process' {
 }
 
 declare module 'node:crypto' {
+  export interface KeyObject {
+    readonly asymmetricKeyType?: string
+    export(opts: { type: 'spki'; format: 'der' }): Buffer
+    export(opts: { type: 'pkcs8'; format: 'pem' }): string
+  }
+  export function generateKeyPairSync(type: 'ed25519'): { privateKey: KeyObject; publicKey: KeyObject }
+  export function createPrivateKey(data: string): KeyObject
+  export function createPublicKey(key: KeyObject | { key: Buffer; format: 'der'; type: 'spki' }): KeyObject
+  export function sign(algorithm: null, data: Buffer, key: KeyObject): Buffer
+  export function verify(algorithm: null, data: Buffer, key: KeyObject, signature: Buffer): boolean
+  export function createHash(algorithm: 'sha256'): { update(data: string): { digest(format: 'hex'): string } }
   export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean
   export function randomBytes(size: number): Buffer
   export function randomUUID(): string
@@ -130,6 +141,7 @@ declare module 'node:url' {
 
 declare module 'node:http' {
   export interface IncomingMessage {
+    socket: { remoteAddress?: string }
     method?: string
     url?: string
     statusCode?: number
