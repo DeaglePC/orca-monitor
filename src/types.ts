@@ -241,6 +241,12 @@ export interface MachineHistory {
 export type MachineKind = 'local' | 'ssh' | 'wsl' | 'environment' | 'paired' | 'custom'
 export type MachineStatus = 'online' | 'degraded' | 'offline' | 'paired-only'
 
+export type HiddenMachine = {
+  id: string
+  name: string
+  kind: Exclude<MachineKind, 'local' | 'custom'>
+}
+
 export interface MachineMetrics {
   id: string
   name: string
@@ -446,6 +452,7 @@ export interface DashboardSnapshot extends UsageContext {
   activeStreams: ActiveStreamItem[]
   fleet: FleetSummary
   machines: MachineMetrics[]
+  hiddenMachines: HiddenMachine[]
   customMachines: CustomMachineConfig[]
   settings: MonitorSettingsSnapshot
   wideUrl: string | null
@@ -527,4 +534,5 @@ export interface LiveTickPayload {
   }>
   fleet: FleetSummary
   machines: MachineMetrics[]
+  hiddenMachines: HiddenMachine[]
 }

@@ -402,6 +402,7 @@ export class MachineCollector {
   private lastLocalDiag: OrcaDiagnosticsMemoryResult | null = null
   private lastDiscoveryAt = 0
   private discoveredRemotes: DiscoveredRemoteMachine[] = []
+  private hiddenMachineIds: ReadonlySet<string> = new Set()
   private lastRemoteProbeAt = 0
   private probingRemotes: Promise<void> | null = null
 
@@ -443,6 +444,18 @@ export class MachineCollector {
       }
     }
 
+    return this.getCurrentMachines()
+  }
+
+  /** Drop hidden discoveries immediately. Restoring a machine requires a fresh discovery. */
+  setHiddenMachineIds(ids: ReadonlySet<string>): void {
+    this.hiddenMachineIds = new Set(ids)
+    if (this.discoveredRemotes.length) {
+      this.replaceDiscoveredRemotes(new Map(this.discoveredRemotes.map(remote => [remote.id, remote])))
+    }
+  }
+
+  getCurrentMachines(): { fleet: FleetSummary; machines: MachineMetrics[] } {
     const machines = this.getOrderedMachines()
     return {
       fleet: this.buildFleetSummary(machines),
@@ -500,7 +513,8 @@ export class MachineCollector {
       if (cfg.mode === 'http' && typeof cfg.target === 'string') targets.add(normalizePeerBaseUrl(cfg.target))
     }
     return this.lanCandidates.filter(({ linkedDeviceId, target }) =>
-      !linked.has(linkedDeviceId) && !linked.has(linkedDeviceId.slice('env:'.length)) && !targets.has(target)
+      !this.hiddenMachineIds.has(linkedDeviceId) && !linked.has(linkedDeviceId) &&
+      !linked.has(linkedDeviceId.slice('env:'.length)) && !targets.has(target)
     )
   }
 
@@ -821,6 +835,10 @@ export class MachineCollector {
   }
 
   private replaceDiscoveredRemotes(remotes: Map<string, DiscoveredRemoteMachine>): void {
+    // Explicit probe configurations always take precedence over a hidden discovery.
+    for (const [id, remote] of remotes) {
+      if (!remote.customConfigId && remote.kind !== 'custom' && this.hiddenMachineIds.has(id)) remotes.delete(id)
+    }
     // Do not carry an old host's last success, history or I/O counters over to
     // the replacement when editing a binding or switching probe mode.
     for (const previous of this.discoveredRemotes) {
@@ -1308,17 +1326,18 @@ export class MachineCollector {
 
     const timeoutMs = this.getRemoteTimeoutMs()
     try {
+      let metrics: MachineMetrics
       if (remote.probeMode === 'ssh' || remote.probeMode === 'wsl') {
-        const metrics = await this.probePosixHost(remote, hist, now, timeoutMs)
-        this.machineCache.set(remote.id, metrics)
+        metrics = await this.probePosixHost(remote, hist, now, timeoutMs)
       } else if (remote.probeMode === 'http') {
-        const metrics = await this.probeHttpPeer(remote, hist, now, timeoutMs)
-        this.machineCache.set(remote.id, metrics)
-      } else if (remote.probeMode === 'orca-env') {
-        const metrics = await this.probeOrcaEnvironment(remote, hist, now, timeoutMs)
-        this.machineCache.set(remote.id, metrics)
+        metrics = await this.probeHttpPeer(remote, hist, now, timeoutMs)
+      } else {
+        metrics = await this.probeOrcaEnvironment(remote, hist, now, timeoutMs)
       }
+      // Hidden or replaced while awaiting the probe. Discard late results.
+      if (this.histories.get(remote.id) === hist) this.machineCache.set(remote.id, metrics)
     } catch (err) {
+      if (this.histories.get(remote.id) !== hist) return
       const prev = this.machineCache.get(remote.id)
       const msg = err instanceof Error ? err.message : String(err)
       this.machineCache.set(remote.id, {
@@ -1510,10 +1529,12 @@ export class MachineCollector {
       }
     }
 
-    this.prevNetCounters.set(remote.id, { timestamp: now, rxBytes: rxTotal, txBytes: txTotal })
-    this.prevDiskCounters.set(remote.id, { timestamp: now, diskMb, diskXfrs })
-    if (curCpuTotal !== undefined && curCpuUser !== undefined && curCpuSys !== undefined) {
-      this.prevRemoteCpu.set(remote.id, { cpuUser: curCpuUser, cpuSys: curCpuSys, cpuTotal: curCpuTotal })
+    if (this.histories.get(remote.id) === hist) {
+      this.prevNetCounters.set(remote.id, { timestamp: now, rxBytes: rxTotal, txBytes: txTotal })
+      this.prevDiskCounters.set(remote.id, { timestamp: now, diskMb, diskXfrs })
+      if (curCpuTotal !== undefined && curCpuUser !== undefined && curCpuSys !== undefined) {
+        this.prevRemoteCpu.set(remote.id, { cpuUser: curCpuUser, cpuSys: curCpuSys, cpuTotal: curCpuTotal })
+      }
     }
 
     pushHistory(hist, now, cpuUsage, mem.usagePercent, rxBps, txBps, ioBps)

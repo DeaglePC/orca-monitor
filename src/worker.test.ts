@@ -278,6 +278,64 @@ test('worker answers snapshot, custom machine CRUD, CSV export, and events with 
   }
 })
 
+test('the viewer remembers hidden discoveries across reloads and restores just the selected ID', async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'pulse-visibility-'))
+  const cli = new TestCli({
+    'host list --json': { hosts: [{ id: 'ssh-mm', kind: 'ssh', name: 'mm', sshHost: '-offline' }] },
+    'environment list --json': { environments: [{ id: 'mac', name: 'MacMini' }] },
+    '--environment mac diagnostics memory --json': { app: { memory: 1024 } }
+  })
+  const host = mockHost({
+    settings: { remoteProbeEnabled: true },
+    storage: { hiddenMachines: [null, { id: 'local', name: 'Bad', kind: 'ssh' }, { id: 'wrong', kind: 'custom' }] }
+  })
+  const mount = () => {
+    workerModule.setWorkerDepsForTest({
+      disablePolling: true,
+      tokenCollector: new TokenCollector({ orcaDataDir: base, homeDir: base }),
+      machineCollector: new MachineCollector({ orcaDataDir: base, cliRunner: cli, isRemoteProbeEnabled: () => true })
+    })
+    return mountWorker(workerModule, { host })
+  }
+  let worker = await mount()
+  try {
+    const first = await worker.request('monitor.getSnapshot', {})
+    assert.deepEqual(first.hiddenMachines, [])
+    assert.equal(first.fleet.totalMachines, 3)
+    for (const id of ['local', 'missing']) {
+      await assert.rejects(() => worker.request('monitor.setMachineHidden', { id, hidden: true }), /automatically discovered/)
+    }
+    await Promise.all(['ssh-mm', 'env:mac'].map(id => worker.request('monitor.setMachineHidden', { id, hidden: true })))
+    const hidden = [
+      { id: 'ssh-mm', name: 'mm', kind: 'ssh' },
+      { id: 'env:mac', name: 'MacMini', kind: 'environment' }
+    ]
+    assert.deepEqual(host.data().storage.hiddenMachines, hidden)
+    const tick = await worker.request('monitor.getTick', { source: 'missing' })
+    assert.deepEqual(tick.hiddenMachines, hidden)
+    assert.deepEqual(tick.machines.map(m => m.id), ['local'])
+    assert.equal(tick.fleet.totalMachines, 1)
+    assert.ok(!(await worker.request('monitor.exportCsv', { kind: 'machines' })).csv.includes('MacMini'))
+
+    await worker.deactivate()
+    worker = await mount()
+    const reloaded = await worker.request('monitor.getSnapshot', { forceRefresh: true })
+    assert.deepEqual(reloaded.hiddenMachines, hidden)
+    assert.deepEqual(reloaded.machines.map(m => m.id), ['local'])
+    assert.equal(cli.commands.filter(cmd => cmd.startsWith('--environment')).length, 1)
+    await worker.request('monitor.setMachineHidden', { id: 'env:mac', hidden: false })
+    const restored = await worker.request('monitor.getTick', {})
+    assert.deepEqual(restored.hiddenMachines, [hidden[0]])
+    assert.deepEqual(restored.machines.map(m => m.id), ['local', 'env:mac'])
+    assert.equal(restored.fleet.totalMachines, 2)
+    assert.equal(host.data().storage.customMachines, undefined)
+    assert.deepEqual(worker.refusals, [])
+  } finally {
+    await worker.deactivate()
+    await fs.rm(base, { recursive: true, force: true })
+  }
+})
+
 test('panel i18n covers all 8 languages with identical keys and follows Orca BCP-47 locales', async () => {
   const srcDir = path.dirname(fileURLToPath(import.meta.url))
   const panelJs = await fs.readFile(path.join(srcDir, 'panel.js'), 'utf8')
@@ -371,6 +429,11 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
       deleteCustomMachine: async () => {
         throw new Error('not used')
       },
+      setMachineHidden: async (id, hidden) => {
+        assert.equal(id, 'env:mac')
+        assert.equal(hidden, false)
+        return { ok: true }
+      },
       probeMachinesNow: async () => ({ ok: true, generatedAt: Date.now() }),
       openWorkspace: async () => ({ ok: false }),
       exportCsv: async () => ({ filename: 'x.csv', csv: '' }),
@@ -461,6 +524,7 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     }
     await rpc('monitor.setPreferences', { theme: 'light', machineIssuesFirst: true, nested: { ignore: true } })
     assert.deepEqual((await rpc('monitor.getPreferences', {})).output, { theme: 'light', machineIssuesFirst: true })
+    assert.deepEqual((await rpc('monitor.setMachineHidden', { id: 'env:mac', hidden: false })).output, { ok: true })
     const blocked = new WideDashboardServer({} as import('./wide-server').WideServerHandlers, '127.0.0.1')
     await blocked.syncPeerTelemetryServer(true, peerPort, peerToken)
     assert.equal(blocked.getPeerServerPort(), 0)

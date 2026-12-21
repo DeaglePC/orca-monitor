@@ -44,6 +44,10 @@ declare module 'orca' {
       input: { id: string }
       output: { ok: true; machines: CustomMachineConfig[] }
     }
+    'monitor.setMachineHidden': {
+      input: { id: string; hidden: boolean }
+      output: { ok: true }
+    }
     'monitor.probeMachinesNow': {
       input: Record<string, never> | undefined
       output: { ok: true; generatedAt: number }

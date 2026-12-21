@@ -35,6 +35,7 @@ export interface WideServerHandlers {
     linkedDeviceId?: string | null
   }): Promise<{ ok: true; machine: CustomMachineConfig; machines: CustomMachineConfig[] }>
   deleteCustomMachine(id: string): Promise<{ ok: true; machines: CustomMachineConfig[] }>
+  setMachineHidden(id: string, hidden: boolean): Promise<{ ok: true }>
   probeMachinesNow(): Promise<{ ok: true; generatedAt: number }>
   openWorkspace(workspaceId: string, sessionId?: string): Promise<{ ok: boolean; focused?: boolean; message?: string }>
   exportCsv(opts: CsvQuery): Promise<{ filename: string; csv: string }>
@@ -349,6 +350,9 @@ export class WideDashboardServer {
           )
         } else if (name === 'monitor.deleteCustomMachine') {
           output = await this.handlers.deleteCustomMachine(String(input?.id || ''))
+        } else if (name === 'monitor.setMachineHidden') {
+          if (typeof input?.id !== 'string' || typeof input.hidden !== 'boolean') throw new Error('Invalid machine visibility')
+          output = await this.handlers.setMachineHidden(input.id, input.hidden)
         } else if (name === 'monitor.probeMachinesNow') {
           output = await this.handlers.probeMachinesNow()
         } else if (name === 'monitor.openWorkspace') {

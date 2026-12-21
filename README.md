@@ -292,6 +292,8 @@ Once installed, open the **Pulse Monitor for Orca** panel from Orca's right side
 
 Choose cards or a compact list. **Issues first** prioritizes devices that need attention. Process-only readings are labeled separately and excluded from whole-host resource totals. Test SSH or LAN before saving. If a peer disconnects, the dashboard keeps the loaded history and clears its live speed.
 
+Choose **Hide** on an automatically discovered machine with no saved probe to stop probing it and exclude it from this viewer's list and totals. The choice survives refreshes and restarts. Orca pairings and host settings stay intact. To resume monitoring, expand **Hidden machines** above the list and choose **Restore** for that machine.
+
 **As of v1.6.3, remote discovery and probes are off by default.** To monitor other machines, open *Settings → Plugins → Pulse Monitor for Orca* on the viewer and enable **Probe Remote Machines**. This lets Pulse Monitor periodically query the hosts and environments configured in Orca and any saved HTTP peers. Local monitoring works with this setting off. Sharing this machine on the LAN has a separate switch.
 
 1. **Local Machine** — no setup required on macOS, Linux or Windows. The plugin uses `orca diagnostics memory` for Orca and worktree memory usage.

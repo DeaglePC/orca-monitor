@@ -2524,6 +2524,29 @@ body.is-wide .footer-bar {
 }
 .machine-sort { gap: 5px; cursor: pointer; }
 .machine-sort input { accent-color: var(--action-bg); margin: 0; }
+.hidden-machines {
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.hidden-machines summary { cursor: pointer; width: fit-content; padding-block: 3px; }
+.hidden-machines summary:hover { color: var(--text-1); }
+.hidden-machine-list {
+  margin-top: 6px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+.hidden-machine-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 10px;
+}
+.hidden-machine-row + .hidden-machine-row { border-top: 1px solid var(--border); }
+.hidden-machine-row bdi { overflow-wrap: anywhere; color: var(--text-1); font-weight: 600; }
+.hidden-machine-row button { margin-left: auto; color: var(--action-text); }
 .machine-card { container-type: inline-size; }
 .machines-grid:not(.is-list) .machine-card.is-offline:nth-child(odd):not(:has(+ .is-offline)) { grid-column: 1 / -1; }
 .machines-grid:not(.is-list):not(:has(> .is-offline)) .machine-card:last-child:nth-child(odd) { grid-column: 1 / -1; }

@@ -147,6 +147,75 @@ module.exports = async (browser, panel) => {
   assert.match(await activeText('[data-machine-id=build] .machine-feedback'), /重新配对/)
   await page.click('#exportBtn')
   assert.deepEqual(await last('exportCsv'),{kind:'machines'})
+
+  // Auto-discovered entries have a reversible action, separate from deleting a saved probe.
+  await page.evaluate(() => {
+    const {demo} = window
+    const peer = demo.machines.find(m => m.kind === 'paired')
+    const all = demo.machines.concat(
+      {...peer, id:'ssh-mm', name:'mm', kind:'ssh', status:'offline', probeMode:'ssh', probeTarget:'mm'},
+      {...peer, id:'env:mini', name:'MacMini <img src=x>', kind:'environment', status:'degraded', probeMode:'orca-env'},
+      {...peer, id:'wsl:linux', name:'Linux', kind:'wsl', status:'offline', probeMode:'wsl'}
+    )
+    const hidden = new Set()
+    const update = () => {
+      demo.machines = all.filter(m => !hidden.has(m.id))
+      demo.hiddenMachines = all.filter(m => hidden.has(m.id)).map(({id,name,kind}) => ({id,name,kind}))
+      demo.fleet.totalMachines = demo.machines.length
+      demo.fleet.onlineMachines = demo.machines.filter(m => ['online','degraded'].includes(m.status)).length
+    }
+    update()
+    const request = window.orca.plugin.request
+    window.orca.plugin.request = async (name, args) => {
+      if (name !== 'monitor.setMachineHidden') return request(name, args)
+      window.calls.push({name, args})
+      if (args.hidden) hidden.add(args.id)
+      else hidden.delete(args.id)
+      update()
+      return {ok:true}
+    }
+  })
+  await page.click('#refreshBtn')
+  await ready()
+  assert.equal(await $('#hiddenMachines').isVisible(), false)
+  assert.deepEqual(await $('[data-hide-machine]').evaluateAll(nodes => nodes.map(n => n.dataset.hideMachine).sort()),
+    ['ci', 'env:mini', 'ssh-mm', 'wsl:linux'])
+  await page.click('[data-machine-layout=cards]')
+  await page.click('[data-hide-machine="ssh-mm"]')
+  assert.deepEqual(await last('setMachineHidden'), {id:'ssh-mm', hidden:true})
+  assert.equal(await $('[data-machine-id="ssh-mm"]').count(), 0)
+  await page.click('[data-machine-layout=list]')
+  await page.click('[data-connect-lan="env:mini"]')
+  await lan('connect').waitFor()
+  await page.click('[data-hide-machine="env:mini"]')
+  assert.deepEqual(await last('setMachineHidden'), {id:'env:mini', hidden:true})
+  assert.equal(await lan('connect').count(), 0)
+  await page.click('#probeNowBtn')
+  await $('#probeNowBtn:enabled').waitFor()
+  assert.equal(await $('[data-machine-id="ssh-mm"], [data-machine-id="env:mini"]').count(), 0)
+  assert.equal(await activeText('#fleetOnline'), '3 / 5')
+  assert.match(await activeText('#fleetCoresSub'), /· 2 已配对$/)
+  if (!await $('#hiddenMachines[open]').count()) await page.click('#hiddenMachines summary')
+  assert.equal(await $('[data-restore-machine]').count(), 2)
+  assert.match(await activeText('#hiddenMachines'), /MacMini <img src=x>/)
+  assert.equal(await $('#hiddenMachines img').count(), 0)
+  assert.ok(await $('#hiddenMachines').evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  await page.click('[data-restore-machine="env:mini"]')
+  assert.deepEqual(await last('setMachineHidden'), {id:'env:mini', hidden:false})
+  assert.equal(await $('[data-machine-id="env:mini"]').count(), 1)
+  assert.equal(await $('[data-machine-id="ssh-mm"]').count(), 0)
+  await page.click('[data-restore-machine="ssh-mm"]')
+  assert.equal(await $('[data-machine-id="ssh-mm"]').count(), 1)
+  assert.equal(await $('#hiddenMachines').isVisible(), false)
+  assert.equal(await last('deleteCustomMachine'), undefined)
+  // A change made in the other panel must also arrive through the live tick.
+  await page.evaluate(async () => {
+    const query = window.calls.findLast(c => c.name === 'monitor.getSnapshot').args
+    await window.orca.plugin.request('monitor.setMachineHidden', {id:'ci', hidden:true})
+    window.listeners['monitor.tick'](window.makeSnapshot(query))
+  })
+  assert.equal(await $('[data-machine-id=ci]').count(), 0)
+  assert.equal(await $('#hiddenMachines').isVisible(), true)
   await page.click('[data-view=tokens]')
   await page.reload()
   await $('.rank-row').first().waitFor()
@@ -288,5 +357,5 @@ module.exports = async (browser, panel) => {
     assert.deepEqual(problems,[],lang)
     await p.close()
   }
-  console.log('Panel checks passed · filters, independent ticks, LAN pairing, export, recovery, drilldown, preferences, eight locales')
+  console.log('Panel checks passed · filters, independent ticks, LAN pairing, machine visibility, export, recovery, drilldown, preferences, eight locales')
 }

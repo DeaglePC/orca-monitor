@@ -19,6 +19,7 @@ import type {
   CurrencyCode,
   CustomMachineConfig,
   DashboardSnapshot,
+  HiddenMachine,
   LiveTickPayload,
   MonitorSettingsSnapshot,
   PeerTokenSnapshot,
@@ -29,6 +30,7 @@ import type {
 import { WideDashboardServer } from './wide-server'
 
 const STORAGE_CUSTOM_MACHINES = 'customMachines'
+const STORAGE_HIDDEN_MACHINES = 'hiddenMachines'
 const STORAGE_PEER_TOKEN = 'peerTelemetryToken'
 
 export interface WorkerDepsOverride {
@@ -96,6 +98,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
   let orcaCliOverride = ''
   let customMachines: CustomMachineConfig[] = []
+  let hiddenMachines: HiddenMachine[] = []
+  let visibilityWrites = Promise.resolve()
   // A snapshot/export reads a single immutable query. Only the sidebar chooses the
   // default push stream. Other views can request a tick for their own query.
   let sidebarQuery: DashboardQuery = {}
@@ -121,25 +125,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       getLocalActiveAgents: () => tokenCollector.getActiveAgentsCount()
     })
 
-  let latestMachines = {
-    fleet: {
-      totalMachines: 0,
-      onlineMachines: 0,
-      fullMetricsMachines: 0,
-      pairedOnlyMachines: 0,
-      totalCpuCores: 0,
-      avgCpuPercent: 0,
-      totalMemBytes: 0,
-      usedMemBytes: 0,
-      memPercent: 0,
-      totalDiskBytes: 0,
-      usedDiskBytes: 0,
-      diskPercent: 0,
-      totalNetRxBps: 0,
-      totalNetTxBps: 0
-    },
-    machines: [] as DashboardSnapshot['machines']
-  }
+  let latestMachines = machineCollector.getCurrentMachines()
 
   const pairing = new LanPairing({
     storage: orca.storage,
@@ -158,6 +144,27 @@ export default function activate(orca: OrcaWorkerApi): void {
       await saveCustomMachine({ ...peer, mode: 'http' }, true)
     }
   })
+
+  function applyHiddenMachines(entries: HiddenMachine[]): void {
+    hiddenMachines = entries
+    machineCollector.setHiddenMachineIds(new Set(entries.map(m => m.id)))
+    latestMachines = machineCollector.getCurrentMachines()
+  }
+
+  async function loadHiddenMachines(): Promise<void> {
+    const saved = await orca.storage.get(STORAGE_HIDDEN_MACHINES)
+    if (!Array.isArray(saved)) return
+    const entries = new Map<string, HiddenMachine>()
+    for (const row of saved) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue
+      const { id, name, kind } = row
+      if (typeof id !== 'string' || !id || id === 'local' || typeof name !== 'string') continue
+      if (kind === 'ssh' || kind === 'wsl' || kind === 'environment' || kind === 'paired') {
+        entries.set(id, { id, name, kind })
+      }
+    }
+    applyHiddenMachines([...entries.values()])
+  }
 
   async function loadSettingsAndStorage(): Promise<void> {
     try {
@@ -315,6 +322,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return {
         ...context,
         ...latestMachines,
+        hiddenMachines,
         generatedAt: data.generatedAt || Date.now(),
         sourceError: null,
         // Budgets are always local, machine-wide calendar totals. Never include
@@ -343,6 +351,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return {
         ...context,
         ...latestMachines,
+        hiddenMachines,
         generatedAt: Date.now(),
         sourceError: sourceError(err),
         focusDate: opts.focusDate ?? null,
@@ -367,6 +376,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return {
         ...context,
         ...latestMachines,
+        hiddenMachines,
         sourceError: null,
         generatedAt: data.generatedAt || Date.now(),
         summary: data.summary,
@@ -383,6 +393,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return {
         ...context,
         ...latestMachines,
+        hiddenMachines,
         sourceError: sourceError(err),
         generatedAt,
         summary: emptyTokenSummary(),
@@ -463,6 +474,29 @@ export default function activate(orca: OrcaWorkerApi): void {
       sidebarQuery = { ...sidebarQuery, source: 'local', agent: 'all', focusDate: null }
     }
     return { ok: true, machines: customMachines.slice() }
+  }
+
+  // The sidebar and wide dashboard share one list. Serialize read-modify-write
+  // operations so two quick clicks cannot overwrite each other.
+  async function setMachineHidden(id: string, hidden: boolean): Promise<{ ok: true }> {
+    if (!id || typeof id !== 'string' || typeof hidden !== 'boolean') throw new Error('Invalid machine visibility')
+    const write = visibilityWrites.then(async () => {
+      if (hiddenMachines.some(m => m.id === id) === hidden) return
+      const updated = hiddenMachines.filter(m => m.id !== id)
+      if (hidden) {
+        const m = latestMachines.machines.find(machine => machine.id === id)
+        if (!m || m.kind === 'local' || m.kind === 'custom' || m.customConfigId) {
+          throw new Error('Only automatically discovered machines can be hidden')
+        }
+        updated.push({ id, name: m.name, kind: m.kind })
+      }
+      await orca.storage.set(STORAGE_HIDDEN_MACHINES, updated)
+      applyHiddenMachines(updated)
+      if (!hidden && settings.remoteProbeEnabled) latestMachines = await machineCollector.sampleAll(true)
+    })
+    visibilityWrites = write.catch(() => {})
+    await write
+    return { ok: true }
   }
 
   async function openWorkspace(workspaceId: string, sessionId?: string): Promise<{ ok: boolean; focused?: boolean; message?: string }> {
@@ -607,6 +641,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     getBotAvatars: (opts) => getBotAvatarsForSource(opts),
     saveCustomMachine,
     deleteCustomMachine,
+    setMachineHidden,
     probeMachinesNow: async () => {
       latestMachines = await machineCollector.sampleAll(true)
       return { ok: true as const, generatedAt: Date.now() }
@@ -644,13 +679,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (tickInFlight || disposed) return
     tickInFlight = true
     try {
-      const [speedPoint, machineRes] = await Promise.all([
+      const [speedPoint] = await Promise.all([
         tokenCollector.sampleLiveSpeed(),
         machineCollector.sampleAll(false)
       ])
-      latestMachines = machineRes
       if (disposed) return
-      const messages = alerts.evaluate(machineRes.machines, () => tokenCollector.getAlertUsage())
+      // Visibility may change while the token sample is still in flight.
+      latestMachines = machineCollector.getCurrentMachines()
+      const messages = alerts.evaluate(latestMachines.machines, () => tokenCollector.getAlertUsage())
       if (messages.length) {
         void orca.host.call('notifications.show', {
           title: 'Pulse Monitor for Orca',
@@ -721,6 +757,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   // initial snapshot never stalls waiting behind an extra startup tick.
   const ready = Promise.all([
     loadSettingsAndStorage(),
+    loadHiddenMachines().catch(() => orca.log('Could not load hidden machines')),
     pairing.restore().catch(() => orca.log('Could not load approved LAN viewers'))
   ]).then(() => {
     if (!testDepsOverride?.disablePolling) {
@@ -774,6 +811,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('monitor.deleteCustomMachine', async (input) => {
     await ready
     return deleteCustomMachine(input.id)
+  })
+
+  orca.panels.handle('monitor.setMachineHidden', async (input) => {
+    await ready
+    return setMachineHidden(input.id, input.hidden)
   })
 
   orca.panels.handle('monitor.probeMachinesNow', async () => {

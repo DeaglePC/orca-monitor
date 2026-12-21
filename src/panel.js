@@ -1427,6 +1427,10 @@
     heatWeeks: ['weeks', '周', '週', '週間', '주', 'Wochen', 'semaines', 'semanas'],
     pp: ['pp', '个百分点', '個百分點', 'pt', '%p', 'Pkt.', 'pts', 'pp'],
     shortMachines: ['Hosts', '机器', '機器', 'マシン', '기기', 'Hosts', 'Hôtes', 'Equipos'],
+    hideMachine: ['Hide', '隐藏', '隱藏', '非表示', '숨기기', 'Ausblenden', 'Masquer', 'Ocultar'],
+    hideMachineHint: ['Hide and stop probing on this viewer. Orca connections are kept.', '在本机隐藏并停止探测，保留 Orca 配对和主机配置。', '在本機隱藏並停止探測，保留 Orca 配對和主機設定。', 'この端末で非表示にし、監視を停止します。Orca の接続設定は保持されます。', '이 기기에서 숨기고 모니터링을 중지합니다. Orca 연결은 유지됩니다.', 'Auf diesem Gerät ausblenden und Überwachung stoppen. Orca-Verbindungen bleiben erhalten.', 'Masquer et arrêter la surveillance sur cet appareil. Les connexions Orca sont conservées.', 'Ocultar y dejar de supervisar en este equipo. Se mantienen las conexiones de Orca.'],
+    hiddenMachines: ['Hidden machines', '已隐藏的机器', '已隱藏的機器', '非表示のマシン', '숨긴 기기', 'Ausgeblendete Geräte', 'Machines masquées', 'Equipos ocultos'],
+    restoreMachine: ['Restore', '恢复', '還原', '再表示', '다시 표시', 'Einblenden', 'Rétablir', 'Restaurar'],
     lanFind: ['Find on LAN', '发现局域网', '搜尋區域網路', 'LAN を検索', 'LAN 검색', 'Im LAN suchen', 'Chercher sur le réseau', 'Buscar en la red'],
     lanFinding: ['Searching…', '正在搜索…', '正在搜尋…', '検索中…', '검색 중…', 'Suche läuft…', 'Recherche…', 'Buscando…'],
     lanOpen: ['Allow pairing', '允许配对', '允許配對', 'ペアリングを許可', '페어링 허용', 'Kopplung erlauben', 'Autoriser le jumelage', 'Permitir vinculación'],
@@ -1970,7 +1974,9 @@
   function acceptSnapshot(snap) {
     if (snap.sourceError && matchesSelection(state.snapshot) && !state.noHistory) {
       // Preserve history during temporary outages, but never present old rates as live.
-      Object.assign(state.snapshot, { machines: snap.machines, fleet: snap.fleet, tokenSources: snap.tokenSources });
+      Object.assign(state.snapshot, {
+        machines: snap.machines, hiddenMachines: snap.hiddenMachines, fleet: snap.fleet, tokenSources: snap.tokenSources
+      });
       markStale(snap.sourceError);
       return;
     }
@@ -2084,6 +2090,7 @@
     if (!snap || state.loading || !matchesSelection(snap)) return;
     if (tick.fleet) snap.fleet = tick.fleet;
     if (tick.machines) snap.machines = tick.machines;
+    if (tick.hiddenMachines) snap.hiddenMachines = tick.hiddenMachines;
     if (!matchesSelection(tick)) {
       if (state.view === 'machines') renderMachines();
       void requestOwnTick();
@@ -3794,6 +3801,12 @@
     const el = $('lanPairing');
     el.classList.toggle('is-hidden', !lan.active);
     if (!lan.active) return;
+    // A discovery list may still be open when either dashboard hides a machine.
+    if (lan.candidates && state.snapshot.hiddenMachines?.length) {
+      const hidden = new Set(state.snapshot.hiddenMachines.map(m => m.id));
+      lan.candidates = hidden.has(lan.linkedDeviceId) ? null
+        : lan.candidates.filter(peer => !hidden.has(peer.linkedDeviceId));
+    }
     const settings = state.snapshot.settings;
     const host = settings.peerTelemetryReady;
     const open = host && lan.openUntil > Date.now();
@@ -3923,6 +3936,36 @@
     }
   });
 
+  function machineKindLabel(m) {
+    return {
+      local: t('kindLocal'),
+      ssh: 'SSH',
+      wsl: 'WSL',
+      environment: t('kindOrcaEnv'),
+      paired: t('kindPaired'),
+      custom: m.probeMode === 'http' ? t('kindLanPeer') : 'SSH'
+    }[m.kind] || m.kind;
+  }
+
+  let hiddenMachineMarkup = '';
+  function renderHiddenMachines(entries) {
+    const el = $('hiddenMachines');
+    el.classList.toggle('is-hidden', !entries.length);
+    if (!entries.length) el.open = false;
+    el.querySelector('summary').textContent = `${t('hiddenMachines')} (${entries.length})`;
+    const html = entries.map(m => `
+      <div class="hidden-machine-row">
+        <bdi title="${escHtml(m.id)}">${escHtml(m.name)}</bdi>
+        <span class="tag-pill">${escHtml(machineKindLabel(m))}</span>
+        <button type="button" class="pill-btn is-compact" data-restore-machine="${escHtml(m.id)}"
+          aria-label="${escHtml(t('restoreMachine'))} ${escHtml(m.name)}">${escHtml(t('restoreMachine'))}</button>
+      </div>`).join('');
+    if (hiddenMachineMarkup !== html) {
+      el.querySelector('.hidden-machine-list').innerHTML = html;
+      hiddenMachineMarkup = html;
+    }
+  }
+
   function renderMachines() {
     const snap = state.snapshot;
     if (!snap) return;
@@ -3940,6 +3983,7 @@
     $('fleetNet').textContent = full ? `↓ ${fmtBytesRate(f.totalNetRxBps)}` : '—';
     $('fleetNetSub').textContent = full ? `↑ ${fmtBytesRate(f.totalNetTxBps)}` : '—';
     renderPeerBanner(snap.settings, machines.find((m) => m.kind === 'local'));
+    renderHiddenMachines(snap.hiddenMachines || []);
     syncLanPairing();
 
     const grid = $('machinesGrid');
@@ -4019,14 +4063,6 @@
       offline: { cls: 'is-offline', label: t('statusOffline') }
     };
     const st = statusMap[m.status] || statusMap.offline;
-    const kindLabels = {
-      local: t('kindLocal'),
-      ssh: 'SSH',
-      wsl: 'WSL',
-      environment: t('kindOrcaEnv'),
-      paired: t('kindPaired'),
-      custom: m.probeMode === 'http' ? t('kindLanPeer') : 'SSH'
-    };
 
     const specParts = [
       m.platform,
@@ -4051,7 +4087,7 @@
     card.querySelector('.machine-ident').innerHTML = `
       <div class="machine-title-row">
         <span class="machine-name">${escHtml(m.name)}</span>
-        <span class="tag-pill">${escHtml(kindLabels[m.kind] || m.kind)}</span>
+        <span class="tag-pill">${escHtml(machineKindLabel(m))}</span>
         <span class="status-badge ${st.cls}">${escHtml(st.label)}</span>
         ${stale ? `<span class="status-badge is-degraded">${escHtml(machineText('stale'))}</span>` : ''}
       </div>
@@ -4063,7 +4099,8 @@
     const btn = (action, label) =>
       `<button type="button" class="pill-btn" data-${action}="${escHtml(m.id)}">${escHtml(label)}</button>`;
     const actions = card.querySelector('.machine-head-actions');
-    const actionKey = JSON.stringify([compact, m.status, m.probeMode, m.customConfigId, signed, canPair, getLang()]);
+    const canHide = !m.customConfigId && m.kind !== 'local' && m.kind !== 'custom';
+    const actionKey = JSON.stringify([compact, m.name, m.status, m.probeMode, m.customConfigId, signed, canPair, canHide, getLang()]);
     if (actions.dataset.key !== actionKey) {
       actions.dataset.key = actionKey;
       actions.innerHTML = [
@@ -4072,6 +4109,8 @@
         canTest && btn('machine-test', machineText('test')),
         canPair && btn('connect-lan', t('lanConnect')),
         m.kind !== 'local' && !signed && btn('bind-machine', t(m.customConfigId || canTest ? 'editProbe' : 'bindProbe')),
+        canHide && `<button type="button" class="pill-btn" data-hide-machine="${escHtml(m.id)}"
+          aria-label="${escHtml(t('hideMachine'))} ${escHtml(m.name)}" title="${escHtml(t('hideMachineHint'))}">${escHtml(t('hideMachine'))}</button>`,
         m.customConfigId && `<button type="button" class="pill-btn" data-delete-custom="${escHtml(m.customConfigId)}">${escHtml(t('remove'))}</button>`
       ].filter(Boolean).join('');
     }
@@ -4642,6 +4681,24 @@
     renderMachines();
   });
 
+  async function setMachineHidden(btn, id, hidden) {
+    btn.disabled = true;
+    try {
+      await bridge.request('monitor.setMachineHidden', { id, hidden });
+      if (hidden && $('mfLinkedDeviceId').value === id) closeMachineForm();
+      await loadSnapshot(false);
+    } catch (err) {
+      showToast(err.message || String(err));
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  $('hiddenMachines').addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-restore-machine]');
+    if (btn) void setMachineHidden(btn, btn.dataset.restoreMachine, false);
+  });
+
   $('machinesGrid').addEventListener('click', async (ev) => {
     const btn = ev.target.closest('button');
     const id = btn?.closest('[data-machine-id]')?.dataset.machineId;
@@ -4681,6 +4738,8 @@
           renderMachines();
         }
       }, 12000);
+    } else if (d.hideMachine) {
+      await setMachineHidden(btn, id, true);
     } else if (d.deleteCustom && !deletingMachine) {
       pendingRemoval = d.deleteCustom;
       renderMachines();
