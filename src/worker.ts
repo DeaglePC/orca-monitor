@@ -4,10 +4,12 @@
 import * as crypto from 'node:crypto'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { BotAvatarLoader } from './avatar-loader'
+import { aggregateAllSources, mergeLiveTicks, type AggregatableSource } from './aggregator'
 import { AlertMonitor } from './alerts'
 import { isValidProbeTarget, MachineCollector } from './machine-collector'
 import { OrcaCliRunner } from './orca-paths'
 import { normalizePeerBaseUrl, PeerRequestError, RemotePeerTokenClient } from './peer-client'
+import { RemoteCacheStore } from './remote-cache'
 import { LanIdentity } from './lan-auth'
 import { LanPairing } from './lan-pairing'
 import './protocol'
@@ -32,6 +34,7 @@ import { WideDashboardServer } from './wide-server'
 const STORAGE_CUSTOM_MACHINES = 'customMachines'
 const STORAGE_HIDDEN_MACHINES = 'hiddenMachines'
 const STORAGE_PEER_TOKEN = 'peerTelemetryToken'
+const SOURCE_ALL = 'all'
 
 export interface WorkerDepsOverride {
   tokenCollector?: TokenCollector
@@ -113,6 +116,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const tokenCollector = testDepsOverride?.tokenCollector ?? new TokenCollector({ orca })
   const avatarLoader = testDepsOverride?.avatarLoader ?? new BotAvatarLoader()
   const remoteTokenClient = new RemotePeerTokenClient()
+  const remoteCache = new RemoteCacheStore(orca.storage)
   const identity = new LanIdentity(orca.secrets)
   const machineCollector =
     testDepsOverride?.machineCollector ??
@@ -122,7 +126,11 @@ export default function activate(orca: OrcaWorkerApi): void {
       getCustomMachines: () => customMachines,
       isRemoteProbeEnabled: () => settings.remoteProbeEnabled,
       getRemoteTimeoutMs: () => settings.remoteProbeTimeoutSec * 1000,
-      getLocalActiveAgents: () => tokenCollector.getActiveAgentsCount()
+      getLocalActiveAgents: () => tokenCollector.getActiveAgentsCount(),
+      getPersistedMachine: (id) => remoteCache.getCachedMachine(id),
+      onMachineSampled: (id, metrics, syncedAt) => {
+        void remoteCache.saveMachine(id, metrics, syncedAt).catch(() => {})
+      }
     })
 
   let latestMachines = machineCollector.getCurrentMachines()
@@ -289,11 +297,150 @@ export default function activate(orca: OrcaWorkerApi): void {
     return `${code}:${err instanceof Error ? err.message : String(err)}`
   }
 
+  function enrichedTokenSources(): DashboardSnapshot['tokenSources'] {
+    return machineCollector.getTokenSources().map((s) => {
+      if (s.kind === 'local') return s
+      return {
+        ...s,
+        lastSyncedAt: remoteCache.getPeerLastSyncedAt(s.id),
+        hasCachedData: remoteCache.hasAnyTokenCache(s.id)
+      }
+    })
+  }
+
+  async function buildAllSnapshot(opts: DashboardQuery = {}): Promise<DashboardSnapshot> {
+    const range = opts.range || '7d'
+    const agent = opts.agent || 'all'
+    const focusDate = opts.focusDate ?? null
+    const cacheOnly = Boolean(opts.cacheOnly)
+
+    if (cacheOnly) {
+      if (latestMachines.machines.length === 0) {
+        latestMachines = await machineCollector.sampleCachedImmediate()
+      }
+    } else if (opts.forceRefresh || latestMachines.machines.length === 0) {
+      latestMachines = await machineCollector.sampleAll(Boolean(opts.forceRefresh))
+    }
+
+    const peers = machineCollector.getHttpPeers()
+    await remoteCache.preloadPeers(peers.map((p) => p.id))
+
+    const localData = await buildLocalPeerTokenSnapshot({
+      range,
+      agent,
+      focusDate,
+      forceRefresh: !cacheOnly && Boolean(opts.forceRefresh)
+    })
+
+    const peerSources: AggregatableSource[] = await Promise.all(
+      peers.map(async (peer): Promise<AggregatableSource> => {
+        if (cacheOnly) {
+          const cached = await remoteCache.getTokenSnapshot(peer.id, { range, agent, focusDate })
+          return {
+            id: peer.id,
+            name: peer.name,
+            state: cached ? 'cached' : 'offline',
+            lastSyncedAt: cached?.lastSyncedAt ?? remoteCache.getPeerLastSyncedAt(peer.id),
+            snapshot: cached?.snapshot ?? null
+          }
+        }
+        try {
+          const live = await remoteTokenClient.fetchTokenSnapshot(
+            peer,
+            { range, agent, focusDate, forceRefresh: opts.forceRefresh },
+            settings.remoteProbeTimeoutSec * 1000
+          )
+          const syncedAt = live.generatedAt || Date.now()
+          await remoteCache.saveTokenSnapshot(peer.id, { range, agent, focusDate }, live, syncedAt)
+          return {
+            id: peer.id,
+            name: peer.name,
+            state: 'live',
+            lastSyncedAt: syncedAt,
+            snapshot: live
+          }
+        } catch {
+          // Never wipe or overwrite existing cache on offline/timeout failures
+          const cached = await remoteCache.getTokenSnapshot(peer.id, { range, agent, focusDate })
+          return {
+            id: peer.id,
+            name: peer.name,
+            state: cached ? 'cached' : 'offline',
+            lastSyncedAt: cached?.lastSyncedAt ?? remoteCache.getPeerLastSyncedAt(peer.id),
+            snapshot: cached?.snapshot ?? null
+          }
+        }
+      })
+    )
+
+    const allSources: AggregatableSource[] = [
+      {
+        id: 'local',
+        name: machineCollector.getLocalMachineName(),
+        state: 'live',
+        lastSyncedAt: localData.generatedAt || Date.now(),
+        snapshot: localData
+      },
+      ...peerSources
+    ]
+
+    const agg = aggregateAllSources(allSources, range, focusDate)
+    const tokenSources = enrichedTokenSources()
+
+    return {
+      sourceId: SOURCE_ALL,
+      sourceName: 'All Machines',
+      sourceKind: 'all',
+      sourceError: null,
+      dataState: cacheOnly && peers.length > 0 ? 'cached' : 'live',
+      cachedAt: cacheOnly && peers.length > 0 ? Date.now() : null,
+      lastSyncedAt: agg.generatedAt,
+      aggregation: agg.aggregation,
+      range,
+      agentFilter: agent,
+      tokenSources,
+      customMachines: customMachines.slice(),
+      settings: { ...settings },
+      wideUrl: wideServer.getWideUrl({ ...opts, source: SOURCE_ALL }),
+      ...latestMachines,
+      hiddenMachines,
+      generatedAt: agg.generatedAt,
+      availableAgents: agg.availableAgents,
+      summary: agg.summary,
+      sourceToday: agg.sourceToday,
+      sourceTimeZone: agg.sourceTimeZone,
+      focusDate: agg.focusDate,
+      focusSummary: agg.focusSummary,
+      previousSummary: agg.previousSummary,
+      sessions: agg.sessions,
+      breakdown: agg.breakdown,
+      trends: agg.trends,
+      heatmap: agg.heatmap,
+      heatmapStart: agg.heatmapStart,
+      speedSeries: agg.speedSeries,
+      bots: agg.bots,
+      projects: agg.projects,
+      models: agg.models,
+      machineUsage: agg.machineUsage,
+      activeStreams: agg.activeStreams
+    }
+  }
+
   async function buildSnapshot(opts: DashboardQuery = {}, forExport = false): Promise<DashboardSnapshot> {
     const range = opts.range || '7d'
     const agent = opts.agent || 'all'
     const source = opts.source || 'local'
-    if (opts.forceRefresh || latestMachines.machines.length === 0) {
+    const cacheOnly = Boolean(opts.cacheOnly)
+
+    if (source === SOURCE_ALL) {
+      return buildAllSnapshot(opts)
+    }
+
+    if (cacheOnly) {
+      if (latestMachines.machines.length === 0) {
+        latestMachines = await machineCollector.sampleCachedImmediate()
+      }
+    } else if (opts.forceRefresh || latestMachines.machines.length === 0) {
       latestMachines = await machineCollector.sampleAll(Boolean(opts.forceRefresh))
     }
 
@@ -303,28 +450,96 @@ export default function activate(orca: OrcaWorkerApi): void {
       // sees the changed sourceId and resets its filters before rendering.
       return buildSnapshot({ source: 'local', range })
     }
+
+    await remoteCache.preloadPeers(machineCollector.getHttpPeers().map((p) => p.id))
+
     const context = {
       sourceId: source,
       sourceName: peer?.name || (source === 'local' ? machineCollector.getLocalMachineName() : source),
       sourceKind: source === 'local' ? 'local' as const : 'lan-http' as const,
       range,
       agentFilter: agent,
-      tokenSources: machineCollector.getTokenSources(),
+      tokenSources: enrichedTokenSources(),
       customMachines: customMachines.slice(),
       settings: { ...settings },
       wideUrl: wideServer.getWideUrl({ ...opts, source })
     }
+
+    // Cache-first instant path for remote peers: return stored snapshot without waiting on network.
+    if (peer && cacheOnly) {
+      const cached = await remoteCache.getTokenSnapshot(source, { range, agent, focusDate: opts.focusDate })
+      if (cached) {
+        const data = cached.snapshot
+        return {
+          ...context,
+          ...latestMachines,
+          hiddenMachines,
+          generatedAt: cached.lastSyncedAt,
+          sourceError: null,
+          dataState: 'cached',
+          cachedAt: cached.cachedAt,
+          lastSyncedAt: cached.lastSyncedAt,
+          availableAgents: data.availableAgents || [],
+          summary: data.summary,
+          sourceToday: data.sourceToday,
+          sourceTimeZone: data.sourceTimeZone,
+          focusDate: data.focusDate ?? null,
+          focusSummary: data.focusSummary ?? null,
+          previousSummary: data.previousSummary ?? null,
+          sessions: data.sessions || [],
+          breakdown: data.breakdown ?? null,
+          trends: data.trends || [],
+          heatmap: data.heatmap || [],
+          heatmapStart: data.heatmapStart ?? null,
+          speedSeries: data.speedSeries || [],
+          bots: data.bots || [],
+          projects: data.projects || [],
+          models: data.models || [],
+          activeStreams: data.activeStreams || []
+        }
+      }
+      return {
+        ...context,
+        ...latestMachines,
+        hiddenMachines,
+        generatedAt: Date.now(),
+        sourceError: null,
+        dataState: 'empty',
+        cachedAt: null,
+        lastSyncedAt: remoteCache.getPeerLastSyncedAt(source),
+        focusDate: opts.focusDate ?? null,
+        availableAgents: [],
+        summary: emptyTokenSummary(),
+        breakdown: null,
+        trends: [],
+        heatmap: [],
+        speedSeries: [],
+        bots: [],
+        projects: [],
+        models: [],
+        activeStreams: []
+      }
+    }
+
     try {
       if (source !== 'local' && !peer) throw new Error('Unknown remote machine')
       const data = peer
         ? await remoteTokenClient.fetchTokenSnapshot(peer, { range, agent, focusDate: opts.focusDate, forceRefresh: opts.forceRefresh }, settings.remoteProbeTimeoutSec * 1000)
         : await buildLocalPeerTokenSnapshot(opts)
+      const syncedAt = data.generatedAt || Date.now()
+      if (peer) {
+        await remoteCache.saveTokenSnapshot(source, { range, agent, focusDate: opts.focusDate }, data, syncedAt)
+      }
       return {
         ...context,
+        tokenSources: enrichedTokenSources(),
         ...latestMachines,
         hiddenMachines,
-        generatedAt: data.generatedAt || Date.now(),
+        generatedAt: syncedAt,
         sourceError: null,
+        dataState: 'live',
+        cachedAt: null,
+        lastSyncedAt: syncedAt,
         // Budgets are always local, machine-wide calendar totals. Never include
         // them in a peer response or calculate them from the selected range.
         ...(source === 'local' ? { budgets: alerts.budgets(() => tokenCollector.getAlertUsage()) } : {}),
@@ -348,12 +563,49 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
     } catch (err) {
       if (source === 'local') throw err
+      // Remote failed: preserve & serve persisted cached snapshot if available, never overwrite cache
+      const cached = peer
+        ? await remoteCache.getTokenSnapshot(source, { range, agent, focusDate: opts.focusDate })
+        : null
+      if (cached) {
+        const data = cached.snapshot
+        return {
+          ...context,
+          ...latestMachines,
+          hiddenMachines,
+          generatedAt: cached.lastSyncedAt,
+          sourceError: sourceError(err),
+          dataState: 'cached',
+          cachedAt: cached.cachedAt,
+          lastSyncedAt: cached.lastSyncedAt,
+          availableAgents: data.availableAgents || [],
+          summary: data.summary,
+          sourceToday: data.sourceToday,
+          sourceTimeZone: data.sourceTimeZone,
+          focusDate: data.focusDate ?? null,
+          focusSummary: data.focusSummary ?? null,
+          previousSummary: data.previousSummary ?? null,
+          sessions: data.sessions || [],
+          breakdown: data.breakdown ?? null,
+          trends: data.trends || [],
+          heatmap: data.heatmap || [],
+          heatmapStart: data.heatmapStart ?? null,
+          speedSeries: data.speedSeries || [],
+          bots: data.bots || [],
+          projects: data.projects || [],
+          models: data.models || [],
+          activeStreams: data.activeStreams || []
+        }
+      }
       return {
         ...context,
         ...latestMachines,
         hiddenMachines,
         generatedAt: Date.now(),
         sourceError: sourceError(err),
+        dataState: 'offline',
+        cachedAt: null,
+        lastSyncedAt: remoteCache.getPeerLastSyncedAt(source),
         focusDate: opts.focusDate ?? null,
         availableAgents: [], summary: emptyTokenSummary(), breakdown: null,
         trends: [], heatmap: [], speedSeries: [], bots: [], projects: [], models: [], activeStreams: []
@@ -367,6 +619,38 @@ export default function activate(orca: OrcaWorkerApi): void {
     const agentFilter = opts.agent || 'all'
     const focusDate = opts.focusDate || null
     const context = { sourceId, range, agentFilter, focusDate }
+
+    if (sourceId === SOURCE_ALL) {
+      const localTick = await buildLocalPeerTokenTick({ range, agent: agentFilter, focusDate })
+      const onlinePeers = machineCollector.getHttpPeers().filter((p) => p.status === 'online')
+      const remoteTicks = await Promise.all(
+        onlinePeers.map(async (peer) => {
+          try {
+            const tick = await remoteTokenClient.fetchTokenTick(
+              peer,
+              { range, agent: agentFilter, focusDate },
+              Math.min(settings.remoteProbeTimeoutSec * 1000, 3_000)
+            )
+            return { sourceId: peer.id, sourceName: peer.name, tick }
+          } catch {
+            return null
+          }
+        })
+      )
+      const merged = mergeLiveTicks([
+        { sourceId: 'local', sourceName: machineCollector.getLocalMachineName(), tick: localTick },
+        ...remoteTicks.filter((x): x is NonNullable<typeof x> => x !== null)
+      ])
+      return {
+        ...context,
+        ...latestMachines,
+        hiddenMachines,
+        sourceError: null,
+        generatedAt: Date.now(),
+        ...merged
+      }
+    }
+
     try {
       const peer = sourceId === 'local' ? null : machineCollector.getHttpPeerById(sourceId)
       if (sourceId !== 'local' && !peer) throw new Error('Unknown remote machine')
@@ -410,14 +694,54 @@ export default function activate(orca: OrcaWorkerApi): void {
     const src = opts?.source || 'local'
     try {
       if (src === 'local') return { sourceId: src, avatars: await avatarLoader.loadAll() }
+      if (src === SOURCE_ALL) {
+        const combined: Record<string, string> = {}
+        const localAvatars = await avatarLoader.loadAll()
+        for (const [id, uri] of Object.entries(localAvatars)) {
+          combined[`local::${id}`] = uri
+        }
+        const peers = machineCollector.getHttpPeers()
+        await Promise.all(
+          peers.map(async (peer) => {
+            let avatars: Record<string, string> | null = null
+            if (peer.status === 'online' || opts?.forceRefresh) {
+              try {
+                avatars = await remoteTokenClient.fetchAvatars(
+                  peer,
+                  settings.remoteProbeTimeoutSec * 1000,
+                  Boolean(opts?.forceRefresh)
+                )
+                await remoteCache.saveAvatars(peer.id, avatars)
+              } catch {
+                avatars = await remoteCache.getCachedAvatars(peer.id)
+              }
+            } else {
+              avatars = await remoteCache.getCachedAvatars(peer.id)
+            }
+            if (avatars) {
+              for (const [id, uri] of Object.entries(avatars)) {
+                combined[`${peer.id}::${id}`] = uri
+              }
+            }
+          })
+        )
+        return { sourceId: src, avatars: combined }
+      }
       const peer = machineCollector.getHttpPeerById(src)
       if (!peer) return { sourceId: src, avatars: {}, unavailable: true }
-      const avatars = await remoteTokenClient.fetchAvatars(
-        peer,
-        settings.remoteProbeTimeoutSec * 1000,
-        Boolean(opts?.forceRefresh)
-      )
-      return { sourceId: src, avatars }
+      try {
+        const avatars = await remoteTokenClient.fetchAvatars(
+          peer,
+          settings.remoteProbeTimeoutSec * 1000,
+          Boolean(opts?.forceRefresh)
+        )
+        await remoteCache.saveAvatars(src, avatars)
+        return { sourceId: src, avatars }
+      } catch {
+        const cached = await remoteCache.getCachedAvatars(src)
+        if (cached && !opts?.forceRefresh) return { sourceId: src, avatars: cached }
+        return { sourceId: src, avatars: cached || {}, unavailable: true }
+      }
     } catch {
       return { sourceId: src, avatars: {}, unavailable: true }
     }
@@ -466,11 +790,21 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   async function deleteCustomMachine(id: string): Promise<{ ok: true; machines: CustomMachineConfig[] }> {
+    const removed = customMachines.find((m) => m.id === id)
     customMachines = customMachines.filter((m) => m.id !== id)
     await orca.storage.set(STORAGE_CUSTOM_MACHINES, customMachines as unknown as import('orca/host').JsonValue)
     remoteTokenClient.clearAvatarCache()
+    await remoteCache.deleteMachine(`custom:${id}`).catch(() => {})
+    if (removed?.linkedDeviceId) {
+      await remoteCache.deleteMachine(removed.linkedDeviceId).catch(() => {})
+    }
     latestMachines = await machineCollector.sampleAll(true)
-    if (sidebarQuery.source && sidebarQuery.source !== 'local' && !machineCollector.getHttpPeerById(sidebarQuery.source)) {
+    if (
+      sidebarQuery.source &&
+      sidebarQuery.source !== 'local' &&
+      sidebarQuery.source !== SOURCE_ALL &&
+      !machineCollector.getHttpPeerById(sidebarQuery.source)
+    ) {
       sidebarQuery = { ...sidebarQuery, source: 'local', agent: 'all', focusDate: null }
     }
     return { ok: true, machines: customMachines.slice() }
@@ -541,22 +875,58 @@ export default function activate(orca: OrcaWorkerApi): void {
       return { filename: `orca-monitor-machines-${dateStamp}.csv`, csv: [header, ...rows].join('\n') }
     }
     const snap = await buildSnapshot(opts, true)
-    if (snap.sourceError) throw new Error(snap.sourceError)
+    if (snap.sourceError && snap.dataState !== 'cached') throw new Error(snap.sourceError)
     if (opts.focusDate && snap.focusDate !== opts.focusDate) throw new Error('Selected date unavailable on this machine')
     const period = snap.focusDate || snap.range
     const hostSlug =
-      snap.sourceId !== 'local'
-        ? `${snap.sourceName.toLowerCase().replace(/[^a-z0-9-_]+/g, '-').replace(/^-|-$/g, '') || 'remote'}-`
-        : ''
+      snap.sourceId === SOURCE_ALL
+        ? 'all-'
+        : snap.sourceId !== 'local'
+          ? `${snap.sourceName.toLowerCase().replace(/[^a-z0-9-_]+/g, '-').replace(/^-|-$/g, '') || 'remote'}-`
+          : ''
     if (opts.kind === 'sessions') {
-      const header = 'Entity,Provider,Model,SessionId,Tools,TotalTokens,Requests,EstCostUSD,FirstActiveUTC,LastActiveUTC'
+      const includeMachine = snap.sourceId === SOURCE_ALL
+      const header = includeMachine
+        ? 'Machine,Entity,Provider,Model,SessionId,Tools,TotalTokens,Requests,EstCostUSD,FirstActiveUTC,LastActiveUTC'
+        : 'Entity,Provider,Model,SessionId,Tools,TotalTokens,Requests,EstCostUSD,FirstActiveUTC,LastActiveUTC'
       const rows = (snap.sessions || [])
-        .filter((r) => matches(r.entityName, r.provider, r.model, r.sessionId, r.tools.join(' ')))
-        .map((r) => [
-          r.entityName, r.provider, r.model, r.sessionId, r.tools.join(';'), r.totalTokens, r.requests,
-          r.costUsd.toFixed(4), new Date(r.firstActiveAt).toISOString(), new Date(r.lastActiveAt).toISOString()
-        ].map(csvEscape).join(','))
+        .filter((r) => matches(r.sourceName, r.entityName, r.provider, r.model, r.sessionId, r.tools.join(' ')))
+        .map((r) => (includeMachine
+          ? [r.sourceName || '', r.entityName, r.provider, r.model, r.sessionId, r.tools.join(';'), r.totalTokens, r.requests,
+            r.costUsd.toFixed(4), new Date(r.firstActiveAt).toISOString(), new Date(r.lastActiveAt).toISOString()]
+          : [r.entityName, r.provider, r.model, r.sessionId, r.tools.join(';'), r.totalTokens, r.requests,
+            r.costUsd.toFixed(4), new Date(r.firstActiveAt).toISOString(), new Date(r.lastActiveAt).toISOString()]
+        ).map(csvEscape).join(','))
       return { filename: `orca-monitor-${hostSlug}sessions-${period}.csv`, csv: [header, ...rows].join('\n') }
+    }
+    if (opts.kind === 'machineUsage') {
+      const header = 'Machine,State,LastSyncedUTC,Bots,Projects,TopModel,TotalTokens,FreshInput,Output,CacheRead,CacheWrite,Requests,Sessions,CacheHitRate,AvgSpeedTps,LiveSpeedTps,EstCostUSD'
+      const rows = (snap.machineUsage || [])
+        .filter((m) => matches(m.name, m.state, m.topModel, m.topProvider, m.agents.join(' ')))
+        .map((m) =>
+          [
+            m.name,
+            m.state,
+            m.lastSyncedAt ? new Date(m.lastSyncedAt).toISOString() : '',
+            m.botCount,
+            m.projectCount,
+            m.topModel ?? '',
+            m.totalTokens,
+            m.freshInputTokens,
+            m.outputTokens,
+            m.cacheReadTokens,
+            m.cacheWriteTokens,
+            m.requests,
+            m.sessions,
+            (m.cacheHitRate * 100).toFixed(1) + '%',
+            m.avgSpeedTps.toFixed(1),
+            m.liveSpeedTps.toFixed(1),
+            m.costUsd.toFixed(4)
+          ]
+            .map(csvEscape)
+            .join(',')
+        )
+      return { filename: `orca-monitor-${hostSlug}machines-${period}-${dateStamp}.csv`, csv: [header, ...rows].join('\n') }
     }
     if (opts.kind === 'projects') {
       const header = 'Project,Kind,Host,Agents,TotalTokens,FreshInput,Output,CacheRead,CacheWrite,Requests,CacheHitRate,AvgSpeedTps,LiveSpeedTps,EstCostUSD'
@@ -758,6 +1128,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const ready = Promise.all([
     loadSettingsAndStorage(),
     loadHiddenMachines().catch(() => orca.log('Could not load hidden machines')),
+    remoteCache.loadMachines().catch(() => orca.log('Could not load remote machine cache')),
     pairing.restore().catch(() => orca.log('Could not load approved LAN viewers'))
   ]).then(() => {
     if (!testDepsOverride?.disablePolling) {
@@ -771,9 +1142,9 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('monitor.getSnapshot', async (input) => {
     await ready
-    const { forceRefresh, ...query } = input || {}
+    const { forceRefresh, cacheOnly, ...query } = input || {}
     sidebarQuery = query
-    const snapshot = await buildSnapshot({ ...query, forceRefresh })
+    const snapshot = await buildSnapshot({ ...query, forceRefresh, cacheOnly })
     if (sidebarQuery === query && query.source && snapshot.sourceId !== query.source) {
       sidebarQuery = { range: query.range, source: snapshot.sourceId }
     }

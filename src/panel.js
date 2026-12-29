@@ -1455,7 +1455,20 @@
     shortTrend: ['Trend', '趋势', '趨勢', '傾向', '추세', 'Trend', 'Tendance', 'Tendencia'],
     shortHeat: ['Heatmap', '热力图', '熱圖', 'ヒート', '히트맵', 'Heatmap', 'Activité', 'Mapa'],
     budgets: ['Local budgets', '本机预算', '本機預算', 'ローカル予算', '로컬 예산', 'Lokale Budgets', 'Budgets locaux', 'Presupuestos locales'],
-    month: ['This month', '本月', '本月', '今月', '이번 달', 'Dieser Monat', 'Ce mois-ci', 'Este mes']
+    month: ['This month', '本月', '本月', '今月', '이번 달', 'Dieser Monat', 'Ce mois-ci', 'Este mes'],
+    allMachines: ['All Machines', '全部机器', '全部機器', 'すべてのマシン', '모든 기기', 'Alle Geräte', 'Toutes les machines', 'Todos los equipos'],
+    cachedLabel: ['Cached', '缓存', '快取', 'キャッシュ', '캐시', 'Cache', 'En cache', 'En caché'],
+    syncingRemote: ['Syncing…', '连接同步中…', '連線同步中…', '同期中…', '동기화 중…', 'Synchronisiere…', 'Synchronisation…', 'Sincronizando…'],
+    offlineCached: ['Offline · Cached', '离线 · 显示缓存', '離線 · 顯示快取', 'オフライン · キャッシュ', '오프라인 · 캐시 표시', 'Offline · Cache', 'Hors ligne · Cache', 'Sin conexión · Caché'],
+    allSummaryMachines: ['machines', '台机器', '台機器', '台', '대', 'Geräte', 'machines', 'equipos'],
+    allSummaryLive: ['live', '实时', '即時', 'オンライン', '실시간', 'live', 'en direct', 'en vivo'],
+    allSummaryCached: ['cached', '缓存', '快取', 'キャッシュ', '캐시', 'Cache', 'en cache', 'en caché'],
+    allSummaryOffline: ['no data', '未同步', '未同步', '未取得', '미동기화', 'ohne Daten', 'sans données', 'sin datos'],
+    remoteOnlySession: ['Remote machine', '远程机器', '遠端機器', 'リモートマシン', '원격 기기', 'Remote-Gerät', 'Machine distante', 'Equipo remoto'],
+    tabMachines: ['Machines', '按机器', '按機器', 'マシン別', '기기별', 'Geräte', 'Machines', 'Equipos'],
+    colMachine: ['Machine / Status', '机器 / 状态', '機器 / 狀態', 'マシン / 状態', '기기 / 상태', 'Gerät / Status', 'Machine / État', 'Equipo / Estado'],
+    switchToMachine: ['Click to view this machine', '点击切换到该机器视图', '點擊切換至該機器檢視', 'クリックしてこのマシンを表示', '클릭하여 이 기기 보기', 'Klicken, um dieses Gerät anzuzeigen', 'Cliquer pour afficher cette machine', 'Haz clic para ver este equipo'],
+    botsShort: ['bots', '个 Bot', '個 Bot', 'Bot', '봇', 'Bots', 'bots', 'bots']
   };
   ['en', 'zh-CN', 'zh-TW', 'ja', 'ko', 'de', 'fr', 'es'].forEach((lang, i) => {
     for (const [key, values] of Object.entries(translations)) I18N[lang][key] = values[i];
@@ -1744,7 +1757,16 @@
     return `<span class="agent-dot" style="background:${agentColor(provider)}" title="${escHtml(provider)}"></span>`;
   }
 
-  function renderEntitySubtitleHtml(item, isBots, isModels) {
+  function renderEntitySubtitleHtml(item, isBots, isModels, isMachines = false) {
+    if (isMachines) {
+      const logo = item.topProvider ? renderProviderLogoHtml(item.topProvider) : '';
+      const parts = [];
+      if (item.botCount > 0) parts.push(`${item.botCount} ${t('botsShort')}`);
+      if (item.sessions > 0) parts.push(`${fmtInt(item.sessions)} ${t('sessions')}`);
+      if (item.topModel) parts.push(item.topModel);
+      const label = parts.length ? parts.join(' · ') : (item.state === 'offline' ? t('allSummaryOffline') : t('noData'));
+      return `${logo}<span class="rank-sub-text">${escHtml(label)}</span>`;
+    }
     if (isBots) {
       const logo = renderProviderLogoHtml(item.agent);
       const label = item.model || item.agent || '';
@@ -1840,17 +1862,23 @@
     let metric = option('metric', ['tokens','speed','cost','hitRate'], 'tokens');
     if (chartMode === 'live') metric = 'speed';
     if (chartMode === 'heatmap' && metric === 'speed') metric = 'tokens';
+    const source = urlParams.get('source') || readPref('source', 'local');
+    const tabChoices = [
+      ...(source === 'all' ? ['machineUsage'] : []),
+      'bots', 'projects', 'models',
+      ...(focusDate ? ['sessions'] : [])
+    ];
     return {
       view: option('view', ['tokens','machines'], 'tokens'),
       range: option('range', ['today','24h','7d','30d','all'], '7d'),
       agent: urlParams.get('agent') || readPref('agent', 'all'),
-      source: urlParams.get('source') || readPref('source', 'local'),
+      source,
       metric, chartMode, focusDate,
       trendStyle: option('style', ['curve','bar'], 'curve'),
       compositionMode: option('comp', ['content','billing','tools'], 'content'),
       compositionOpen: readPref('compositionOpen', false),
       layout: option('layout', ['grid','table'], 'table'),
-      tab: option('tab', focusDate ? ['bots','projects','models','sessions'] : ['bots','projects','models'], 'bots'),
+      tab: option('tab', tabChoices, 'bots'),
       sort: option('sort', ['tokens','speed','cost','recent'], 'tokens'),
       heroExpanded: option('expand', ['1','0'], '0') === '1'
     };
@@ -1864,7 +1892,9 @@
     avatarsBySource: {},
     avatarsLoadedBySource: {},
     snapshot: null,
-    loading: false
+    loading: false,
+    remoteSyncing: false,
+    isCached: false
   };
 
   function selection() {
@@ -1971,8 +2001,21 @@
   let lastTickAt = 0;
   let tickRequest = false;
 
-  function acceptSnapshot(snap) {
-    if (snap.sourceError && matchesSelection(state.snapshot) && !state.noHistory) {
+  function syncRemoteSpinner() {
+    const spin = $('sourceSyncSpinner');
+    const wrap = $('sourceSelectWrap');
+    if (spin) spin.classList.toggle('is-hidden', !state.remoteSyncing);
+    if (wrap) wrap.classList.toggle('is-syncing', Boolean(state.remoteSyncing));
+    if (state.snapshot && state.snapshot.sourceId !== 'local') {
+      renderRemoteSourceBanner();
+      renderFooter();
+    }
+  }
+
+  function acceptSnapshot(snap, opts = {}) {
+    const isCachedSnap = snap.dataState === 'cached';
+    const isOfflineWithoutCache = Boolean(snap.sourceError) && !isCachedSnap;
+    if (isOfflineWithoutCache && matchesSelection(state.snapshot) && !state.noHistory) {
       // Preserve history during temporary outages, but never present old rates as live.
       Object.assign(state.snapshot, {
         machines: snap.machines, hiddenMachines: snap.hiddenMachines, fleet: snap.fleet, tokenSources: snap.tokenSources
@@ -1980,27 +2023,58 @@
       markStale(snap.sourceError);
       return;
     }
-    state.noHistory = Boolean(snap.sourceError);
+    state.noHistory = isOfflineWithoutCache;
     state.snapshot = snap;
     state.source = snap.sourceId || 'local';
-    state.stale = Boolean(snap.sourceError);
-    lastTickAt = lastFullAt = Date.now();
+    state.isCached = isCachedSnap;
+    state.stale = Boolean(snap.sourceError) || (isCachedSnap && snap.sourceId !== 'all');
+    if (!opts.keepTimestamps) {
+      lastTickAt = lastFullAt = Date.now();
+    }
     $('syncError').classList.add('is-hidden');
     $('tokensView').classList.remove('is-pending');
     applyStaticI18n();
     syncAgentDropdown(snap.availableAgents || []);
     renderAll();
-    if (state.stale) markStale(snap.sourceError);
+    // For cached snapshots, the remoteSourceBanner communicates cached/offline status cleanly without duplicating #syncError.
+    if (isOfflineWithoutCache) markStale(snap.sourceError);
   }
 
   async function loadSnapshot(forceRefresh = false, background = false) {
     if (background && state.loading) return;
     const id = ++requestId;
     const query = selection();
+    const isMultiOrRemote = query.source !== 'local';
     if (background) lastFullAt = Date.now();
     state.loading = true;
     clearTimeout(bootRetryTimer);
     if (!background) $('refreshBtn').classList.add('is-spinning');
+
+    // Cache-first instant render for remote / All views: show persisted data immediately without blocking or dimming.
+    if (isMultiOrRemote && !forceRefresh && !background && !matchesSelection(state.snapshot)) {
+      state.remoteSyncing = true;
+      syncRemoteSpinner();
+      try {
+        const cachedSnap = await bridge.request('monitor.getSnapshot', { ...query, cacheOnly: true });
+        if (id !== requestId) return;
+        const hasUsableCache =
+          cachedSnap &&
+          cachedSnap.sourceId === query.source &&
+          (cachedSnap.dataState === 'cached' || (cachedSnap.sourceId === 'all' && cachedSnap.aggregation));
+        if (hasUsableCache) {
+          acceptSnapshot(cachedSnap, { keepTimestamps: true });
+          void loadAvatarsOnce(false, query.source);
+        }
+      } catch {
+        // Ignore cache pre-read errors and proceed straight to live request.
+      }
+    }
+
+    if (isMultiOrRemote) {
+      state.remoteSyncing = true;
+      syncRemoteSpinner();
+    }
+
     if (!matchesSelection(state.snapshot)) {
       $('tokensView').classList.add('is-pending');
       $('footerSync').textContent = t('syncing');
@@ -2011,6 +2085,8 @@
       const snap = await bridge.request('monitor.getSnapshot', { ...query, forceRefresh });
       if (id !== requestId) return;
       bootRetryCount = 0;
+      state.remoteSyncing = false;
+      syncRemoteSpinner();
       if (snap.sourceId !== query.source) {
         state.source = snap.sourceId || 'local';
         state.agent = 'all';
@@ -2030,9 +2106,13 @@
       acceptSnapshot(snap);
       // Discovery runs with the first snapshot. A restored LAN source may not
       // be addressable until that request succeeds.
-      if (!snap.sourceError && query.source !== 'local') void loadAvatarsOnce(forceRefresh, query.source);
+      if ((!snap.sourceError || snap.dataState === 'cached') && query.source !== 'local') {
+        void loadAvatarsOnce(forceRefresh, query.source);
+      }
     } catch (err) {
       if (id !== requestId) return;
+      state.remoteSyncing = false;
+      syncRemoteSpinner();
       const msg = err?.message || String(err);
       if (!background) showToast(t('loadFailed')(msg), 5000);
       if (matchesSelection(state.snapshot)) markStale(msg);
@@ -2045,7 +2125,10 @@
     } finally {
       if (id === requestId) {
         state.loading = false;
-        $('exportBtn').disabled = !matchesSelection(state.snapshot) || (state.view === 'tokens' && state.stale);
+        state.remoteSyncing = false;
+        syncRemoteSpinner();
+        const canExportTokens = matchesSelection(state.snapshot) && (!state.stale || state.isCached);
+        $('exportBtn').disabled = state.view === 'tokens' ? !canExportTokens : !matchesSelection(state.snapshot);
         $('refreshBtn').classList.remove('is-spinning');
       }
     }
@@ -2055,11 +2138,23 @@
     const snap = state.snapshot;
     if (!snap) return;
     state.stale = true;
-    if (state.source !== 'local') snap.sourceError = reason;
-    const last = snap.generatedAt && !state.noHistory ? new Date(snap.generatedAt).toLocaleTimeString(getLang()) : '—';
-    $('syncError').textContent = `${t('stale')} · ${last}`;
-    $('syncError').classList.remove('is-hidden');
-    $('exportBtn').disabled = state.view === 'tokens';
+    if (state.source !== 'local' && state.source !== 'all') {
+      snap.sourceError = reason;
+      if (!state.noHistory) {
+        snap.dataState = 'cached';
+        state.isCached = true;
+      }
+    }
+    const lastTs = snap.lastSyncedAt || snap.generatedAt;
+    const last = lastTs && !state.noHistory ? new Date(lastTs).toLocaleTimeString(getLang()) : '—';
+    const showSyncBar = state.source === 'local' || state.noHistory;
+    if (showSyncBar) {
+      $('syncError').textContent = `${t('stale')} · ${last}`;
+      $('syncError').classList.remove('is-hidden');
+    } else {
+      $('syncError').classList.add('is-hidden');
+    }
+    $('exportBtn').disabled = state.view === 'tokens' && !state.isCached;
     renderRemoteSourceBanner();
     renderHeaderLive();
     renderHero();
@@ -2067,11 +2162,13 @@
     renderActiveRibbon();
     renderBreakdown();
     renderMachines();
-    $('footerSync').textContent = $('syncError').textContent;
+    renderFooter();
   }
 
   async function requestOwnTick() {
     if (tickRequest || state.loading || document.hidden) return;
+    // When viewing an offline cached remote peer, throttle reconnect attempts via checkFreshness instead of hammering every 2s.
+    if (state.source !== 'local' && state.source !== 'all' && state.isCached && state.stale) return;
     tickRequest = true;
     const id = requestId;
     try {
@@ -2144,6 +2241,15 @@
           row.liveSpeedTps = speeds.get(row.provider + '::' + row.model) || 0;
         }
       }
+      if (tick.machineLive && Array.isArray(snap.machineUsage)) {
+        const mLive = new Map(tick.machineLive.map(row => [row.id, row]));
+        for (const row of snap.machineUsage) {
+          const item = mLive.get(row.id);
+          row.active = Boolean(item?.active);
+          row.liveSpeedTps = item?.liveSpeedTps || 0;
+          row.liveOutputSpeedTps = item?.liveOutputSpeedTps || 0;
+        }
+      }
     }
     renderHeaderLive();
     renderHero();
@@ -2159,6 +2265,7 @@
     if (document.hidden || state.loading || !state.snapshot) return;
     const interval = (state.snapshot.settings?.refreshIntervalSec || 2) * 1000;
     if (Date.now() - lastFullAt >= 30000) void loadSnapshot(false, true);
+    else if (state.source !== 'local' && state.source !== 'all' && state.isCached && state.stale) return;
     else if (Date.now() - lastTickAt > Math.max(5000, interval * 2.5)) void requestOwnTick();
   }
 
@@ -2172,13 +2279,21 @@
       : [{ id: 'local', name: t('localMachine'), kind: 'local', status: 'online', endpoint: null, hostname: null }];
 
     sel.textContent = '';
+    const allOpt = document.createElement('option');
+    allOpt.value = 'all';
+    allOpt.textContent = t('allMachines');
+    sel.appendChild(allOpt);
+
     for (const s of list) {
+      if (s.id === 'all') continue;
       const o = document.createElement('option');
       o.value = s.id;
       if (s.kind === 'local') {
         o.textContent = list.length > 1 && s.name ? `${t('localMachine')} (${s.name})` : t('localMachine');
+      } else if (s.status === 'offline') {
+        o.textContent = s.hasCachedData ? `${s.name} (${t('cachedLabel')})` : `${s.name} (${t('statusOffline')})`;
       } else {
-        o.textContent = s.status === 'offline' ? `${s.name} (${t('statusOffline')})` : s.name;
+        o.textContent = s.name;
       }
       sel.appendChild(o);
     }
@@ -2187,7 +2302,7 @@
     addOpt.textContent = t('addRemoteLanOption');
     sel.appendChild(addOpt);
 
-    const hasSelected = list.some((s) => s.id === state.source);
+    const hasSelected = state.source === 'all' || list.some((s) => s.id === state.source);
     sel.value = hasSelected ? state.source : 'local';
     if (wrap) wrap.classList.toggle('is-remote', sel.value !== 'local');
     syncSelectPillLabel('sourceSelect', 'sourceSelectLabel');
@@ -2201,10 +2316,77 @@
       return;
     }
 
+    if (snap.sourceId === 'all') {
+      const agg = snap.aggregation;
+      const total = agg?.totalSources ?? 1;
+      const live = agg?.liveSources ?? 1;
+      const cached = agg?.cachedSources ?? 0;
+      const offline = agg?.offlineSources ?? 0;
+      const parts = [`${total} ${t('allSummaryMachines')}`];
+      if (total > 1) {
+        const detail = [];
+        if (live > 0) detail.push(`${live} ${t('allSummaryLive')}`);
+        if (cached > 0) detail.push(`${cached} ${t('allSummaryCached')}`);
+        if (offline > 0) detail.push(`${offline} ${t('allSummaryOffline')}`);
+        if (detail.length) parts.push(detail.join(' · '));
+      }
+      const chipsHtml = (agg?.sources || []).length > 1
+        ? `<div class="all-source-chips">${agg.sources.map((s) => {
+            const stateLabel = s.state === 'live'
+              ? t('statusOnline')
+              : s.state === 'cached'
+                ? `${t('cachedLabel')}${s.lastSyncedAt ? ' · ' + fmtRelative(s.lastSyncedAt) : ''}`
+                : t('statusOffline');
+            const title = `${s.name} · ${stateLabel}${s.lastSyncedAt ? ' · ' + new Date(s.lastSyncedAt).toLocaleString(getLang()) : ''}`;
+            return `<button type="button" class="all-source-chip is-${escHtml(s.state)}" data-jump-source="${escHtml(s.id)}" title="${escHtml(title)}">
+              <span class="chip-dot"></span>
+              <span>${escHtml(s.name)}</span>
+              ${s.state === 'cached' && s.lastSyncedAt ? `<span class="mono" style="opacity:.75">${escHtml(fmtRelative(s.lastSyncedAt))}</span>` : ''}
+            </button>`;
+          }).join('')}</div>`
+        : '';
+
+      el.classList.remove('is-hidden', 'is-error', 'is-cached');
+      el.classList.add('is-all');
+      el.innerHTML = `
+        <div class="remote-source-left">
+          ${state.remoteSyncing ? '<span class="inline-spinner" aria-hidden="true"></span>' : '<span class="remote-source-dot"></span>'}
+          <div class="remote-source-text">
+            <strong>${escHtml(t('allMachines'))}</strong>
+            <span class="remote-source-endpoint mono">${escHtml(parts.join(' · '))}</span>
+            ${state.remoteSyncing ? `<span class="remote-source-endpoint">${escHtml(t('syncingRemote'))}</span>` : ''}
+          </div>
+        </div>
+        <div class="remote-source-actions">
+          <button type="button" class="pill-btn is-compact" id="remoteBackLocalBtn">${escHtml(t('backToLocal'))}</button>
+        </div>
+        ${chipsHtml}
+      `;
+      el.querySelector('#remoteBackLocalBtn')?.addEventListener('click', () => {
+        state.source = 'local';
+        state.agent = 'all';
+        filterChanged();
+      });
+      el.querySelectorAll('[data-jump-source]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.getAttribute('data-jump-source');
+          if (!next) return;
+          state.source = next;
+          state.agent = 'all';
+          filterChanged();
+        });
+      });
+      return;
+    }
+
     const srcInfo = (snap.tokenSources || []).find((s) => s.id === snap.sourceId);
     const endpoint = srcInfo?.endpoint || '';
     const errRaw = snap.sourceError || '';
-    const isErr = Boolean(errRaw);
+    const isCached = snap.dataState === 'cached' && !state.noHistory;
+    const isErr = Boolean(errRaw) && !isCached;
+    const syncedAt = snap.lastSyncedAt || snap.cachedAt || snap.generatedAt;
+    const relTime = syncedAt ? fmtRelative(syncedAt) : '';
+    const absTime = syncedAt ? new Date(syncedAt).toLocaleString(getLang()) : '';
 
     let errText = '';
     if (isErr) {
@@ -2216,19 +2398,29 @@
       else errText = t('remoteErrUnreachable');
     }
 
-    el.classList.remove('is-hidden');
+    el.classList.remove('is-hidden', 'is-all');
     el.classList.toggle('is-error', isErr);
+    el.classList.toggle('is-cached', isCached);
+    const cachedBadge = isCached
+      ? `<span class="remote-cached-pill mono" title="${escHtml(absTime)}">${escHtml(state.remoteSyncing ? `${t('cachedLabel')}${relTime ? ' · ' + relTime : ''}` : `${t('offlineCached')}${relTime ? ' · ' + relTime : ''}`)}</span>`
+      : '';
+    const syncingBadge = state.remoteSyncing
+      ? `<span class="remote-source-endpoint">${escHtml(t('syncingRemote'))}</span>`
+      : '';
+
     el.innerHTML = `
       <div class="remote-source-left">
-        <span class="remote-source-dot"></span>
+        ${state.remoteSyncing ? '<span class="inline-spinner" aria-hidden="true"></span>' : '<span class="remote-source-dot"></span>'}
         <div class="remote-source-text">
           <strong>${escHtml(t('viewingRemote')(snap.sourceName || snap.sourceId))}</strong>
           ${endpoint ? `<span class="remote-source-endpoint mono">${escHtml(endpoint)}</span>` : ''}
+          ${cachedBadge}
+          ${syncingBadge}
           ${isErr ? `<span>— ${escHtml(errText)}</span>` : ''}
         </div>
       </div>
       <div class="remote-source-actions">
-        ${isErr ? `<button type="button" class="pill-btn is-compact" id="remoteRetryBtn">${escHtml(t('retryBtn'))}</button>` : ''}
+        ${(isErr || isCached) && !state.remoteSyncing ? `<button type="button" class="pill-btn is-compact" id="remoteRetryBtn">${escHtml(t('retryBtn'))}</button>` : ''}
         <button type="button" class="pill-btn is-compact" id="remoteBackLocalBtn">${escHtml(t('backToLocal'))}</button>
       </div>
     `;
@@ -2292,7 +2484,11 @@
     const tps = snap.summary.liveSpeedTps || 0;
     const active = snap.summary.activeStreams || 0;
 
-    if (state.stale) {
+    if (state.isCached && snap.sourceId !== 'local' && snap.sourceId !== 'all') {
+      badge.classList.remove('is-streaming');
+      badge.classList.add('is-idle');
+      txt.textContent = state.remoteSyncing ? t('syncingRemote') : t('cachedLabel');
+    } else if (state.stale) {
       badge.classList.remove('is-streaming');
       badge.classList.add('is-idle');
       txt.textContent = t('statusOffline');
@@ -2419,8 +2615,9 @@
 
     $('chartNote').textContent = state.chartMode === 'live' ? '' : t('dayHint');
     if (state.chartMode === 'live' && state.stale) {
-      meta.textContent = t('statusOffline');
-      wrap.innerHTML = `<div class="empty-state">${escHtml(t('statusOffline'))}</div>`;
+      const label = state.isCached && snap.sourceId !== 'local' && snap.sourceId !== 'all' ? t('offlineCached') : t('statusOffline');
+      meta.textContent = label;
+      wrap.innerHTML = `<div class="empty-state">${escHtml(label)}</div>`;
     } else if (state.chartMode === 'live') {
       renderLiveSpeedChart(wrap, meta, snap.speedSeries || []);
     } else if (state.chartMode === 'heatmap') {
@@ -2894,12 +3091,13 @@
           ? `<img class="stream-avatar" src="${escHtml(avSrc)}" alt="" />`
           : `<span style="margin-left:3px;display:inline-flex;">${renderProviderLogoHtml(s.agent)}</span>`;
         const speedLabel = fmtSpeed(streaming ? speed : 0);
-        const titleParts = [s.entityName, speedLabel];
+        const titleParts = [s.entityName, state.source === 'all' && s.sourceName ? s.sourceName : '', speedLabel].filter(Boolean);
         if (s.turnTokens > 0) titleParts.push(`${fmtTokens(s.turnTokens)} tok`);
         return `
           <span class="stream-chip ${streaming ? 'is-running' : ''}" title="${escHtml(titleParts.join(' · '))}">
             ${iconHtml}
             <span>${escHtml(s.entityName)}</span>
+            ${state.source === 'all' && s.sourceName ? `<span class="source-pill-tag">${escHtml(s.sourceName)}</span>` : ''}
             <span class="stream-speed mono">${escHtml(speedLabel)}</span>
           </span>
         `;
@@ -2948,6 +3146,28 @@
       <div class="avatar-wrap" style="width:30px;height:30px;">
         <div class="avatar-glyph" style="color:${agentColor(primaryAgent)}">${svg}</div>
         ${isLive ? `<span class="avatar-status-dot is-live"></span>` : ''}
+      </div>
+    `;
+  }
+
+  function renderMachineGlyphHtml(machine, isLive) {
+    const svg = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>`;
+    const dotCls = isLive
+      ? 'is-live'
+      : machine.state === 'live'
+        ? 'is-online'
+        : machine.state === 'cached'
+          ? 'is-cached'
+          : 'is-offline';
+    const glyphColor = machine.state === 'live'
+      ? 'var(--chart-usage)'
+      : machine.state === 'cached'
+        ? 'var(--warning)'
+        : 'var(--text-3)';
+    return `
+      <div class="avatar-wrap" style="width:30px;height:30px;">
+        <div class="avatar-glyph" style="color:${glyphColor}">${svg}</div>
+        <span class="avatar-status-dot ${dotCls}"></span>
       </div>
     `;
   }
@@ -3260,14 +3480,17 @@
       const key = 'session:' + item.id;
       const expanded = state.expandedEntityKey === key;
       const id = item.sessionId;
-      const local = state.source === 'local' && item.workspaceId;
+      const local = (state.source === 'local' || (state.source === 'all' && item.sourceId === 'local')) && item.workspaceId;
+      const machineTag = state.source === 'all' && item.sourceName
+        ? `<span class="source-pill-tag${item.sourceCached ? ' is-cached' : ''}">${escHtml(item.sourceName)}</span>`
+        : '';
       const tools = (item.tools || []).map(name => `<span class="wt-pill mono">${escHtml(name)}</span>`).join('');
       return `<div class="rank-item">
         <button type="button" class="session-row" data-expand-key="${escHtml(key)}" aria-expanded="${expanded}">
           <span class="rank-ident">
             ${item.entityKind === 'bot' ? renderBotAvatarHtml({id:item.entityId, name:item.entityName}, false) : renderProjectGlyphHtml({name:item.entityName},item.provider,false)}
             <span class="rank-text">
-              <span class="rank-name">${escHtml(item.entityName)}</span>
+              <span class="rank-name-line"><span class="rank-name">${escHtml(item.entityName)}</span>${machineTag}</span>
               <span class="rank-sub mono">${renderProviderLogoHtml(item.provider)}${escHtml(item.model)}</span>
             </span>
           </span>
@@ -3277,7 +3500,7 @@
           <span class="rank-time-val">${formatTime(item.lastActiveAt)} · ${fmtSharePct(100 * item.totalTokens / total)}</span></span>
         </button>
         ${expanded ? `<div class="entity-detail">
-          <div class="session-details"><strong class="mono">${fmtInt(item.requests)} ${t('requests')}</strong> ${tools}</div>
+          <div class="session-details"><strong class="mono">${fmtInt(item.requests)} ${t('requests')}</strong> ${machineTag} ${tools}</div>
           <div class="detail-footer"><span class="mono">${escHtml(id || '')}</span>
           ${id ? `<button type="button" class="pill-btn" data-copy-session="${escHtml(id)}">${t('copyId')}</button>` : ''}
           ${local ? `<button type="button" class="pill-btn" data-open-ws="${escHtml(item.workspaceId)}" data-session-id="${escHtml(id || '')}">${t('openInOrca')}</button>` : ''}</div>
@@ -3305,6 +3528,7 @@
     const body = $('breakdownBody');
     if (!snap || !body) return;
 
+    $('tabMachinesCount').textContent = String((snap.machineUsage || []).length);
     $('tabBotsCount').textContent = String((snap.bots || []).length);
     $('tabProjectsCount').textContent = String((snap.projects || []).length);
     $('tabModelsCount').textContent = String((snap.models || []).length);
@@ -3323,6 +3547,7 @@
       return (b.totalTokens || 0) - (a.totalTokens || 0);
     };
 
+    const isMachines = state.tab === 'machineUsage';
     const isBots = state.tab === 'bots';
     const isModels = state.tab === 'models';
     const rawList = snap[state.tab] || [];
@@ -3330,9 +3555,12 @@
       .filter((x) => {
         if (!q) return true;
         if (state.tab === 'sessions') {
-          return [x.entityName,x.provider,x.model,x.sessionId,...x.tools].join(' ').toLowerCase().includes(q);
+          return [x.sourceName,x.entityName,x.provider,x.model,x.sessionId,...x.tools].join(' ').toLowerCase().includes(q);
         }
-        const hay = `${x.name || ''} ${x.model || ''} ${x.provider || ''} ${x.agent || ''} ${(x.agents || []).join(' ')} ${x.path || ''}`.toLowerCase();
+        if (isMachines) {
+          return [x.name, x.state, x.topModel, x.topProvider, ...(x.agents || [])].join(' ').toLowerCase().includes(q);
+        }
+        const hay = `${x.sourceName || ''} ${x.hostId || ''} ${x.name || ''} ${x.model || ''} ${x.provider || ''} ${x.agent || ''} ${(x.agents || []).join(' ')} ${x.path || ''}`.toLowerCase();
         return hay.includes(q);
       })
       .slice()
@@ -3345,7 +3573,8 @@
       return;
     }
 
-    const totalSum = Math.max(1, rawList.reduce((acc, x) => acc + (x.totalTokens || 0), 0));
+    const rawTotal = rawList.reduce((acc, x) => acc + (x.totalTokens || 0), 0);
+    const totalSum = Math.max(1, rawTotal);
     if (state.tab === 'sessions') return renderSessions(items, body, totalSum);
     const maxTok = rawList.reduce((max,x) => Math.max(max, x.totalTokens || 0), 1);
     const PAGE_LIMIT = state.layout === 'grid' ? 9 : 8;
@@ -3353,33 +3582,63 @@
     const visible = showAll ? items : items.slice(0, PAGE_LIMIT);
     const hiddenCount = items.length - visible.length;
 
+    const machineStateBadge = (item) => {
+      if (item.id === 'local') return `<span class="source-pill-tag">${escHtml(t('kindLocal'))}</span>`;
+      if (item.state === 'cached') {
+        const rel = item.lastSyncedAt ? ` · ${fmtRelative(item.lastSyncedAt)}` : '';
+        return `<span class="source-pill-tag is-cached">${escHtml(t('cachedLabel') + rel)}</span>`;
+      }
+      if (item.state === 'offline') return `<span class="source-pill-tag">${escHtml(t('statusOffline'))}</span>`;
+      return `<span class="source-pill-tag">${escHtml(t('statusOnline'))}</span>`;
+    };
+
     // ---- BENTO GRID LAYOUT ----
     if (state.layout === 'grid') {
       const cardsHtml = visible
         .map((item) => {
           const itemId = isModels ? `${item.provider}:${item.model}` : item.id;
           const key = `${state.tab}:${itemId}`;
-          const expanded = state.expandedEntityKey === key;
-          const sharePct = (item.totalTokens / totalSum) * 100;
+          const expanded = !isMachines && state.expandedEntityKey === key;
+          const sharePct = rawTotal > 0 ? (item.totalTokens / totalSum) * 100 : 0;
           const relPct = item.totalTokens > 0 ? Math.max(3, Math.round((item.totalTokens / maxTok) * 100)) : 0;
-          const primaryAgent = isBots ? item.agent : isModels ? item.provider : (item.agents && item.agents[0]) || 'antigravity';
+          const primaryAgent = isMachines
+            ? (item.topProvider || 'antigravity')
+            : isBots
+              ? item.agent
+              : isModels
+                ? item.provider
+                : (item.agents && item.agents[0]) || 'antigravity';
+          const barColor = isMachines
+            ? (item.state === 'cached' ? 'var(--warning)' : item.state === 'offline' ? 'var(--text-3)' : 'var(--chart-usage)')
+            : agentColor(primaryAgent);
           const isLive = !state.stale && !state.focusDate && Boolean(item.active || item.liveSpeedTps > 0);
           const name = isModels ? item.model : item.name;
-          const subtitleHtml = renderEntitySubtitleHtml(item, isBots, isModels);
-          const leftVisual = isBots
-            ? renderBotAvatarHtml(item, isLive)
-            : isModels
-              ? `<div class="avatar-glyph">${renderProviderLogoHtml(primaryAgent, true)}</div>`
-              : renderProjectGlyphHtml(item, primaryAgent, isLive);
+          const subtitleHtml = renderEntitySubtitleHtml(item, isBots, isModels, isMachines);
+          const machineBadge = isMachines
+            ? machineStateBadge(item)
+            : state.source === 'all' && isBots && item.sourceName
+              ? `<span class="source-pill-tag${item.sourceCached ? ' is-cached' : ''}">${escHtml(item.sourceName)}</span>`
+              : '';
+          const openWsId = (state.source === 'local' || (state.source === 'all' && item.sourceId === 'local')) ? item.workspaceId || null : null;
+          const leftVisual = isMachines
+            ? renderMachineGlyphHtml(item, isLive)
+            : isBots
+              ? renderBotAvatarHtml(item, isLive)
+              : isModels
+                ? `<div class="avatar-glyph">${renderProviderLogoHtml(primaryAgent, true)}</div>`
+                : renderProjectGlyphHtml(item, primaryAgent, isLive);
           const speedNode = rankingSpeed(item, isLive, sortBy);
+          const btnAttrs = isMachines
+            ? `class="bento-btn is-machine-jump" data-jump-source="${escHtml(item.id)}" title="${escHtml(t('switchToMachine'))}"`
+            : `class="bento-btn" data-expand-key="${escHtml(key)}" aria-expanded="${expanded}"`;
 
           return `
             <div class="bento-card ${isLive ? 'is-live' : ''} ${expanded ? 'is-expanded' : ''}">
-              <button type="button" class="bento-btn" data-expand-key="${escHtml(key)}" aria-expanded="${expanded}">
+              <button type="button" ${btnAttrs}>
                 <div class="bento-top">
                   ${leftVisual}
                   <div class="bento-ident">
-                    <span class="rank-name">${escHtml(name)}</span>
+                    <span class="rank-name-line"><span class="rank-name">${escHtml(name)}</span>${machineBadge}</span>
                     <span class="rank-sub mono">${subtitleHtml}</span>
                   </div>
                 </div>
@@ -3387,13 +3646,13 @@
                   <span class="bento-tok" title="${escHtml(fmtInt(item.totalTokens))}">${escHtml(fmtTokens(item.totalTokens))}</span>
                   <span class="bento-cost">${escHtml(fmtMoney(item.costUsd))}</span>
                 </div>
-                <div class="rank-mini-bar"><div class="rank-mini-fill" style="width:${relPct}%;background:${agentColor(primaryAgent)}"></div></div>
+                <div class="rank-mini-bar"><div class="rank-mini-fill" style="width:${relPct}%;background:${barColor}"></div></div>
                 <div class="bento-foot mono">
                   ${speedNode}
-                  <span>${sharePct >= 1 ? `${sharePct.toFixed(0)}%` : '<1%'} · ${escHtml(item.lastActiveAt ? fmtRelative(item.lastActiveAt) : `${fmtInt(item.requests)} req`)}</span>
+                  <span>${sharePct >= 1 ? `${sharePct.toFixed(0)}%` : sharePct > 0 ? '<1%' : '0%'} · ${escHtml(item.lastActiveAt ? fmtRelative(item.lastActiveAt) : `${fmtInt(item.requests)} req`)}</span>
                 </div>
               </button>
-              ${expanded ? renderDetailDrawer(item, state.source === 'local' ? item.workspaceId || null : null) : ''}
+              ${expanded ? renderDetailDrawer(item, openWsId) : ''}
             </div>
           `;
         })
@@ -3412,24 +3671,41 @@
     }
 
     // ---- UNIFIED SERENE HAIRLINE TABLE (DEFAULT) ----
-    const firstColLabel = isBots ? t('colBot') : isModels ? t('colModel') : t('colProject');
+    const firstColLabel = isMachines ? t('colMachine') : isBots ? t('colBot') : isModels ? t('colModel') : t('colProject');
     const rowsHtml = visible
       .map((item) => {
         const itemId = isModels ? `${item.provider}:${item.model}` : item.id;
         const key = `${state.tab}:${itemId}`;
-        const expanded = state.expandedEntityKey === key;
-        const sharePct = (item.totalTokens / totalSum) * 100;
+        const expanded = !isMachines && state.expandedEntityKey === key;
+        const sharePct = rawTotal > 0 ? (item.totalTokens / totalSum) * 100 : 0;
         const relPct = item.totalTokens > 0 ? Math.max(3, Math.round((item.totalTokens / maxTok) * 100)) : 0;
-        const primaryAgent = isBots ? item.agent : isModels ? item.provider : (item.agents && item.agents[0]) || 'antigravity';
+        const primaryAgent = isMachines
+          ? (item.topProvider || 'antigravity')
+          : isBots
+            ? item.agent
+            : isModels
+              ? item.provider
+              : (item.agents && item.agents[0]) || 'antigravity';
+        const barColor = isMachines
+          ? (item.state === 'cached' ? 'var(--warning)' : item.state === 'offline' ? 'var(--text-3)' : 'var(--chart-usage)')
+          : agentColor(primaryAgent);
         const isLive = !state.stale && !state.focusDate && Boolean(item.active || item.liveSpeedTps > 0);
         const name = isModels ? item.model : item.name;
-        const subtitleHtml = renderEntitySubtitleHtml(item, isBots, isModels);
+        const subtitleHtml = renderEntitySubtitleHtml(item, isBots, isModels, isMachines);
+        const machineBadge = isMachines
+          ? machineStateBadge(item)
+          : state.source === 'all' && isBots && item.sourceName
+            ? `<span class="source-pill-tag${item.sourceCached ? ' is-cached' : ''}">${escHtml(item.sourceName)}</span>`
+            : '';
+        const openWsId = (state.source === 'local' || (state.source === 'all' && item.sourceId === 'local')) ? item.workspaceId || null : null;
 
-        const leftVisual = isBots
-          ? renderBotAvatarHtml(item, isLive)
-          : isModels
-            ? `<div class="avatar-glyph">${renderProviderLogoHtml(primaryAgent, true)}</div>`
-            : renderProjectGlyphHtml(item, primaryAgent, isLive);
+        const leftVisual = isMachines
+          ? renderMachineGlyphHtml(item, isLive)
+          : isBots
+            ? renderBotAvatarHtml(item, isLive)
+            : isModels
+              ? `<div class="avatar-glyph">${renderProviderLogoHtml(primaryAgent, true)}</div>`
+              : renderProjectGlyphHtml(item, primaryAgent, isLive);
 
         const speedCell = rankingSpeed(item, isLive, sortBy, true);
 
@@ -3438,14 +3714,19 @@
             ? `${escHtml(fmtPct(item.cacheHitRate))}`
             : `${escHtml(fmtInt(item.requests))} req`;
 
+        const rowBtnAttrs = isMachines
+          ? `class="rank-row is-machine-jump" data-jump-source="${escHtml(item.id)}" title="${escHtml(t('switchToMachine'))}"`
+          : `class="rank-row" data-expand-key="${escHtml(key)}" aria-expanded="${expanded}"`;
+
         return `
-          <div class="rank-item ${isLive ? 'is-live' : ''}">
-            <button type="button" class="rank-row" data-expand-key="${escHtml(key)}" aria-expanded="${expanded}">
+          <div class="rank-item ${isLive ? 'is-live' : ''} ${isMachines && item.state === 'offline' ? 'is-machine-offline' : ''}">
+            <button type="button" ${rowBtnAttrs}>
               <div class="rank-ident">
                 ${leftVisual}
                 <div class="rank-text">
                   <div class="rank-name-line">
                     <span class="rank-name ${isModels ? 'mono' : ''}">${escHtml(name)}</span>
+                    ${machineBadge}
                     ${isLive && sortBy !== 'speed' ? `<span class="inline-rate mono">${item.liveSpeedTps > 0 ? fmtSpeed(item.liveSpeedTps) : t('active')}</span>` : ''}
                   </div>
                   <span class="rank-sub mono">${subtitleHtml}</span>
@@ -3458,7 +3739,7 @@
                   <span class="rank-tok-val" title="${escHtml(fmtInt(item.totalTokens))}">${escHtml(fmtTokens(item.totalTokens))}</span>
                   <span class="rank-tok-pct">${sharePct >= 1 ? `${sharePct.toFixed(0)}%` : sharePct > 0 ? '<1%' : '0%'}</span>
                 </div>
-                <div class="rank-mini-bar"><div class="rank-mini-fill" style="width:${relPct}%;background:${agentColor(primaryAgent)}"></div></div>
+                <div class="rank-mini-bar"><div class="rank-mini-fill" style="width:${relPct}%;background:${barColor}"></div></div>
               </div>
 
               <div class="rank-speed-col col-speed">
@@ -3474,7 +3755,7 @@
                 <span class="rank-time-val">${escHtml(item.lastActiveAt ? fmtRelative(item.lastActiveAt) : `${fmtInt(item.requests)} req`)}</span>
               </div>
             </button>
-            ${expanded ? renderDetailDrawer(item, state.source === 'local' ? item.workspaceId || null : null) : ''}
+            ${expanded ? renderDetailDrawer(item, openWsId) : ''}
           </div>
         `;
       })
@@ -3528,6 +3809,16 @@
   }
 
   function bindBreakdownEvents(container) {
+    container.querySelectorAll('[data-jump-source]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.getAttribute('data-jump-source');
+        if (!next) return;
+        state.source = next;
+        state.agent = 'all';
+        if (state.tab === 'machineUsage') state.tab = 'bots';
+        filterChanged();
+      });
+    });
     container.querySelectorAll('[data-expand-key]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const k = btn.getAttribute('data-expand-key');
@@ -3974,10 +4265,13 @@
     // Both saved servers and incoming Orca clients stay paired after a probe is bound.
     const paired = machines.filter((m) => m.kind === 'environment' || m.kind === 'paired').length;
     const full = f.fullMetricsMachines ?? machines.filter((m) => m.status === 'online').length;
+    const cachedCount = machines.filter((m) => m.status === 'offline' && m.isCached).length;
     $('fleetOnline').textContent = `${f.onlineMachines} / ${f.totalMachines}`;
     $('fleetCoresSub').textContent = t('fleetCoresSub')(f.totalCpuCores, paired);
     $('fleetCpu').textContent = full ? `${f.avgCpuPercent.toFixed(1)}%` : '—';
-    $('fleetCpuSub').textContent = `${machineText('coverage')} · ${full}/${f.totalMachines}`;
+    $('fleetCpuSub').textContent = cachedCount > 0
+      ? `${machineText('coverage')} · ${full}/${f.totalMachines} (+${cachedCount} ${t('allSummaryCached')})`
+      : `${machineText('coverage')} · ${full}/${f.totalMachines}`;
     $('fleetMem').textContent = full ? `${f.memPercent.toFixed(1)}%` : '—';
     $('fleetMemSub').textContent = full ? `${fmtBytes(f.usedMemBytes)} / ${fmtBytes(f.totalMemBytes)}` : '—';
     $('fleetNet').textContent = full ? `↓ ${fmtBytesRate(f.totalNetRxBps)}` : '—';
@@ -4079,32 +4373,42 @@
     const canPair = !m.customConfigId && (m.kind === 'environment' || m.kind === 'paired') &&
       state.snapshot.settings?.remoteProbeEnabled === true;
     const test = machineTests.get(m.id);
-    const date = new Date(last);
+    const hasCachedMetrics = Boolean(m.status === 'offline' && m.isCached && (m.cpuCores > 0 || m.memory?.totalBytes > 0));
+    const syncAt = m.lastSyncedAt || last;
+    const date = new Date(syncAt || last);
     const now = new Date();
     const when = date.toDateString() === now.toDateString() ? date.toTimeString().slice(0, 8) : date.toLocaleDateString(getLang());
-    const time = last ? `${machineText('last')} · ${when}` : machineText('never');
-    card.className = `machine-card${stale ? ' is-stale' : ''}${hot ? ' is-hot' : ''}`;
+    const time = syncAt ? `${machineText('last')} · ${when}` : machineText('never');
+    card.className = `machine-card${stale ? ' is-stale' : ''}${hot ? ' is-hot' : ''}${hasCachedMetrics ? ' is-cached' : ''}`;
+    const cachedPill = hasCachedMetrics
+      ? `<span class="status-badge is-cached">${escHtml(t('cachedLabel'))}${syncAt ? ` · ${escHtml(fmtRelative(syncAt))}` : ''}</span>`
+      : '';
+    const syncingSpinner = m.syncing
+      ? `<span class="inline-spinner" title="${escHtml(t('syncingRemote'))}" aria-hidden="true"></span>`
+      : '';
     card.querySelector('.machine-ident').innerHTML = `
       <div class="machine-title-row">
         <span class="machine-name">${escHtml(m.name)}</span>
         <span class="tag-pill">${escHtml(machineKindLabel(m))}</span>
         <span class="status-badge ${st.cls}">${escHtml(st.label)}</span>
-        ${stale ? `<span class="status-badge is-degraded">${escHtml(machineText('stale'))}</span>` : ''}
+        ${cachedPill}
+        ${syncingSpinner}
+        ${stale && !hasCachedMetrics ? `<span class="status-badge is-degraded">${escHtml(machineText('stale'))}</span>` : ''}
       </div>
       ${expanded ? `<div class="machine-specs mono" title="${escHtml(specParts.join(' · '))}">${escHtml(specParts.join(' · '))}</div>` : ''}
-      <div class="machine-time" title="${last ? escHtml(date.toLocaleString(getLang())) : ''}">${escHtml(time)}</div>`;
+      <div class="machine-time" title="${syncAt ? escHtml(date.toLocaleString(getLang())) : ''}">${escHtml(time)}</div>`;
     const summary = card.querySelector('.machine-summary');
-    summary.innerHTML = compact && !expanded && m.status === 'online' ? renderMachineSummary(m) : '';
-    card.classList.toggle('is-offline', m.status === 'offline');
+    summary.innerHTML = compact && !expanded && (m.status === 'online' || hasCachedMetrics) ? renderMachineSummary(m) : '';
+    card.classList.toggle('is-offline', m.status === 'offline' && !hasCachedMetrics);
     const btn = (action, label) =>
       `<button type="button" class="pill-btn" data-${action}="${escHtml(m.id)}">${escHtml(label)}</button>`;
     const actions = card.querySelector('.machine-head-actions');
     const canHide = !m.customConfigId && m.kind !== 'local' && m.kind !== 'custom';
-    const actionKey = JSON.stringify([compact, m.name, m.status, m.probeMode, m.customConfigId, signed, canPair, canHide, getLang()]);
+    const actionKey = JSON.stringify([compact, m.name, m.status, hasCachedMetrics, m.probeMode, m.customConfigId, signed, canPair, canHide, getLang()]);
     if (actions.dataset.key !== actionKey) {
       actions.dataset.key = actionKey;
       actions.innerHTML = [
-        compact && m.status !== 'offline' && btn('machine-details', machineText('details')),
+        compact && (m.status !== 'offline' || hasCachedMetrics) && btn('machine-details', machineText('details')),
         m.probeMode === 'http' && btn('view-tokens', t('viewTokensBtn')),
         canTest && btn('machine-test', machineText('test')),
         canPair && btn('connect-lan', t('lanConnect')),
@@ -4144,7 +4448,7 @@
       body.innerHTML = noteHtml;
       return;
     }
-    const hasOsMetrics = m.status === 'online';
+    const hasOsMetrics = m.status === 'online' || hasCachedMetrics;
     const cpuColor = thresholdColor(m.cpu.usagePercent);
     const memColor = thresholdColor(m.memory.usagePercent);
     const diskColor = thresholdColor(m.disk.usagePercent);
@@ -4238,9 +4542,18 @@
   function renderFooter() {
     const snap = state.snapshot;
     if (!snap) return;
-    const dt = new Date(snap.generatedAt || Date.now());
+    const syncedAt = snap.lastSyncedAt || snap.generatedAt || Date.now();
+    const dt = new Date(syncedAt);
     const hhmmss = dt.toTimeString().slice(0, 8);
-    $('footerSync').textContent = t('syncedAt')(hhmmss);
+    if (state.remoteSyncing && snap.sourceId !== 'local') {
+      $('footerSync').textContent = state.isCached
+        ? `${t('cachedLabel')} · ${fmtRelative(syncedAt)} · ${t('syncingRemote')}`
+        : t('syncingRemote');
+    } else if (state.isCached && snap.sourceId !== 'local' && snap.sourceId !== 'all') {
+      $('footerSync').textContent = `${t('offlineCached')} · ${fmtRelative(syncedAt)} (${hhmmss})`;
+    } else {
+      $('footerSync').textContent = t('syncedAt')(hhmmss);
+    }
     $('footerInfo').textContent = t('footerStats')((snap.bots || []).length, (snap.projects || []).length, (snap.machines || []).length);
   }
 
@@ -4409,6 +4722,10 @@
   }
 
   function syncControls() {
+    const isAllSource = state.source === 'all';
+    if (!isAllSource && state.tab === 'machineUsage') {
+      state.tab = 'bots';
+    }
     // Each wide tab keeps its own selection on reload, even if it was
     // launched from the sidebar with different filters in the original URL.
     const url = isWideMode ? new URL(window.location.href) : null;
@@ -4427,6 +4744,7 @@
     $('machinesView').classList.toggle('is-hidden', tokens);
     $('tokenControls').classList.toggle('is-hidden', !tokens);
     $('machineControls').classList.toggle('is-hidden', tokens);
+    document.querySelector('[data-tab=machineUsage]')?.classList.toggle('is-hidden', !isAllSource);
     document.querySelectorAll('[data-view],[data-range],[data-tab]').forEach(b => {
       const active = b.dataset.view === state.view || b.dataset.range === state.range || b.dataset.tab === state.tab;
       b.classList.toggle('is-active', active);
@@ -4449,7 +4767,11 @@
     $('focusDay').textContent = [state.focusDate, zone].filter(Boolean).join(' · ');
     const summary = state.snapshot?.focusSummary;
     $('focusSummary').textContent = summary ? `${fmtTokens(summary.totalTokens)} Token · ${fmtMoney(summary.costUsd)} · ${fmtInt(summary.requests)} ${t('requests')}` : '';
-    const name = state.source === 'local' ? t('localMachine') : ($('sourceSelectLabel').textContent || state.source);
+    const name = state.source === 'local'
+      ? t('localMachine')
+      : state.source === 'all'
+        ? t('allMachines')
+        : ($('sourceSelectLabel').textContent || state.source);
     const range = document.querySelector('[data-range].is-active')?.textContent || state.range;
     $('filterSummary').textContent = [name, state.agent !== 'all' ? state.agent : '', range].filter(Boolean).join(' · ');
     $('filterToggle').title = $('filterSummary').textContent;
@@ -4458,13 +4780,13 @@
     for (const [key, label] of Object.entries(compactLabels)) {
       document.querySelector(`[data-i18n="${key}"]`).textContent = narrow.matches ? label : t(key);
     }
-    for (const key of ['tabProjects','tabModels']) {
+    for (const key of ['tabMachines','tabProjects','tabModels']) {
       document.querySelector(`[data-i18n="${key}"]`).textContent = narrow.matches ? t(key).replace(/^按/, '') : t(key);
     }
     $('searchInput').setAttribute('aria-label', t('searchPlaceholder'));
     $('exportBtn').title = `${t('titleExportCsv')} · ${tokens ? document.querySelector('[data-tab].is-active span').textContent : t('navMachines')}`;
     $('exportBtn').setAttribute('aria-label', $('exportBtn').title);
-    $('exportBtn').disabled = tokens && (state.stale || !matchesSelection(state.snapshot));
+    $('exportBtn').disabled = tokens && ((!state.isCached && state.stale) || !matchesSelection(state.snapshot));
     syncMetricButtons();
     syncChartModeButtons();
     syncTrendStyleButtons();
