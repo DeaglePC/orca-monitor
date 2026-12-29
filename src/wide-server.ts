@@ -326,7 +326,8 @@ export class WideDashboardServer {
             range: input?.range as RangePreset | undefined,
             agent: input?.agent as string | undefined,
             source: typeof input?.source === 'string' ? input.source : undefined,
-            forceRefresh: Boolean(input?.forceRefresh)
+            forceRefresh: Boolean(input?.forceRefresh),
+            cacheOnly: Boolean(input?.cacheOnly)
           }
           output = name === 'monitor.getTick' ? await this.handlers.getTick(query) : await this.handlers.getSnapshot(query)
         } else if (name === 'monitor.getPreferences') {

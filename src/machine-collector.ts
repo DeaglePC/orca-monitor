@@ -378,6 +378,8 @@ export interface MachineCollectorDeps {
   getRemoteTimeoutMs?: () => number
   getLocalActiveAgents?: () => number
   signRequest?: (url: string, method: string) => string
+  getPersistedMachine?: (id: string) => { cachedAt: number; lastSyncedAt: number; metrics: MachineMetrics } | null
+  onMachineSampled?: (id: string, metrics: MachineMetrics, syncedAt: number) => void
 }
 
 export class MachineCollector {
@@ -388,6 +390,8 @@ export class MachineCollector {
   private getRemoteTimeoutMs: () => number
   private getLocalActiveAgents: () => number
   private signRequest: MachineCollectorDeps['signRequest']
+  private getPersistedMachine?: MachineCollectorDeps['getPersistedMachine']
+  private onMachineSampled?: MachineCollectorDeps['onMachineSampled']
   private lanCandidates: OrcaLanCandidate[] = []
 
   private prevLocalCpu: CpuTickSnapshot | null = null
@@ -396,6 +400,7 @@ export class MachineCollector {
   private prevRemoteCpu = new Map<string, RemoteCpuCounterSnapshot>()
   private histories = new Map<string, MachineHistory>()
   private machineCache = new Map<string, MachineMetrics>()
+  private syncingRemotes = new Set<string>()
 
   private localMachineName: string = os.hostname()
   private lastDiagAt = 0
@@ -414,6 +419,30 @@ export class MachineCollector {
     this.getRemoteTimeoutMs = deps?.getRemoteTimeoutMs ?? (() => 4000)
     this.getLocalActiveAgents = deps?.getLocalActiveAgents ?? (() => 0)
     this.signRequest = deps?.signRequest
+    this.getPersistedMachine = deps?.getPersistedMachine
+    this.onMachineSampled = deps?.onMachineSampled
+  }
+
+  /** Fast cache-first sample: collects local + discovery + persisted remote caches without blocking on remote network probes. */
+  async sampleCachedImmediate(): Promise<{ fleet: FleetSummary; machines: MachineMetrics[] }> {
+    const now = Date.now()
+    if (!this.isRemoteProbeEnabled()) {
+      this.lanCandidates = []
+      this.lastDiscoveryAt = 0
+      this.lastRemoteProbeAt = 0
+      if (this.discoveredRemotes.length) this.replaceDiscoveredRemotes(new Map())
+    } else if (now - this.lastDiscoveryAt > 20_000 || this.discoveredRemotes.length === 0) {
+      await this.discoverMachines()
+      this.lastDiscoveryAt = this.isRemoteProbeEnabled() ? now : 0
+    }
+
+    const localMetrics = await this.collectLocalMachine(now)
+    this.machineCache.set(localMetrics.id, localMetrics)
+
+    if (this.isRemoteProbeEnabled() && now - this.lastRemoteProbeAt > 6_000) {
+      void this.probeAllRemotes(now)
+    }
+    return this.getCurrentMachines()
   }
 
   /** Samples local machine immediately and refreshes remote machines on cadence or when forced. */
@@ -620,7 +649,10 @@ export class MachineCollector {
 
     for (const remote of this.discoveredRemotes) {
       const m = this.machineCache.get(remote.id)
-      if (m) list.push(m)
+      if (m) {
+        const syncing = this.syncingRemotes.has(remote.id)
+        list.push(m.syncing === syncing ? m : { ...m, syncing })
+      }
     }
     return list
   }
@@ -853,6 +885,45 @@ export class MachineCollector {
       this.prevDiskCounters.delete(id)
     }
     this.discoveredRemotes = Array.from(remotes.values())
+    // Hydrate newly discovered remotes from persistent storage so cached health metrics show immediately
+    if (this.isRemoteProbeEnabled() && this.getPersistedMachine) {
+      for (const remote of this.discoveredRemotes) {
+        if (this.machineCache.has(remote.id) || remote.probeMode === 'none') continue
+        const saved = this.getPersistedMachine(remote.id)
+        if (!saved || !saved.metrics) continue
+        if (saved.metrics.probeMode && saved.metrics.probeMode !== remote.probeMode) continue
+        if (saved.metrics.probeTarget && remote.probeTarget) {
+          const savedBase = remote.probeMode === 'http' ? normalizePeerBaseUrl(saved.metrics.probeTarget) : saved.metrics.probeTarget
+          const nextBase = remote.probeMode === 'http' ? normalizePeerBaseUrl(remote.probeTarget) : remote.probeTarget
+          if (savedBase !== nextBase) continue
+        }
+        const hist = saved.metrics.history
+          ? {
+              timestamps: (saved.metrics.history.timestamps || []).slice(),
+              cpu: (saved.metrics.history.cpu || []).slice(),
+              mem: (saved.metrics.history.mem || []).slice(),
+              netRx: (saved.metrics.history.netRx || []).slice(),
+              netTx: (saved.metrics.history.netTx || []).slice(),
+              diskIo: (saved.metrics.history.diskIo || []).slice()
+            }
+          : emptyHistory()
+        this.histories.set(remote.id, hist)
+        this.machineCache.set(remote.id, {
+          ...saved.metrics,
+          id: remote.id,
+          name: remote.name,
+          kind: remote.kind,
+          customConfigId: remote.customConfigId ?? null,
+          probeMode: remote.probeMode,
+          probeTarget: remote.probeTarget,
+          status: 'offline',
+          isCached: true,
+          lastSyncedAt: saved.lastSyncedAt,
+          syncing: this.syncingRemotes.has(remote.id),
+          history: hist
+        })
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1325,6 +1396,7 @@ export class MachineCollector {
     }
 
     const timeoutMs = this.getRemoteTimeoutMs()
+    this.syncingRemotes.add(remote.id)
     try {
       let metrics: MachineMetrics
       if (remote.probeMode === 'ssh' || remote.probeMode === 'wsl') {
@@ -1335,11 +1407,20 @@ export class MachineCollector {
         metrics = await this.probeOrcaEnvironment(remote, hist, now, timeoutMs)
       }
       // Hidden or replaced while awaiting the probe. Discard late results.
-      if (this.histories.get(remote.id) === hist) this.machineCache.set(remote.id, metrics)
+      if (this.histories.get(remote.id) === hist) {
+        metrics.isCached = false
+        metrics.lastSyncedAt = now
+        metrics.syncing = false
+        this.machineCache.set(remote.id, metrics)
+        this.onMachineSampled?.(remote.id, metrics, now)
+      }
     } catch (err) {
       if (this.histories.get(remote.id) !== hist) return
-      const prev = this.machineCache.get(remote.id)
+      const persisted = this.getPersistedMachine?.(remote.id)
+      const prev = this.machineCache.get(remote.id) ?? persisted?.metrics
       const msg = err instanceof Error ? err.message : String(err)
+      const hasCachedMetrics = Boolean(prev && (prev.lastSeenAt > 0 || (prev.lastSyncedAt ?? 0) > 0))
+      const lastSyncedAt = prev?.lastSyncedAt ?? (prev?.lastSeenAt || persisted?.lastSyncedAt || null)
       this.machineCache.set(remote.id, {
         ...(prev ?? {
           id: remote.id,
@@ -1390,9 +1471,14 @@ export class MachineCollector {
         probeMode: remote.probeMode,
         probeTarget: remote.probeTarget,
         status: 'offline',
+        isCached: hasCachedMetrics,
+        lastSyncedAt,
+        syncing: false,
         collectedAt: now,
         probeNote: msg.slice(0, 180)
       })
+    } finally {
+      this.syncingRemotes.delete(remote.id)
     }
   }
 

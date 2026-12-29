@@ -106,12 +106,14 @@
               <line x1="8" y1="21" x2="16" y2="21"></line>
               <line x1="12" y1="17" x2="12" y2="21"></line>
             </svg>
+            <span id="sourceSyncSpinner" class="inline-spinner is-hidden" aria-hidden="true"></span>
             <span id="sourceSelectLabel" class="select-pill-label" data-i18n="localMachine">This Machine</span>
             <svg class="select-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
             <select id="sourceSelect" class="select-pill-native" aria-label="Machine Source">
-              <option value="local" data-i18n="localMachine">This Machine</option>
+              <option value="all" data-i18n="allMachines">All Machines</option>
+              <option value="local" data-i18n="localMachine" selected>This Machine</option>
             </select>
           </div>
           <div class="select-pill" id="agentSelectWrap">

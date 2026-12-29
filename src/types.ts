@@ -84,6 +84,9 @@ export interface BotUsageRow {
   sparkline: number[]
   outputEstimated: boolean
   composition: TokenComposition | null
+  sourceId?: string
+  sourceName?: string
+  sourceCached?: boolean
 }
 
 export interface ProjectUsageRow {
@@ -114,6 +117,10 @@ export interface ProjectUsageRow {
   sparkline: number[]
   outputEstimated: boolean
   composition: TokenComposition | null
+  sourceId?: string
+  sourceName?: string
+  sourceNames?: string[]
+  sourceCached?: boolean
 }
 
 export interface ModelUsageRow {
@@ -148,6 +155,8 @@ export interface ActiveStreamItem {
   updatedAt: number
   state: 'running' | 'recent'
   workspaceId: string | null
+  sourceId?: string
+  sourceName?: string
 }
 
 export interface TrendBucket {
@@ -190,6 +199,9 @@ export interface SessionUsageRow {
   firstActiveAt: number
   lastActiveAt: number
   tools: string[] // Session-wide tool names, ordered by payload size
+  sourceId?: string
+  sourceName?: string
+  sourceCached?: boolean
 }
 
 /** Fields are optional for LAN compatibility with pre-drilldown clients. */
@@ -309,6 +321,9 @@ export interface MachineMetrics {
   }
   history: MachineHistory
   customConfigId?: string | null
+  isCached?: boolean
+  lastSyncedAt?: number | null
+  syncing?: boolean
 }
 
 export interface CustomMachineConfig {
@@ -381,12 +396,32 @@ export interface MonitorSettingsSnapshot {
 }
 
 export interface TokenSourceInfo {
-  id: string // 'local' or remote machine id (e.g. 'paired:...', 'custom:...', 'env:...')
+  id: string // 'local', 'all', or remote machine id (e.g. 'paired:...', 'custom:...', 'env:...')
   name: string
-  kind: 'local' | 'lan-http'
+  kind: 'local' | 'lan-http' | 'all'
   status: 'online' | 'offline' | 'unknown'
   endpoint: string | null
   hostname: string | null
+  lastSyncedAt?: number | null
+  hasCachedData?: boolean
+}
+
+export type SnapshotDataState = 'live' | 'cached' | 'offline' | 'empty'
+
+export interface SourceCoverageItem {
+  id: string
+  name: string
+  state: 'live' | 'cached' | 'offline'
+  lastSyncedAt: number | null
+}
+
+export interface AllAggregationMeta {
+  totalSources: number
+  includedSources: number
+  liveSources: number
+  cachedSources: number
+  offlineSources: number
+  sources: SourceCoverageItem[]
 }
 
 export interface PeerTokenSnapshot extends UsageContext {
@@ -435,8 +470,12 @@ export interface DashboardSnapshot extends UsageContext {
   generatedAt: number
   sourceId: string
   sourceName: string
-  sourceKind: 'local' | 'lan-http'
+  sourceKind: 'local' | 'lan-http' | 'all'
   sourceError: string | null
+  dataState?: SnapshotDataState
+  cachedAt?: number | null
+  lastSyncedAt?: number | null
+  aggregation?: AllAggregationMeta | null
   tokenSources: TokenSourceInfo[]
   range: RangePreset
   agentFilter: string // 'all' | 'antigravity' | 'codex' | 'claude' | ...
@@ -464,6 +503,7 @@ export interface DashboardQuery {
   agent?: string
   focusDate?: string | null
   forceRefresh?: boolean
+  cacheOnly?: boolean
 }
 
 export interface WideOptions extends DashboardQuery {
