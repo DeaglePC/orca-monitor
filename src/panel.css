@@ -677,6 +677,27 @@ body.is-wide .remote-source-banner {
   opacity: 0.84;
 }
 
+.avatar-status-dot.is-online {
+  background: var(--success);
+}
+
+.avatar-status-dot.is-cached {
+  background: var(--warning);
+}
+
+.avatar-status-dot.is-offline {
+  background: var(--text-3);
+}
+
+.rank-item.is-machine-offline {
+  opacity: 0.72;
+}
+
+.rank-row.is-machine-jump,
+.bento-btn.is-machine-jump {
+  cursor: pointer;
+}
+
 .remote-source-text {
   display: flex;
   align-items: baseline;

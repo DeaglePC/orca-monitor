@@ -8,6 +8,7 @@ import type {
   BotUsageRow,
   HeatmapDay,
   LiveTickPayload,
+  MachineUsageRow,
   ModelUsageRow,
   PeerTokenSnapshot,
   PeerTokenTickResponse,
@@ -48,6 +49,7 @@ export interface AggregatedTokenData {
   bots: BotUsageRow[]
   projects: ProjectUsageRow[]
   models: ModelUsageRow[]
+  machineUsage: MachineUsageRow[]
   sessions: SessionUsageRow[]
   activeStreams: ActiveStreamItem[]
   aggregation: AllAggregationMeta
@@ -687,6 +689,117 @@ export function aggregateAllSources(
   }
   activeStreams.sort((a, b) => (b.liveSpeedTps || 0) - (a.liveSpeedTps || 0))
 
+  // Per-machine summary rows for the "Machines" ranking tab in All mode
+  const machineUsage: MachineUsageRow[] = sources.map((s): MachineUsageRow => {
+    const snap = s.snapshot
+    const isLive = s.state === 'live' && snap !== null
+    const kind: 'local' | 'lan-http' = s.id === 'local' ? 'local' : 'lan-http'
+    if (!snap) {
+      return {
+        id: s.id,
+        name: s.name,
+        kind,
+        state: 'offline',
+        lastSyncedAt: s.lastSyncedAt,
+        active: false,
+        liveSpeedTps: 0,
+        liveOutputSpeedTps: 0,
+        avgSpeedTps: 0,
+        peakSpeedTps: 0,
+        activeStreams: 0,
+        totalTokens: 0,
+        inputTokens: 0,
+        freshInputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        reasoningTokens: 0,
+        requests: 0,
+        sessions: 0,
+        costUsd: 0,
+        cacheHitRate: 0,
+        botCount: 0,
+        projectCount: 0,
+        topModel: null,
+        topProvider: null,
+        agents: [],
+        lastActiveAt: s.lastSyncedAt,
+        sparkline: [],
+        outputEstimated: false
+      }
+    }
+
+    const useFocus = Boolean(focusDate)
+    const matchingFocus = useFocus && snap.focusDate === focusDate
+    const sum = useFocus
+      ? matchingFocus && snap.focusSummary
+        ? snap.focusSummary
+        : emptySummary()
+      : snap.summary
+
+    let topModelRow: ModelUsageRow | null = null
+    for (const m of snap.models || []) {
+      if (!topModelRow || (m.totalTokens || 0) > (topModelRow.totalTokens || 0)) {
+        topModelRow = m
+      }
+    }
+
+    let lastActiveAt: number | null = null
+    for (const b of snap.bots || []) {
+      if (b.lastActiveAt && (!lastActiveAt || b.lastActiveAt > lastActiveAt)) lastActiveAt = b.lastActiveAt
+    }
+    for (const p of snap.projects || []) {
+      if (p.lastActiveAt && (!lastActiveAt || p.lastActiveAt > lastActiveAt)) lastActiveAt = p.lastActiveAt
+    }
+    if (!lastActiveAt) lastActiveAt = s.lastSyncedAt
+
+    const liveSpeedTps = isLive && !useFocus ? Math.round((snap.summary.liveSpeedTps || 0) * 10) / 10 : 0
+    const liveOutputSpeedTps = isLive && !useFocus ? Math.round((snap.summary.liveOutputSpeedTps || 0) * 10) / 10 : 0
+    const activeStreams = isLive && !useFocus ? snap.summary.activeStreams || 0 : 0
+    const active = isLive && !useFocus && (activeStreams > 0 || liveSpeedTps > 0)
+    const sparkline = isLive && !useFocus
+      ? (snap.speedSeries || []).slice(-12).map((pt) => pt.totalTps || 0)
+      : []
+
+    return {
+      id: s.id,
+      name: s.name,
+      kind,
+      state: s.state,
+      lastSyncedAt: s.lastSyncedAt,
+      active,
+      liveSpeedTps,
+      liveOutputSpeedTps,
+      avgSpeedTps: sum.avgSpeedTps || 0,
+      peakSpeedTps: Math.max(sum.peakSpeedTps || 0, liveSpeedTps),
+      activeStreams,
+      totalTokens: sum.totalTokens || 0,
+      inputTokens: sum.inputTokens || 0,
+      freshInputTokens: sum.freshInputTokens || 0,
+      outputTokens: sum.outputTokens || 0,
+      cacheReadTokens: sum.cacheReadTokens || 0,
+      cacheWriteTokens: sum.cacheWriteTokens || 0,
+      reasoningTokens: sum.reasoningTokens || 0,
+      requests: sum.requests || 0,
+      sessions: sum.sessions || 0,
+      costUsd: sum.costUsd || 0,
+      cacheHitRate: computeCacheHitRate(sum.freshInputTokens || 0, sum.cacheWriteTokens || 0, sum.cacheReadTokens || 0),
+      botCount: (snap.bots || []).length,
+      projectCount: (snap.projects || []).length,
+      topModel: topModelRow?.model ?? null,
+      topProvider: topModelRow?.provider ?? null,
+      agents: Array.isArray(snap.availableAgents) ? snap.availableAgents.slice() : [],
+      lastActiveAt,
+      sparkline,
+      outputEstimated: Boolean(sum.outputHasEstimate)
+    }
+  })
+  machineUsage.sort((a, b) =>
+    b.totalTokens - a.totalTokens ||
+    (b.state === 'live' ? 1 : 0) - (a.state === 'live' ? 1 : 0) ||
+    a.name.localeCompare(b.name)
+  )
+
   const localSource = included.find((s) => s.id === 'local') ?? included[0]
 
   return {
@@ -706,6 +819,7 @@ export function aggregateAllSources(
     bots,
     projects: mergeProjects(included),
     models: mergeModels(included),
+    machineUsage,
     sessions,
     activeStreams,
     aggregation: {
@@ -728,6 +842,7 @@ export function mergeLiveTicks(
   botLive: LiveTickPayload['botLive']
   projectLive: LiveTickPayload['projectLive']
   modelLive: NonNullable<LiveTickPayload['modelLive']>
+  machineLive: NonNullable<LiveTickPayload['machineLive']>
 } {
   let liveSpeedTps = 0
   let liveOutputSpeedTps = 0
@@ -743,10 +858,18 @@ export function mergeLiveTicks(
 
   const activeStreams: ActiveStreamItem[] = []
   const botLive: LiveTickPayload['botLive'] = []
+  const machineLive: NonNullable<LiveTickPayload['machineLive']> = []
   const modelMap = new Map<string, { provider: string; model: string; liveSpeedTps: number }>()
 
   for (const { sourceId, sourceName, tick } of ticks) {
     const s = tick.summary
+    machineLive.push({
+      id: sourceId,
+      active: (s.activeStreams || 0) > 0 || (s.liveSpeedTps || 0) > 0,
+      liveSpeedTps: Math.round((s.liveSpeedTps || 0) * 10) / 10,
+      liveOutputSpeedTps: Math.round((s.liveOutputSpeedTps || 0) * 10) / 10,
+      totalTokens: s.totalTokens || 0
+    })
     liveSpeedTps += s.liveSpeedTps || 0
     liveOutputSpeedTps += s.liveOutputSpeedTps || 0
     activeStreamsCount += s.activeStreams || 0
@@ -815,6 +938,7 @@ export function mergeLiveTicks(
     activeStreams: activeStreams.sort((a, b) => (b.liveSpeedTps || 0) - (a.liveSpeedTps || 0)),
     botLive,
     projectLive: [],
-    modelLive: Array.from(modelMap.values())
+    modelLive: Array.from(modelMap.values()),
+    machineLive
   }
 }

@@ -465,6 +465,39 @@ export interface BudgetSnapshot {
   monthlyTokenLimit: number
 }
 
+export interface MachineUsageRow {
+  id: string
+  name: string
+  kind: 'local' | 'lan-http'
+  state: 'live' | 'cached' | 'offline'
+  lastSyncedAt: number | null
+  active: boolean
+  liveSpeedTps: number
+  liveOutputSpeedTps: number
+  avgSpeedTps: number
+  peakSpeedTps: number
+  activeStreams: number
+  totalTokens: number
+  inputTokens: number
+  freshInputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  reasoningTokens: number
+  requests: number
+  sessions: number
+  costUsd: number
+  cacheHitRate: number
+  botCount: number
+  projectCount: number
+  topModel: string | null
+  topProvider: string | null
+  agents: string[]
+  lastActiveAt: number | null
+  sparkline: number[]
+  outputEstimated: boolean
+}
+
 export interface DashboardSnapshot extends UsageContext {
   budgets?: BudgetSnapshot | null
   generatedAt: number
@@ -476,6 +509,7 @@ export interface DashboardSnapshot extends UsageContext {
   cachedAt?: number | null
   lastSyncedAt?: number | null
   aggregation?: AllAggregationMeta | null
+  machineUsage?: MachineUsageRow[]
   tokenSources: TokenSourceInfo[]
   range: RangePreset
   agentFilter: string // 'all' | 'antigravity' | 'codex' | 'claude' | ...
@@ -520,7 +554,7 @@ export interface WideOptions extends DashboardQuery {
 }
 
 export interface CsvQuery extends DashboardQuery {
-  kind: 'bots' | 'projects' | 'models' | 'sessions' | 'machines'
+  kind: 'bots' | 'projects' | 'models' | 'sessions' | 'machines' | 'machineUsage'
   search?: string
 }
 
@@ -571,6 +605,13 @@ export interface LiveTickPayload {
     liveOutputSpeedTps: number
     totalTokens: number
     sparkline: number[]
+  }>
+  machineLive?: Array<{
+    id: string
+    active: boolean
+    liveSpeedTps: number
+    liveOutputSpeedTps: number
+    totalTokens: number
   }>
   fleet: FleetSummary
   machines: MachineMetrics[]

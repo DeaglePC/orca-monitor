@@ -421,6 +421,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       bots: agg.bots,
       projects: agg.projects,
       models: agg.models,
+      machineUsage: agg.machineUsage,
       activeStreams: agg.activeStreams
     }
   }
@@ -897,6 +898,35 @@ export default function activate(orca: OrcaWorkerApi): void {
             r.costUsd.toFixed(4), new Date(r.firstActiveAt).toISOString(), new Date(r.lastActiveAt).toISOString()]
         ).map(csvEscape).join(','))
       return { filename: `orca-monitor-${hostSlug}sessions-${period}.csv`, csv: [header, ...rows].join('\n') }
+    }
+    if (opts.kind === 'machineUsage') {
+      const header = 'Machine,State,LastSyncedUTC,Bots,Projects,TopModel,TotalTokens,FreshInput,Output,CacheRead,CacheWrite,Requests,Sessions,CacheHitRate,AvgSpeedTps,LiveSpeedTps,EstCostUSD'
+      const rows = (snap.machineUsage || [])
+        .filter((m) => matches(m.name, m.state, m.topModel, m.topProvider, m.agents.join(' ')))
+        .map((m) =>
+          [
+            m.name,
+            m.state,
+            m.lastSyncedAt ? new Date(m.lastSyncedAt).toISOString() : '',
+            m.botCount,
+            m.projectCount,
+            m.topModel ?? '',
+            m.totalTokens,
+            m.freshInputTokens,
+            m.outputTokens,
+            m.cacheReadTokens,
+            m.cacheWriteTokens,
+            m.requests,
+            m.sessions,
+            (m.cacheHitRate * 100).toFixed(1) + '%',
+            m.avgSpeedTps.toFixed(1),
+            m.liveSpeedTps.toFixed(1),
+            m.costUsd.toFixed(4)
+          ]
+            .map(csvEscape)
+            .join(',')
+        )
+      return { filename: `orca-monitor-${hostSlug}machines-${period}-${dateStamp}.csv`, csv: [header, ...rows].join('\n') }
     }
     if (opts.kind === 'projects') {
       const header = 'Project,Kind,Host,Agents,TotalTokens,FreshInput,Output,CacheRead,CacheWrite,Requests,CacheHitRate,AvgSpeedTps,LiveSpeedTps,EstCostUSD'

@@ -501,6 +501,39 @@ test('aggregateAllSources combines local, live remote, and cached remote without
   assert.equal(agg.trends[0].tokens, 1200)
   assert.equal(agg.trends[1].tokens, 1800)
 
+  // Per-machine breakdown (focusDate = 2026-12-28 uses each machine's focusSummary; offline peer shows 0 cleanly)
+  assert.equal(agg.machineUsage.length, 4)
+  assert.deepEqual(
+    agg.machineUsage.map((m) => [m.id, m.state, m.totalTokens]),
+    [
+      ['local', 'live', 1200],
+      ['custom:oldserver', 'cached', 900],
+      ['custom:macmini', 'live', 600],
+      ['custom:never-seen', 'offline', 0]
+    ]
+  )
+  // Full-range machineUsage (no focusDate): sorted by totalTokens desc, live speeds strictly on live sources, shares sum to 100%
+  const aggRange = aggregateAllSources(sources, '7d', null)
+  assert.equal(aggRange.machineUsage.length, 4)
+  assert.deepEqual(
+    aggRange.machineUsage.map((m) => [m.id, m.state, m.totalTokens, m.liveSpeedTps, m.active]),
+    [
+      ['custom:oldserver', 'cached', 3000, 0, false],
+      ['local', 'live', 2000, 30, true],
+      ['custom:macmini', 'live', 1000, 25, true],
+      ['custom:never-seen', 'offline', 0, 0, false]
+    ]
+  )
+  const shareSum = aggRange.machineUsage.reduce((acc, m) => acc + m.totalTokens / aggRange.summary.totalTokens, 0)
+  assert.ok(Math.abs(shareSum - 1) < 1e-9)
+  const localMachineRow = aggRange.machineUsage.find((m) => m.id === 'local')
+  assert.equal(localMachineRow?.botCount, 1)
+  assert.equal(localMachineRow?.topModel, 'claude-sonnet-4-5')
+  assert.equal(localMachineRow?.topProvider, 'claude')
+  const cachedMachineRow = aggRange.machineUsage.find((m) => m.id === 'custom:oldserver')
+  assert.equal(cachedMachineRow?.lastSyncedAt, now - 600_000)
+  assert.equal(cachedMachineRow?.topModel, 'gpt-5.3-codex')
+
   // Empty/partial boundary case: local only
   const localOnly = aggregateAllSources(
     [{ id: 'local', name: 'MacBook', state: 'live', lastSyncedAt: now, snapshot: { ...localSnap, breakdown: null, previousSummary: null } }],
@@ -538,6 +571,13 @@ test('mergeLiveTicks sums live speed and prefixes bot/stream IDs across live sou
   assert.equal(merged.summary.activeStreams, 2)
   assert.deepEqual(merged.botLive.map((b) => b.id), ['local::b1', 'custom:r1::b1'])
   assert.equal(merged.modelLive[0].liveSpeedTps, 20)
+  assert.deepEqual(
+    merged.machineLive.map((m) => [m.id, m.liveSpeedTps, m.active]),
+    [
+      ['local', 12.5, true],
+      ['custom:r1', 7.5, true]
+    ]
+  )
 })
 
 test('worker serves cached remote snapshots when peer goes offline, never wipes cache, and aggregates All while respecting hidden machines', async () => {
@@ -757,16 +797,35 @@ test('worker serves cached remote snapshots when peer goes offline, never wipes 
       assert.ok(sharedProj)
       assert.equal(sharedProj.totalTokens, 3700)
 
-      // All-mode live tick succeeds even with PeerA offline
+      // Per-machine usage list includes PeerB (live 5000), PeerA (cached 2500), Local (live 1200), excludes hidden-box
+      assert.equal(mixedAll.machineUsage?.length, 3)
+      assert.deepEqual(
+        mixedAll.machineUsage?.map((m) => [m.id, m.state, m.totalTokens]),
+        [
+          ['custom:peer-b', 'live', 5000],
+          ['custom:peer-a', 'cached', 2500],
+          ['local', 'live', 1200]
+        ]
+      )
+      assert.ok(!mixedAll.machineUsage?.some((m) => m.id === 'env:hidden-box'))
+
+      // All-mode live tick succeeds even with PeerA offline and reports live machines
       const allTick = await worker.request('monitor.getTick', { source: 'all', range: '7d' })
       assert.equal(allTick.sourceId, 'all')
       assert.equal(allTick.sourceError, null)
+      assert.ok(allTick.machineLive?.some((m) => m.id === 'local'))
 
-      // All-mode CSV export succeeds
+      // All-mode CSV export succeeds for both projects and machineUsage
       const allCsv = await worker.request('monitor.exportCsv', { source: 'all', range: '7d', kind: 'projects' })
       assert.ok(allCsv.filename.includes('all-projects-'))
       assert.ok(allCsv.csv.includes('shared-repo'))
       assert.ok(allCsv.csv.includes('only-b'))
+
+      const machineUsageCsv = await worker.request('monitor.exportCsv', { source: 'all', range: '7d', kind: 'machineUsage' })
+      assert.ok(machineUsageCsv.filename.includes('all-machines-'))
+      assert.ok(machineUsageCsv.csv.startsWith('Machine,State,LastSyncedUTC,'))
+      assert.ok(machineUsageCsv.csv.includes('PeerA,cached,'))
+      assert.ok(machineUsageCsv.csv.includes('PeerB,live,'))
 
       // All-mode avatars include cached PeerA avatar with source prefix
       const allAv = await worker.request('monitor.getBotAvatars', { source: 'all' })
