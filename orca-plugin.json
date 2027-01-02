@@ -2,14 +2,26 @@
   "manifestVersion": 2,
   "id": "pulse-monitor",
   "name": "Pulse Monitor for Orca",
-  "version": "1.7.1",
-  "description": "Track token usage, estimated costs and live output speed by bot, project or model. Inspect sessions, set budget alerts and monitor CPU, memory, network and disk across machines.",
+  "version": "2.0.0",
+  "description": "Monitor Bots, automation runs and machines from a native Orca page. Trace spending changes to sessions, see what needs attention and keep live usage in the sidebar.",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.jpg",
-    "alt": "Pulse Monitor for Orca in wide and sidebar layouts, showing the dark and light themes"
+    "alt": "Pulse Monitor 2.0 showing a live Bot in the full page and a quick overview in the sidebar"
   },
   "screenshots": [
+    {
+      "path": "assets/screenshots/bots-light-zh-CN.jpg",
+      "alt": "Bot monitor with live output, waiting Bots and recent failures in Simplified Chinese",
+      "caption": "Pin Bots, see which need input and open a local workspace.",
+      "theme": "light"
+    },
+    {
+      "path": "assets/screenshots/automations-dark-en.jpg",
+      "alt": "A failed automation with recent runs, completion rate and billed usage",
+      "caption": "Check what ran and compare scheduled and manual usage separately.",
+      "theme": "dark"
+    },
     {
       "path": "assets/screenshots/dashboard-dark-en.jpg",
       "alt": "Dark dashboard with trends, live speeds and a usage ranking",
@@ -30,8 +42,8 @@
     },
     {
       "path": "assets/screenshots/dashboard-light-en.jpg",
-      "alt": "Light dashboard with per-bot consumption and token breakdown",
-      "caption": "Switch between light and dark themes in the wide dashboard.",
+      "alt": "Estimated cost by period and changes in individual Bot costs",
+      "caption": "See which Bots, projects or models contributed to a cost change.",
       "theme": "light"
     }
   ],
@@ -43,7 +55,7 @@
   "homepage": "https://github.com/DeaglePC/orca-monitor",
   "license": "MIT",
   "engines": {
-    "orca": ">=1.4.291"
+    "orca": ">=1.4.330"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -61,6 +73,14 @@
   "contributes": {
     "panels": [
       {
+        "id": "monitor-page",
+        "title": "Monitor",
+        "icon": "activity",
+        "entry": "src/panel.html",
+        "ui": "html",
+        "placement": "page"
+      },
+      {
         "id": "monitor-dashboard",
         "title": "Pulse Monitor for Orca",
         "icon": "activity",
@@ -75,14 +95,22 @@
         "text": "Monitor",
         "icon": "activity",
         "tone": "neutral",
-        "tooltip": "Pulse Monitor for Orca — Live Token Speed & Machine Health (click to open Wide Dashboard)",
-        "command": "pulse-monitor.openWide"
+        "tooltip": "Pulse Monitor · Open monitor",
+        "command": "pulse-monitor.openPage"
       }
     ],
     "commands": [
       {
+        "id": "pulse-monitor.openPage",
+        "title": "Pulse Monitor: Open Monitor"
+      },
+      {
+        "id": "pulse-monitor.openBots",
+        "title": "Pulse Monitor: Monitor Bots"
+      },
+      {
         "id": "pulse-monitor.openWide",
-        "title": "Pulse Monitor for Orca: Open Wide Dashboard"
+        "title": "Pulse Monitor: Open Separate Dashboard Tab"
       },
       {
         "id": "pulse-monitor.refresh",
@@ -158,7 +186,14 @@
       {
         "key": "enablePeerTelemetryServer",
         "title": "Expose LAN Telemetry & Token Endpoint (Opt-in)",
-        "description": "Share machine metrics and the live Token Dashboard on your trusted LAN with approved viewers or a Bearer Token. Open pairing in Machines to approve a new viewer.",
+        "description": "Share metrics and the Token Dashboard, including automation names, with approved viewers or a Bearer Token. Open pairing in Machines to approve a new viewer.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "peerTelemetryLoopbackOnly",
+        "title": "SSH Tunnel Only (127.0.0.1)",
+        "description": "When sharing is enabled, listen only on this computer and skip LAN announcements. Forward the telemetry port over SSH to pair a viewer.",
         "type": "boolean",
         "default": false
       },
@@ -217,6 +252,22 @@
         "maximum": 100000
       },
       {
+        "key": "botFailureAlerts",
+        "title": "Bot automation failures / Bot 自动化失败提醒",
+        "description": "Notify on new failed Bot runs on this machine. Existing failures, skips and cancellations are excluded.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "botWaitingMinutes",
+        "title": "Bot waiting time (min) / Bot 等待处理分钟数",
+        "description": "Notify once when a local Bot needs input or permission for this long. Zero disables the reminder.",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1440
+      },
+      {
         "key": "cpuAlertPercent",
         "title": "High CPU (%) / CPU 占用阈值",
         "description": "Sustained host CPU usage across monitored machines. Zero disables this alert.",
@@ -253,7 +304,7 @@
       {
         "key": "alertCooldownMin",
         "title": "Alert cooldown (min) / 相同提醒冷却分钟",
-        "description": "Minimum delay per machine and alert type. Budgets and bot spikes alert once per period.",
+        "description": "Minimum delay per machine, Bot, or task and alert type. Budgets and Bot spikes alert once per period.",
         "type": "integer",
         "default": 30,
         "minimum": 1,

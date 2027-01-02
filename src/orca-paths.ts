@@ -84,11 +84,16 @@ export async function getActiveProfileStateDbPath(orcaDataDir = getOrcaDataDir()
 
 // On Windows the desktop Orca.exe and the native CLI have the same name.
 // A bare execFile('orca') searches the worker's current directory before PATH.
-export async function findWindowsOrcaCli(appDir: string, searchPath: string): Promise<string | null> {
+export async function findWindowsOrcaCli(appDir: string, searchPath: string, resourcesDir?: string): Promise<string | null> {
   const dirs = [path.join(appDir, 'resources', 'bin')]
+  const excluded = new Set([path.resolve(appDir).toLowerCase()])
+  if (resourcesDir && path.isAbsolute(resourcesDir)) {
+    dirs.unshift(path.join(resourcesDir, 'bin'))
+    excluded.add(path.dirname(path.resolve(resourcesDir)).toLowerCase())
+  }
   for (const part of searchPath.split(';')) {
     const dir = part.trim().replace(/^"|"$/g, '')
-    if (path.isAbsolute(dir) && path.resolve(dir).toLowerCase() !== path.resolve(appDir).toLowerCase()) {
+    if (path.isAbsolute(dir) && !excluded.has(path.resolve(dir).toLowerCase())) {
       dirs.push(dir)
     }
   }
@@ -117,19 +122,25 @@ export class OrcaCliRunner {
     const fromEnv = (process.env.ORCA_CLI_COMMAND ?? '').trim()
     if (fromEnv) return fromEnv
     if (this.cachedExe) return this.cachedExe
+    // Desktop can launch a compiled plugin worker from the user's profile.
+    // Its executable and cwd need not identify the installed CLI.
+    const resources = process.env.ORCA_APP_RESOURCES_PATH?.trim()
     if (process.platform === 'win32') {
       // The compiled Bun worker runs outside the installation, with the desktop
       // app directory as its working directory. Electron forks use Orca.exe.
       const appDir = process.versions.bun && process.connected && process.env.ORCA_USER_DATA_PATH
         ? process.cwd()
         : path.dirname(process.execPath)
-      this.cachedExe = await findWindowsOrcaCli(appDir, process.env.PATH ?? '')
+      this.cachedExe = await findWindowsOrcaCli(appDir, process.env.PATH ?? '', resources)
       return this.cachedExe
     }
 
     const candidates =
       process.platform === 'darwin'
-        ? ['/usr/local/bin/orca', '/opt/homebrew/bin/orca', 'orca']
+        ? [
+            ...(resources && path.isAbsolute(resources) ? [path.join(resources, 'bin', 'orca')] : []),
+            '/Applications/Orca.app/Contents/Resources/bin/orca', '/usr/local/bin/orca', '/opt/homebrew/bin/orca', 'orca'
+          ]
         : process.platform === 'linux'
           ? ['orca-ide', '/usr/local/bin/orca-ide', '/usr/local/bin/orca', 'orca']
           : ['orca']

@@ -56,7 +56,66 @@ export interface TokenBreakdownSummary {
   topTools: ToolUsageItem[]
 }
 
+/** A subset of the existing usage totals, grouped by task and trigger. */
+export interface AutomationUsageRow {
+  id: string
+  name: string
+  trigger: 'scheduled' | 'manual' | 'other'
+  runs: number
+  totalTokens: number
+  requests: number
+  costUsd: number
+  lastActiveAt?: number
+}
+
+export type BotState = 'running' | 'waiting' | 'paused' | 'idle' | 'failed' | 'unknown'
+export interface BotSignal {
+  state: BotState
+  since: number | null
+  lastActivityAt: number | null
+  lastOutcome: 'success' | 'failure' | 'interrupted' | null
+  openChats: number
+}
+
+export type RunState = 'completed' | 'failed' | 'skipped' | 'cancelled' | 'pending' | 'running' | 'unknown'
+export type RunCounts = Record<RunState, number>
+
+/** Run log and token attribution have different coverage. Do not add their counts together. */
+export interface TaskSummary {
+  id: string
+  name: string
+  botId: string
+  botName: string
+  enabled: boolean | null
+  nextRunAt: number | null
+  lastActiveAt: number | null
+  totalTokens: number
+  costUsd: number
+  requests: number
+  attributed: Record<AutomationUsageRow['trigger'], number>
+  counts: RunCounts | null
+  recent: Array<{ time: number; state: RunState; trigger: AutomationUsageRow['trigger'] }>
+}
+
+export interface CostChange {
+  id: string
+  name: string
+  current: number
+  previous: number
+}
+
+export interface CostComparison {
+  previousCostUsd: number
+  currentCostUsd: number
+  bots: CostChange[]
+  projects: CostChange[]
+  models: CostChange[]
+}
+
 export interface BotUsageRow {
+  automations?: AutomationUsageRow[]
+  /** Local health signals never go to the LAN endpoint. */
+  signal?: BotSignal
   id: string
   name: string
   agent: string
@@ -176,6 +235,10 @@ export interface HeatmapDay {
 
 /** Usage on a selected day. Never includes user messages, titles, tool arguments or results. */
 export interface SessionUsageRow {
+  automations?: AutomationUsageRow[]
+  /** Only present on sessions shared by several owners. Drill into a Bot
+   * without counting the other participants' usage or exposing run IDs. */
+  botShares?: SessionUsageRow[]
   id: string
   sessionId: string | null
   workspaceId: string | null
@@ -202,6 +265,7 @@ interface UsageContext {
   focusSummary?: TokenSummary | null
   previousSummary?: TokenSummary | null
   sessions?: SessionUsageRow[]
+  costComparison?: CostComparison | null
 }
 
 export interface SpeedSample {
@@ -248,6 +312,7 @@ export type HiddenMachine = {
 }
 
 export interface MachineMetrics {
+  viaTunnel?: boolean
   id: string
   name: string
   kind: MachineKind
@@ -331,6 +396,7 @@ export interface LanPairingRequest {
   action: 'state' | 'open' | 'close' | 'approve' | 'deny' | 'revoke' | 'find' | 'connect' | 'poll' | 'cancel'
   id?: string
   target?: string
+  alias?: string
   linkedDeviceId?: string
 }
 
@@ -374,6 +440,7 @@ export interface MonitorSettingsSnapshot {
   remoteProbeEnabled: boolean
   remoteProbeTimeoutSec: number
   enablePeerTelemetryServer: boolean
+  peerTelemetryLoopbackOnly: boolean
   peerTelemetryPort: number
   peerTelemetryToken: string | null
   peerTelemetryReady: boolean
@@ -431,6 +498,11 @@ export interface BudgetSnapshot {
 }
 
 export interface DashboardSnapshot extends UsageContext {
+  taskRevision?: number
+  /** True only while a native panel is waiting for the first accounting scan. */
+  loadingHistory?: boolean
+  tasks?: TaskSummary[]
+  hasRunHistory?: boolean
   budgets?: BudgetSnapshot | null
   generatedAt: number
   sourceId: string
@@ -479,9 +551,22 @@ export interface WideOptions extends DashboardQuery {
   expand?: string
 }
 
-export interface CsvQuery extends DashboardQuery {
-  kind: 'bots' | 'projects' | 'models' | 'sessions' | 'machines'
+export interface PageOptions extends WideOptions {
+  botId?: string
+  machineId?: string
+  taskId?: string
+  sessionKey?: string
   search?: string
+  filter?: string
+}
+
+export interface CsvQuery extends DashboardQuery {
+  kind: 'bots' | 'projects' | 'models' | 'sessions' | 'machines' | 'automations' | 'botHealth'
+  search?: string
+  /** Exact ids for filtered monitor lists. Never trust display names as identifiers. */
+  ids?: string[]
+  botId?: string
+  taskId?: string
 }
 
 export type ProbeInput = Pick<CustomMachineConfig, 'mode' | 'target' | 'token' | 'signed'>
@@ -494,6 +579,7 @@ export interface ProbeResult {
 }
 
 export interface LiveTickPayload {
+  taskRevision?: number
   range: RangePreset
   agentFilter: string
   focusDate: string | null
@@ -518,6 +604,7 @@ export interface LiveTickPayload {
   modelLive?: Array<Pick<ModelUsageRow, 'provider' | 'model' | 'liveSpeedTps'>> | null
   botLive: Array<{
     id: string
+    signal?: BotSignal
     active: boolean
     liveSpeedTps: number
     liveOutputSpeedTps: number

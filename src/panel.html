@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pulse Monitor for Orca</title>
   <link rel="stylesheet" href="./panel.css" />
+  <link rel="stylesheet" href="./monitor.css" />
 </head>
 <body>
   <!-- Shared vector gradients for inline brand logos (zero data-URI CSP dependency, zero ID collision) -->
@@ -43,6 +44,7 @@
         </div>
 
         <div class="topbar-actions">
+          <button id="sideToggle" type="button" class="pill-btn native-side"></button>
           <button id="themeToggleBtn" type="button" class="icon-btn wide-only" data-i18n-title="titleToggleTheme" title="Toggle Theme" aria-label="Toggle Theme">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="4"></circle>
@@ -80,6 +82,14 @@
         <div class="segmented main-switcher" role="tablist" aria-label="Dashboard View">
           <button type="button" class="seg-btn is-active" data-view="tokens" role="tab" aria-selected="true">
             <span data-i18n="navTokens">Tokens</span>
+          </button>
+          <button type="button" class="seg-btn native-page" data-view="bots" role="tab" aria-selected="false">
+            <span data-i18n="navBotHealth">Bots</span>
+            <span id="navBotCount" class="seg-count mono"></span>
+          </button>
+          <button type="button" class="seg-btn native-page" data-view="automations" role="tab" aria-selected="false">
+            <span data-i18n="navTasks">Automations</span>
+            <span id="navTaskCount" class="seg-count mono"></span>
           </button>
           <button type="button" class="seg-btn" data-view="machines" role="tab" aria-selected="false">
             <span data-i18n="navMachines">Machines</span>
@@ -143,11 +153,31 @@
 
     <!-- MAIN CONTENT -->
     <main class="main-scroll">
+      <div id="remoteSourceBanner" class="remote-source-banner is-hidden"></div>
+      <div id="syncError" class="is-hidden" role="status"></div>
+      <div id="loadingHistory" class="is-hidden" role="status"></div>
+      <div id="overviewView" class="view-pane is-hidden"></div>
+      <div id="botView" class="view-pane is-hidden">
+        <div id="monitorSummary" class="pm-summary"></div>
+        <div id="monitorScope" class="pm-scope is-hidden"></div>
+        <div class="pm-workspace">
+          <div class="pm-index">
+            <div class="pm-controls">
+              <label class="pm-search">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                <input id="monitorSearch" type="search" maxlength="180" autocomplete="off" />
+              </label>
+              <select id="monitorSort" class="pm-sort"></select>
+            </div>
+            <div id="monitorResults" class="pm-results" role="status"></div>
+            <div id="monitorList" class="pm-scroll"></div>
+          </div>
+          <section id="monitorDetail" class="pm-detail pm-scroll"></section>
+        </div>
+      </div>
       <!-- ==================== VIEW 1: TOKEN DASHBOARD (CC Switch v7 × T3 Code) ==================== -->
       <div id="tokensView" class="view-pane">
-        <!-- Remote LAN Machine Indicator / Error Banner -->
-        <div id="remoteSourceBanner" class="remote-source-banner is-hidden"></div>
-        <div id="syncError" class="is-hidden" role="status"></div>
+        <section id="dayExplorer" class="is-hidden"></section>
 
         <!-- Hero Metric Strip -->
         <section class="hero-section" aria-label="Usage Metrics">
@@ -301,6 +331,7 @@
         </section>
         </div>
 
+        <section id="costDrivers" class="is-hidden"></section>
         <!-- Tabbed Breakdown: Bots (with Avatars!) / Projects / Models -->
         <section class="panel-section breakdown-section">
           <div class="breakdown-head">
@@ -364,6 +395,7 @@
           </div>
 
           <div id="searchStats" class="is-hidden" role="status"></div>
+          <div id="sessionFilter" class="is-hidden"></div>
           <div id="breakdownBody" class="breakdown-list"></div>
         </section>
       </div>
@@ -438,9 +470,14 @@
                   <span data-i18n="fieldMode">Probe Mode</span>
                   <select id="mfMode">
                     <option value="ssh" data-i18n="modeSsh">SSH (Linux / macOS)</option>
+                    <option value="tunnel" data-i18n="modeTunnel">SSH tunnel (Pulse)</option>
                     <option value="http" data-i18n="modeHttp">LAN Telemetry HTTP (Cross-platform / Windows)</option>
                   </select>
                 </label>
+                <div id="tunnelInstructions" class="field field-wide is-hidden">
+                  <span data-i18n="tunnelHint"></span>
+                  <code class="mono">ssh -N -L 127.0.0.1:29680:127.0.0.1:19680 user@host</code>
+                </div>
                 <div class="field field-wide">
                   <label for="mfTarget" id="mfTargetLabel" data-i18n="fieldTargetSsh">SSH Target (alias or user@host)</label>
                   <div class="lan-address">
@@ -474,6 +511,7 @@
           </div>
           <div class="machine-toolbar">
             <div class="segmented">
+              <button type="button" class="seg-btn native-page" data-machine-layout="split" data-i18n="splitView">Split</button>
               <button type="button" class="seg-btn" data-machine-layout="cards" data-machine-label="cards">Cards</button>
               <button type="button" class="seg-btn" data-machine-layout="list" data-machine-label="list">Compact list</button>
             </div>
@@ -486,7 +524,10 @@
             <summary></summary>
             <div class="hidden-machine-list"></div>
           </details>
-          <div id="machinesGrid" class="machines-grid"></div>
+          <div id="machineSplit">
+            <div id="machinePicker" class="pm-scroll is-hidden"></div>
+            <div id="machinesGrid" class="machines-grid"></div>
+          </div>
         </section>
       </div>
     </main>
@@ -498,6 +539,7 @@
     </footer>
   </div>
 
+  <script src="./monitor.js"></script>
   <script src="./panel.js"></script>
 </body>
 </html>

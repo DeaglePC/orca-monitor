@@ -1,33 +1,46 @@
 // Typed panel <-> worker RPC contract for Pulse Monitor for Orca.
+import type { PanelPart } from './panel-transfer'
 
 import type {
   CustomMachineConfig,
   DashboardSnapshot,
   LiveTickPayload,
-  DashboardQuery, CsvQuery, WideOptions, ProbeInput, ProbeResult, LanPairingRequest, LanPairingState
+  DashboardQuery, CsvQuery, WideOptions, PageOptions, ProbeInput, ProbeResult, LanPairingRequest, LanPairingState
 } from './types'
 
 declare module 'orca' {
   interface PluginRequests {
+    'monitor.surface': {
+      input: Record<string, never> | undefined
+      output: { page: boolean; launch: PageOptions | null }
+    }
+    'monitor.openPage': {
+      input: PageOptions | undefined
+      output: { ok: boolean }
+    }
     'monitor.lanPairing': {
       input: LanPairingRequest
       output: LanPairingState
     }
     'monitor.getSnapshot': {
-      input: DashboardQuery | undefined
-      output: DashboardSnapshot
+      input: (DashboardQuery & { allowPending?: boolean }) | undefined
+      output: DashboardSnapshot | PanelPart
     }
     'monitor.getTick': {
       input: DashboardQuery | undefined
-      output: LiveTickPayload
+      output: LiveTickPayload | PanelPart
+    }
+    'monitor.readPart': {
+      input: { transfer: string; offset: number }
+      output: PanelPart
     }
     'monitor.testMachine': {
       input: ProbeInput
       output: ProbeResult
     }
     'monitor.getBotAvatars': {
-      input: { source?: string; forceRefresh?: boolean } | undefined
-      output: { sourceId: string; avatars: Record<string, string>; unavailable?: boolean }
+      input: { source?: string; forceRefresh?: boolean; after?: string } | undefined
+      output: { sourceId: string; avatars: Record<string, string>; unavailable?: boolean; nextAfter?: string }
     }
     'monitor.saveCustomMachine': {
       input: {
@@ -62,11 +75,13 @@ declare module 'orca' {
     }
     'monitor.exportCsv': {
       input: CsvQuery
-      output: { filename: string; csv: string }
+      output: { filename: string; csv: string } | PanelPart
     }
   }
 
   interface PluginPanelEvents {
+    'monitor.invalidate': { full: boolean }
+    'monitor.navigate': Record<string, never>
     'monitor.tick': LiveTickPayload
     'monitor.snapshot': DashboardSnapshot
   }

@@ -24,7 +24,79 @@ function store() {
   return { storage, secrets }
 }
 
-const discovery = { open: async () => {}, close() {} }
+test('switching to SSH-only sharing rebinds the same port and never falls back to a wider listener', async () => {
+  // Both addresses are loopback so the test never exposes a service to the network.
+  const handlers = { getPeerTelemetry: () => ({ sentinel: 'OK' }) } as unknown as WideServerHandlers
+  const server = new WideDashboardServer(handlers, '::1')
+  const token = 'only-the-local-test-client'
+  try {
+    await server.syncPeerTelemetryServer(true, 0, token, true)
+    const port = server.getPeerServerPort()
+    assert.ok(port > 0)
+    assert.equal(server.getPeerServerAddress(), '127.0.0.1')
+    await server.syncPeerTelemetryServer(true, port, token)
+    // Some hosts disable IPv6. The previous IPv4 listener must still be gone.
+    if (server.getPeerServerError()) assert.equal(server.getPeerServerAddress(), null)
+    else assert.equal(server.getPeerServerAddress(), '::1')
+    await Promise.all([
+      server.syncPeerTelemetryServer(true, port, token),
+      server.syncPeerTelemetryServer(true, port, token, true)
+    ])
+    assert.equal(server.getPeerServerAddress(), '127.0.0.1')
+    assert.equal(server.getPeerServerPort(), port)
+    assert.equal(server.getPeerServerError(), null)
+    const data = await fetchPeerJson<{ sentinel: string }>('http://127.0.0.1:' + port + '/telemetry', token, 2000)
+    assert.equal(data.sentinel, 'OK')
+    const blocked = new WideDashboardServer(handlers, '::1')
+    try {
+      await blocked.syncPeerTelemetryServer(true, port, token, true)
+      assert.ok(blocked.getPeerServerError())
+      assert.equal(blocked.getPeerServerAddress(), null)
+      assert.equal(blocked.getPeerServerPort(), 0)
+    } finally {
+      await blocked.close()
+    }
+  } finally {
+    await server.close()
+  }
+  assert.equal(server.getPeerServerAddress(), null)
+})
+
+test('manual pairing accepts only explicit loopback forwards or private IPv4, and discovery never proposes loopback', async () => {
+  const pc = store()
+  const requests: string[] = []
+  let enabled = false
+  const viewer = new LanPairing({
+    storage: pc.storage, identity: new LanIdentity(pc.secrets), name: () => 'PC',
+    port: () => 0, canProbe: () => enabled,
+    candidates: () => [{ name: 'Local', target: 'http://127.0.0.1:29680' }],
+    find: async () => [{ name: 'IPv6', target: 'http://[::1]:29680' }],
+    canSave: () => true, save: async () => { throw new Error('Unexpected save') },
+    request: async <T>(url: string) => {
+      requests.push(url)
+      return { status: 'waiting' } as T
+    }
+  })
+  const connect = (target: string) => viewer.handle({ action: 'connect', target })
+  assert.equal((await connect('localhost:29680')).error, 'disabled')
+  enabled = true
+  assert.deepEqual((await viewer.handle({ action: 'find' })).candidates, [])
+  for (const target of [
+    '127.0.0.1', 'localhost:1023', '[::1]:65536', '127.1:29680', '2130706433:29680',
+    'http://user:pass@localhost:29680', 'http://localhost.evil:29680', 'http://127.0.0.1:29680/?token=abc',
+    '127.0.0.1:29680/#fragment', '127.0.0.1:29680/other', 'ws://127.0.0.1:29680', 'http://203.0.113.1:29680'
+  ]) {
+    assert.equal((await connect(target)).error, 'unavailable')
+  }
+  assert.equal(await pc.secrets.get('lanViewerIdentity'), null)
+  assert.deepEqual(requests, [])
+  for (const target of ['localhost:29680', 'http://127.0.0.1:29680/telemetry', '[::1]:29680']) {
+    assert.equal((await connect(target)).status, 'waiting')
+  }
+  assert.deepEqual(requests, [
+    'http://127.0.0.1:29680/pair?name=PC', 'http://127.0.0.1:29680/pair?name=PC', 'http://[::1]:29680/pair?name=PC'
+  ])
+})
 
 test('LAN approval, signed data, restart and revocation across real loopback HTTP without exchanging the bearer', async () => {
   const mac = store()
@@ -34,10 +106,13 @@ test('LAN approval, signed data, restart and revocation across real loopback HTT
   const binding = 'env:mac'
   let port = 0
   let canProbe = true
+  let loopbackOnly = false
+  let discoveryOpens = 0
+  const discovery = { open: async () => { discoveryOpens++ }, close() {} }
   const saves: LanCandidate[] = []
   const share = () => new LanPairing({
     storage: mac.storage, identity: new LanIdentity(mac.secrets), name: () => 'Mac mini',
-    port: () => port, canProbe: () => false, candidates: () => [],
+    port: () => port, loopbackOnly: () => loopbackOnly, canProbe: () => false, candidates: () => [],
     canSave: () => false, save: async () => {}, discovery
   })
   let host = share()
@@ -124,6 +199,33 @@ test('LAN approval, signed data, restart and revocation across real loopback HTT
     await assert.rejects(() => fetchPeerJson(data, restored.sign, 2000), /Unauthorized/)
     assert.equal((await fetchPeerJson<{ sentinel: string }>(data, bearer, 2000)).sentinel, 'Authorized')
     assert.deepEqual(await mac.storage.get('lanApprovedViewers'), [])
+
+    // An SSH forward presents the viewer with a local HTTP socket. Exercise
+    // the unmodified signed request path, including the forwarded Host header.
+    loopbackOnly = true
+    await server.syncPeerTelemetryServer(true, port, bearer, true)
+    const forwarded: LanCandidate[] = []
+    const tunnel = new LanPairing({
+      storage: pc.storage, identity: restored, name: () => 'PC',
+      port: () => 0, canProbe: () => true, candidates: () => [],
+      canSave: () => true, save: async peer => { forwarded.push(peer) }
+    })
+    const manual = { action: 'connect' as const, target: 'localhost:' + port, linkedDeviceId: binding, alias: ' HomeMacMini ' }
+    assert.equal((await tunnel.handle(manual)).error, 'unavailable')
+    const before = discoveryOpens
+    assert.ok(before > 0)
+    const opened = await host.handle({ action: 'open' })
+    assert.equal(discoveryOpens, before)
+    assert.ok(opened.openUntil > Date.now() && opened.openUntil <= Date.now() + 120_000)
+    const reply = await tunnel.handle(manual)
+    assert.equal(reply.status, 'waiting')
+    assert.deepEqual(forwarded, [])
+    const pendingTunnel = (await host.handle({ action: 'state' })).pending[0]
+    assert.equal(pendingTunnel.code, reply.code)
+    await host.handle({ action: 'approve', id: pendingTunnel.id })
+    assert.equal((await tunnel.handle({ action: 'poll' })).status, 'connected')
+    assert.deepEqual(forwarded, [{ name: 'HomeMacMini', target: origin, linkedDeviceId: binding }])
+    assert.equal((await fetchPeerJson<{ sentinel: string }>(origin + '/tokens', restored.sign, 2000)).sentinel, 'Authorized')
   } finally {
     host.close()
     await server.close()

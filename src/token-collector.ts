@@ -12,10 +12,19 @@ import * as path from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { getActiveProfileStateDbPath, getOrcaDataDir } from './orca-paths'
 import { estimateCostUsd, resolveModelPricing } from './pricing'
-import { querySqliteReadonly } from './sqlite-reader'
+import { querySqliteReadonly, SqliteReadError } from './sqlite-reader'
+import {
+  AutomationTotals, JournalLinks, journalColumns, parseAutomationRun, readJournalTurns,
+  type AutomationRun, type JournalTurnCache
+} from './automation-usage'
+import { botSignal, emptyBotHistory, readBotHistory, sameSchedule, workspaceSignal, type BotHistory, type WorkspaceSignal } from './bot-monitor'
+import { JournalContent, type SessionContentStats } from './journal-content'
+import { compareCosts } from './cost-comparison'
+import { usageBoundary, usageLines } from './usage-lines'
 import type {
   ActiveStreamItem,
   BotUsageRow,
+  CostComparison,
   HeatmapDay,
   ModelUsageRow,
   ProjectUsageRow,
@@ -52,6 +61,11 @@ interface ProjectMeta {
 
 /** Canonical normalized token event (one turn, API message, or aggregated daily/session bucket). */
 export interface TokenEventRecord {
+  automation?: AutomationRun
+  providerTurnId?: string
+  providerSessionId?: string
+  /** Local parser cache only. Never sent to a panel or peer. */
+  originCwd?: string | null
   id: string
   source: 'orca-journal' | 'orca-codex-json' | 'codex-jsonl' | 'claude-jsonl' | 'host-sessions'
   timestamp: number // ms epoch
@@ -117,20 +131,32 @@ function streamKey(st: ActiveSessionState): string {
   return st.provider + ':' + st.entityKind + ':' + st.entityId
 }
 
-interface SessionContentStats {
-  sessionId: string
-  toolBytes: number
-  reasoningBytes: number
-  llmBytes: number
-  userBytes: number
-  systemBytes: number
-  toolCalls: number
-  tools: Array<{ name: string; calls: number; bytes: number }>
+interface ClaudeMessageUsage {
+  providerTurnId?: string
+  providerSessionId?: string
+  timestamp: number
+  firstTimestamp: number
+  model: string
+  cwd: string | null
+  freshInput: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
 }
+
+type UsageCursor = { line: number; model: string; cwd: string | null; toolNames: Map<string,string> } & (
+  | { kind: 'claude'; byMsgId: Map<string, ClaudeMessageUsage>; seenToolUseIds: Set<string> }
+  | { kind: 'codex'; sessionId: string; providerTurnId?: string; prevTs: number | null
+      prevTotal: { input: number; cached: number; cacheWrite: number; output: number; reasoning: number; total: number } }
+)
 
 interface CachedFileEntry {
   mtimeMs: number
   size: number
+  ino: number
+  boundary?: string
+  cursor?: UsageCursor
+  settled?: boolean
   events: TokenEventRecord[]
   contentStats?: SessionContentStats
   latestTotals?: {
@@ -308,16 +334,20 @@ export class TokenCollector {
   private projectsByPathDesc: ProjectMeta[] = []
 
   private events: TokenEventRecord[] = []
+  private readonly journalContent = new JournalContent()
+  private readonly journalTurns: JournalTurnCache = new Map()
   private sessionContentStats = new Map<string, SessionContentStats>()
   private liveTotals = new Map<string, LiveTotals>()
   private alertTotals: { from: number; until: number; usage: AlertUsage } | null = null
   private lastFullRefreshAt = 0
+  private historyReadFailed = false
   private refreshingFull: Promise<void> | null = null
   private samplingLive: Promise<SpeedSample> | null = null
 
   // Incremental file caches for Codex & Claude JSONL
   private codexFileCache = new Map<string, CachedFileEntry>()
   private claudeFileCache = new Map<string, CachedFileEntry>()
+  private fileReads = new Map<string, Promise<CachedFileEntry>>()
 
   // Real-time velocity tracking
   private sessionObs = new Map<string, LiveObservation[]>()
@@ -328,7 +358,12 @@ export class TokenCollector {
   private entityPeakSpeed = new Map<string, number>()
 
   // Live agent running workspaces signaled via events / agents.list
-  private hostRunningWorkspaces = new Set<string>()
+  private workspaceSignals = new Map<string, WorkspaceSignal>()
+  private paneSignals = new Map<string, Map<string, WorkspaceSignal>>()
+  private botHistory = emptyBotHistory()
+  private botProfile: string | null = null
+  private botSampleAt = 0
+  private scheduleVersion = 0
   private hostActiveAgentsCount = 0
 
   constructor(deps?: TokenCollectorDeps) {
@@ -341,39 +376,132 @@ export class TokenCollector {
     return Math.max(this.hostActiveAgentsCount, this.getActiveStreams().filter((s) => s.state === 'running').length)
   }
 
-  notifyAgentStatus(workspaceId: string | null, state: string): void {
-    if (!workspaceId) return
-    if (state === 'working') {
-      this.hostRunningWorkspaces.add(workspaceId)
-    } else {
-      this.hostRunningWorkspaces.delete(workspaceId)
+  getBotHistory() {
+    return this.botHistory
+  }
+
+  get taskRevision(): number {
+    return this.scheduleVersion
+  }
+
+  private acceptBotHistory(profile: string | null, history: BotHistory, now: number) {
+    if (this.botProfile !== profile || !sameSchedule(this.botHistory, history)) this.scheduleVersion++
+    this.botProfile = profile
+    this.botHistory = history
+    this.botSampleAt = now
+  }
+
+  /** Refresh only chat status and the scheduler. Never re-index token logs on a live tick. */
+  async sampleBotHistory(now = Date.now()): Promise<void> {
+    const profile = this.botProfile
+    const bots = this.botsById
+    // The first history scan may run for minutes, but the registry is already
+    // usable. Defer only when a later refresh might be replacing that registry.
+    if (!profile || !bots.size || (this.refreshingFull && !this.initialScanPending) || now - this.botSampleAt < 5000) return
+    if (await getActiveProfileStateDbPath(this.orcaDataDir) !== profile) return
+    let history: BotHistory
+    try {
+      history = await readBotHistory(profile, this.orcaDataDir, bots, now)
+    } catch (error) {
+      if (!(error instanceof SqliteReadError)) throw error
+      // Keep the complete sample and schedule a full retry on the next tick.
+      // Don't mark a newer refresh stale if this read finished out of order.
+      if (bots === this.botsById && this.botSampleAt < now) this.historyReadFailed = true
+      return
     }
+    // A manual refresh or profile change can have completed during the read.
+    if (bots !== this.botsById || this.botSampleAt >= now || (this.refreshingFull && !this.initialScanPending)) return
+    this.acceptBotHistory(profile, history, now)
+  }
+
+  get initialScanPending(): boolean {
+    return this.lastFullRefreshAt === 0
+  }
+
+  get historyUnavailable(): boolean { return this.historyReadFailed }
+
+  private hostRunning(workspaceId: string): boolean {
+    const signal = this.workspaceSignals.get(workspaceId)
+    if (signal?.state !== 'working') return false
+    const bot = this.botByFolderWsId.get(workspaceId)
+    const chat = bot && this.botHistory.chats.get(bot.id)
+    return !chat?.lastOutcome || !!chat.openChats || signal.at >= (chat.lastActivityAt ?? 0)
+  }
+
+  getBotSignal(id: string, active: boolean, now = Date.now()) {
+    const bot = this.botsById.get(id)
+    const key = bot?.folderWorkspaceId ? 'folder:' + bot.folderWorkspaceId : null
+    let latest = 0
+    if (active) {
+      for (const stream of this.activeSessions.values()) {
+        if (stream.entityKind === 'bot' && stream.entityId === id && stream.state === 'running') {
+          latest = Math.max(latest, stream.updatedAt)
+        }
+      }
+    }
+    return botSignal(this.botHistory, id, Boolean(bot?.paused), active, key ? this.workspaceSignals.get(key) : undefined, now, latest)
+  }
+
+  getBotPulse(now = Date.now()) {
+    const active = new Set(this.getActiveStreams().filter(s=>s.entityKind==='bot' && s.state==='running').map(s=>s.entityId))
+    const waiting: Array<{id:string; name:string; since:number}> = []
+    let running = 0
+    for (const bot of this.botsById.values()) {
+      const signal = this.getBotSignal(bot.id,active.has(bot.id),now)
+      if (signal.state === 'running') running++
+      if (signal.state === 'waiting' && signal.since !== null) waiting.push({ id:bot.id, name:bot.name, since:signal.since })
+    }
+    return {running,waiting}
+  }
+
+  notifyAgentStatus(workspaceId: string | null, state: string, at = Date.now(), outcome?: string, started?: number, paneKey = ''): void {
+    if (!workspaceId) return
+    const key = this.botByFolderWsId.has(workspaceId) && !workspaceId.startsWith('folder:') ? 'folder:' + workspaceId : workspaceId
+    const current = this.workspaceSignals.get(key)
+    if (current && !current.event && current.at > at) return
+    const panes = this.paneSignals.get(key) ?? new Map<string, WorkspaceSignal>()
+    const prior = panes.get(paneKey)
+    if (prior && prior.at > at) return
+    const next = state === 'working' ? 'working' : state === 'blocked' || state === 'waiting' ? 'waiting'
+      : outcome === 'failure' ? 'failed' : 'done'
+    const since = next === prior?.state ? prior.since ?? prior.at : started && started <= at && started > 0 ? started : at
+    panes.set(paneKey, {state: next, at, since, event:true,
+      outcome: outcome === 'failure' || outcome === 'success' ? outcome
+        : outcome === 'cancellation' || outcome === 'interruption' ? 'interrupted' : null })
+    for (const [id, pane] of panes) {
+      if ((pane.state === 'done' || pane.state === 'failed') && at - pane.at > DAY_MS) panes.delete(id)
+    }
+    this.paneSignals.set(key, panes)
+    this.workspaceSignals.set(key, workspaceSignal(panes)!)
   }
 
   /** Full refresh of registries + historical token records (runs on startup and every ~20s or on demand). */
   async refreshAll(force = false): Promise<void> {
     const now = Date.now()
-    if (!force && now - this.lastFullRefreshAt < 15_000 && this.events.length > 0) {
+    if (!force && !this.historyReadFailed && now - this.lastFullRefreshAt < 15_000) {
       return
     }
     if (this.refreshingFull) return this.refreshingFull
 
     this.refreshingFull = (async () => {
       try {
+        // Do the required database read before replacing any registry. A
+        // transient lock must leave the previous coherent sample intact.
+        const columns = await journalColumns(path.join(this.orcaDataDir,'agent-session-domain.db'))
         await this.loadRegistries()
 
         const [codexJsonResult, codexJsonlResult, claudeResult, journalResult] = await Promise.all([
           this.loadOrcaCodexUsageJson(),
           this.scanCodexJsonlFiles(),
           this.scanClaudeJsonlFiles(),
-          this.loadOrcaJournalTurns()
+          this.loadOrcaJournalTurns(columns,force)
         ])
 
-        // Merge Codex sources cleanly:
-        // 1. Live JSONL sessions newer than orca-codex-usage.json take precedence per sessionId
+        // Provider deltas replace only the journal estimates whose turn IDs
+        // match. Never mutate a cached event with the current task metadata.
         const mergedEvents: TokenEventRecord[] = []
         const coveredCodexSessionIds = new Set<string>()
-        const coveredCodexWorkspaces = new Set<string>()
+        const codexSummaries = new Set<string>()
         const mergedContentStats = new Map<string, SessionContentStats>()
 
         for (const [sid, st] of journalResult.contentStats.entries()) {
@@ -386,34 +514,26 @@ export class TokenCollector {
           mergedContentStats.set(sid, st)
         }
 
-        for (const ev of codexJsonlResult.events) {
-          coveredCodexSessionIds.add(ev.sessionId)
-          if (ev.workspaceId) coveredCodexWorkspaces.add(ev.workspaceId)
-          mergedEvents.push(ev)
+        for (const source of [codexJsonlResult, claudeResult]) {
+          for (const ev of source.events) {
+            if (ev.provider === 'codex') coveredCodexSessionIds.add(ev.sessionId)
+            const run = journalResult.links.match(ev)
+            mergedEvents.push(run ? this.withAutomation(ev, run) : ev)
+          }
         }
         for (const ev of codexJsonResult.events) {
           if (coveredCodexSessionIds.has(ev.sessionId)) continue
-          if (ev.workspaceId) coveredCodexWorkspaces.add(ev.workspaceId)
+          coveredCodexSessionIds.add(ev.sessionId)
+          codexSummaries.add(ev.sessionId)
           mergedEvents.push(ev)
         }
 
-        // 2. Claude JSONL events
-        for (const ev of claudeResult.events) {
-          mergedEvents.push(ev)
-        }
-
-        // 3. Orca journal turns (Antigravity + any other provider; skip Codex if covered by exact Codex sources)
         for (const ev of journalResult.events) {
-          if (
-            ev.provider === 'codex' &&
-            (coveredCodexSessionIds.size > 0 || (ev.workspaceId && coveredCodexWorkspaces.has(ev.workspaceId)))
-          ) {
-            continue
-          }
+          if (journalResult.links.covered(ev, codexSummaries)) continue
           mergedEvents.push(ev)
         }
 
-        // 4. Optional Host API agent.listSessions enrichment (for Gemini CLI / OpenCode / Pi etc.)
+        // Optional Host API agent.listSessions enrichment (for Gemini CLI / OpenCode / Pi etc.)
         const extraHostEvents = await this.loadHostSessionsFallback(mergedEvents)
         for (const ev of extraHostEvents) {
           mergedEvents.push(ev)
@@ -424,6 +544,10 @@ export class TokenCollector {
         this.alertTotals = null
         this.sessionContentStats = mergedContentStats
         this.lastFullRefreshAt = Date.now()
+        this.historyReadFailed = false
+      } catch (error) {
+        if (!(error instanceof SqliteReadError)) throw error
+        this.historyReadFailed = true
       } finally {
         this.refreshingFull = null
       }
@@ -442,17 +566,18 @@ export class TokenCollector {
   }
 
   private async runSampleLiveSpeed(): Promise<SpeedSample> {
-    const now = Date.now()
-
     // Ensure initial load has occurred
-    if (this.lastFullRefreshAt === 0) {
-      await this.refreshAll(true)
-    } else if (now - this.lastFullRefreshAt > 25_000) {
+    if (this.lastFullRefreshAt === 0 || this.historyReadFailed) {
+      await this.refreshAll(false)
+    } else if (Date.now() - this.lastFullRefreshAt > 25_000) {
       // Background refresh of full historical data
-      void this.refreshAll(false)
+      void this.refreshAll(false).catch(() => { /* Preserve the last complete sample. */ })
     }
 
+    // The first history pass can take longer than the live window.
+    const now = Date.now()
     await Promise.all([
+      this.sampleBotHistory(now),
       this.sampleActiveJournalSessions(now),
       this.sampleActiveCodexAndClaudeFiles(now),
       this.sampleHostRunningAgents()
@@ -536,7 +661,11 @@ export class TokenCollector {
     for (const [key, st] of this.activeSessions) {
       if (agentFilter !== 'all' && st.provider !== agentFilter) continue
       if (key.startsWith('journal:') && exact.has(streamKey(st))) continue
-      sessions.push(st)
+      const host = st.workspaceId && this.workspaceSignals.get(st.workspaceId)
+      const chat = st.entityKind === 'bot' && this.botHistory.chats.get(st.entityId)
+      const finished = host && host.event && (host.state === 'failed' || host.state === 'done') && host.at >= st.updatedAt
+      const settledChat = chat && !chat.openChats && chat.lastOutcome && (chat.lastActivityAt ?? 0) >= st.updatedAt
+      sessions.push(finished || settledChat ? {...st, state:'recent', liveSpeedTps:0, liveOutputSpeedTps:0} : st)
     }
     return sessions
   }
@@ -713,7 +842,7 @@ export class TokenCollector {
         const sparkKey = agentFilter + ':' + kind + ':' + id
         return {
           id, totalTokens,
-          active: !historicalFocus && Boolean(live?.active || (agentFilter === 'all' && workspace && this.hostRunningWorkspaces.has(workspace))),
+          active: !historicalFocus && Boolean(live?.active || (agentFilter === 'all' && workspace && this.hostRunning(workspace))),
           liveSpeedTps: Math.round((live?.live ?? 0) * 10) / 10,
           liveOutputSpeedTps: Math.round((live?.liveOut ?? 0) * 10) / 10,
           sparkline: historicalFocus ? [] : (this.entitySparklines.get(sparkKey) ?? []).slice()
@@ -744,6 +873,7 @@ export class TokenCollector {
     focusDate: string | null
     focusSummary: TokenSummary | null
     previousSummary: TokenSummary | null
+    costComparison: CostComparison | null
     sessions: SessionUsageRow[]
     heatmapStart: string | null
     breakdown: TokenBreakdownSummary
@@ -769,6 +899,9 @@ export class TokenCollector {
     const agentSet = new Set<string>()
     const rangeEvents: TokenEventRecord[] = []
     const previousEvents: TokenEventRecord[] = []
+    const beforeFocus: TokenEventRecord[] = []
+    const previousDay = focusStart === null ? null : shiftLocalDays(focusStart, -1)
+    const beforeFocusEnd = historicalFocus ? focusStart! : shiftLocalDays(now, -1) + 1
     const filtered: TokenEventRecord[] = focusStart === null ? rangeEvents : []
     const heatmapEvents: TokenEventRecord[] = []
     const allTokensBySession = new Map<string, number>()
@@ -787,6 +920,7 @@ export class TokenCollector {
       if (focusStart !== null && focusEnd !== null && ev.timestamp >= focusStart && ev.timestamp < focusEnd) {
         filtered.push(ev)
       }
+      if (previousDay !== null && ev.timestamp >= previousDay && ev.timestamp < beforeFocusEnd) beforeFocus.push(ev)
     }
     for (const b of this.botsById.values()) if (b.agent) agentSet.add(b.agent)
     const availableAgents = Array.from(agentSet).sort()
@@ -796,6 +930,7 @@ export class TokenCollector {
 
     // Aggregate per Bot
     interface EntityAgg {
+      automationTotals?: AutomationTotals
       totalTokens: number
       inputTokens: number
       freshInputTokens: number
@@ -884,6 +1019,10 @@ export class TokenCollector {
         targetMap.set(ev.entityId, agg)
       }
       this.accumulateEntity(agg, ev, evTps)
+      if (ev.automation && ev.entityKind === 'bot') {
+        agg.automationTotals ??= new AutomationTotals()
+        agg.automationTotals.add(ev)
+      }
 
       // Proportional semantic content attribution (Tool Calls / Reasoning / LLM Output / User Prompt / System)
       const cStats = ev.sessionId ? this.sessionContentStats.get(ev.sessionId) : undefined
@@ -1026,13 +1165,14 @@ export class TokenCollector {
       const agg = botAgg.get(bot.id)
       const live = activeByBot.get(bot.id)
       const wsId = bot.folderWorkspaceId ? `folder:${bot.folderWorkspaceId}` : null
-      const isRunning = !historicalFocus && Boolean(live?.active || (agentFilter === 'all' && wsId && this.hostRunningWorkspaces.has(wsId)))
+      const isRunning = !historicalFocus && Boolean(live?.active || (agentFilter === 'all' && wsId && this.hostRunning(wsId)))
       const sparkKey = `${agentFilter}:bot:${bot.id}`
       const histPeak = Math.max(agg?.peakSpeedTps ?? 0, historicalFocus ? 0 : this.entityPeakSpeed.get(sparkKey) ?? 0, live?.live ?? 0)
       const topModel = agg ? this.pickTopModel(agg.models) : bot.model
 
       botRows.push({
         id: bot.id,
+        automations: agg?.automationTotals?.rows(),
         name: bot.name,
         agent: bot.agent || 'antigravity',
         model: topModel ?? bot.model,
@@ -1071,6 +1211,7 @@ export class TokenCollector {
       const sparkKey = `${agentFilter}:bot:${id}`
       botRows.push({
         id,
+        automations: agg.automationTotals?.rows(),
         name: id.replace(/^bot:/, ''),
         agent: Array.from(agg.agents)[0] ?? 'codex',
         model: this.pickTopModel(agg.models),
@@ -1117,7 +1258,7 @@ export class TokenCollector {
       if ((focusStart !== null || agentFilter !== 'all') && !agg) continue
       const live = activeByProj.get(proj.id)
       const isRunning = !historicalFocus && Boolean(
-        live?.active || (agentFilter === 'all' && proj.workspaceId && this.hostRunningWorkspaces.has(proj.workspaceId))
+        live?.active || (agentFilter === 'all' && proj.workspaceId && this.hostRunning(proj.workspaceId))
       )
       const sparkKey = `${agentFilter}:project:${proj.id}`
       const histPeak = Math.max(agg?.peakSpeedTps ?? 0, historicalFocus ? 0 : this.entityPeakSpeed.get(sparkKey) ?? 0, live?.live ?? 0)
@@ -1284,6 +1425,8 @@ export class TokenCollector {
       summary,
       breakdown,
       previousSummary,
+      costComparison: focusStart !== null ? compareCosts(filtered, beforeFocus)
+        : range === 'all' ? null : compareCosts(rangeEvents, previousEvents),
       focusDate: focusStart !== null ? localDateKey(focusStart) : null,
       focusSummary,
       sessions: focusStart !== null ? this.buildSessionRows(filtered) : [],
@@ -1300,44 +1443,57 @@ export class TokenCollector {
 
   /** One row per session on the source's local day. Expose metadata only, never transcript payloads. */
   private buildSessionRows(events: TokenEventRecord[]): SessionUsageRow[] {
-    const sessions = new Map<string, { row: SessionUsageRow; models: Map<string, number> }>()
+    const sessions = new Map<string, TokenEventRecord[]>()
     for (const ev of events) {
       const id = ev.provider + ':' + (ev.sessionId || ev.id)
-      let entry = sessions.get(id)
-      if (!entry) {
-        const stats = this.sessionContentStats.get(ev.sessionId)
-        entry = {
-          row: {
-            id,
-            sessionId: ev.sessionId || null,
-            workspaceId: ev.workspaceId,
-            entityKind: ev.entityKind,
-            entityId: ev.entityId,
-            entityName: ev.entityName,
-            provider: ev.provider,
-            model: ev.model,
-            totalTokens: 0,
-            requests: 0,
-            costUsd: 0,
-            firstActiveAt: ev.timestamp,
-            lastActiveAt: ev.timestamp,
-            tools: (stats?.tools ?? []).slice().sort((a, b) => b.bytes - a.bytes).slice(0, 8).map(t => t.name)
-          },
-          models: new Map<string, number>()
-        }
-        sessions.set(id, entry)
-      }
-      const { row, models } = entry
-      row.totalTokens += ev.totalTokens
-      row.requests += ev.requests
-      row.costUsd += ev.costUsd
-      row.firstActiveAt = Math.min(row.firstActiveAt, ev.timestamp)
-      row.lastActiveAt = Math.max(row.lastActiveAt, ev.timestamp)
-      row.workspaceId ??= ev.workspaceId
-      models.set(ev.model, (models.get(ev.model) ?? 0) + ev.totalTokens)
+      const group = sessions.get(id)
+      if (group) group.push(ev)
+      else sessions.set(id,[ev])
     }
-    return Array.from(sessions.values(), ({ row, models }) => {
-      row.model = this.pickTopModel(models) ?? row.model
+    return Array.from(sessions, ([id, records]) => {
+      const stats = this.sessionContentStats.get(records[0].sessionId)
+      const tools = (stats?.tools ?? []).slice().sort((a,b) => b.bytes - a.bytes).slice(0,8).map(t => t.name)
+      const aggregate = (items: TokenEventRecord[]): SessionUsageRow => {
+        const first = items[0]
+        const row: SessionUsageRow = {
+          id, sessionId:first.sessionId || null, workspaceId:first.workspaceId,
+          entityKind:first.entityKind, entityId:first.entityId, entityName:first.entityName,
+          provider:first.provider, model:first.model, totalTokens:0, requests:0, costUsd:0,
+          firstActiveAt:first.timestamp, lastActiveAt:first.timestamp, tools
+        }
+        const models = new Map<string, number>()
+        let tasks: AutomationTotals | undefined
+        for (const ev of items) {
+          if (ev.automation) {
+            tasks ??= new AutomationTotals()
+            tasks.add(ev)
+          }
+          row.totalTokens += ev.totalTokens
+          row.requests += ev.requests
+          row.costUsd += ev.costUsd
+          row.firstActiveAt = Math.min(row.firstActiveAt, ev.timestamp)
+          row.lastActiveAt = Math.max(row.lastActiveAt, ev.timestamp)
+          row.workspaceId ??= ev.workspaceId
+          models.set(ev.model, (models.get(ev.model) ?? 0) + ev.totalTokens)
+        }
+        if (tasks) row.automations = tasks.rows()
+        row.model = this.pickTopModel(models) ?? row.model
+        return row
+      }
+      const row = aggregate(records)
+      if (records.some(ev => ev.entityKind !== row.entityKind || ev.entityId !== row.entityId)) {
+        // Keep one unfiltered session, with per-Bot totals only for mixed
+        // ownership. Both the native drill-down and CSV use the same slices.
+        const bots = new Map<string, TokenEventRecord[]>()
+        for (const ev of records) {
+          if (ev.entityKind !== 'bot') continue
+          const group = bots.get(ev.entityId)
+          if (group) group.push(ev)
+          else bots.set(ev.entityId,[ev])
+        }
+        if (bots.size) row.botShares = Array.from(bots.values(),aggregate)
+        row.entityName = [...new Set(records.map(ev=>ev.entityName))].join(' · ')
+      }
       return row
     }).sort((a, b) => b.totalTokens - a.totalTokens || b.lastActiveAt - a.lastActiveAt)
   }
@@ -1577,7 +1733,8 @@ export class TokenCollector {
     if (profileDb) {
       const rows = await querySqliteReadonly<{ domain: string; payload: string }>(
         profileDb,
-        `SELECT domain, payload FROM profile_state_documents WHERE domain IN ('bots', 'projects', 'repos', 'folderWorkspaces', 'projectHostSetups')`
+        `SELECT domain, payload FROM profile_state_documents WHERE domain IN ('bots', 'projects', 'repos', 'folderWorkspaces', 'projectHostSetups')`,
+        'required'
       )
       const docs = new Map<string, unknown>()
       for (const r of rows) {
@@ -1593,8 +1750,8 @@ export class TokenCollector {
         : []
       const folderPathById = new Map<string, string>()
       for (const fw of folderWorkspaces) {
-        if (fw.id && fw.folderPath) {
-          folderPathById.set(fw.id, normalizePath(fw.folderPath))
+        if (typeof fw?.id === 'string' && typeof fw.folderPath === 'string' && fw.folderPath) {
+          folderPathById.set(fw.id.replace(/^folder:/,''), normalizePath(fw.folderPath))
         }
       }
 
@@ -1612,17 +1769,18 @@ export class TokenCollector {
         : []
 
       for (const b of rawBots) {
-        if (!b.id || !b.name) continue
+        if (typeof b?.id !== 'string' || !b.id || typeof b.name !== 'string' || !b.name) continue
+        const workspace = typeof b.folderWorkspaceId === 'string' ? b.folderWorkspaceId.replace(/^folder:/,'') : null
         const fPath =
-          (b.folderWorkspaceId ? folderPathById.get(b.folderWorkspaceId) : null) ??
-          (b.folder ? normalizePath(path.join(this.homeDir, '.orca', 'bots', b.folder)) : null)
+          (workspace ? folderPathById.get(workspace) : null) ??
+          (typeof b.folder === 'string' && b.folder ? normalizePath(path.join(this.homeDir, '.orca', 'bots', b.folder)) : null)
         const meta: BotMeta = {
           id: b.id,
           name: b.name,
           agent: b.agent || 'antigravity',
           model: b.launch?.model ?? null,
           hostId: b.hostId || 'local',
-          folderWorkspaceId: b.folderWorkspaceId ?? null,
+          folderWorkspaceId: workspace,
           folderPath: fPath,
           paused: Boolean(b.paused)
         }
@@ -1703,6 +1861,7 @@ export class TokenCollector {
       }
     }
 
+    const botHistory = await readBotHistory(profileDb, this.orcaDataDir, botsById)
     // Merge official Host API project.list / workspace.list (handles remote hosts or clean installs)
     if (this.orca?.host) {
       try {
@@ -1726,14 +1885,32 @@ export class TokenCollector {
         // Host API optional in unit tests
       }
       try {
+        const requested = Date.now()
         const wsRes = await this.orca.host.call('workspace.list', { includeStatus: true })
+        const seen = new Set<string>()
         for (const ws of wsRes.workspaces ?? []) {
           if (ws.projectId && projectsById.has(ws.projectId)) {
             const pm = projectsById.get(ws.projectId)!
             if (!pm.workspaceId) pm.workspaceId = ws.id
           }
-          if (ws.status?.state === 'working') {
-            this.hostRunningWorkspaces.add(ws.id)
+          seen.add(ws.id)
+          if (!ws.status) continue
+          const prior = this.workspaceSignals.get(ws.id)
+          // Keep newer event updates and never let a stale "working" survive an idle snapshot.
+          if (prior && prior.at >= requested) continue
+          const state = ws.status.state === 'working' ? 'working' : ws.status.state === 'permission' ? 'waiting' : 'done'
+          if (state === 'done' && prior?.state === 'failed' && requested-prior.at < 86400_000) continue
+          if (state !== prior?.state) {
+            this.paneSignals.delete(ws.id)
+            this.workspaceSignals.set(ws.id, { state, at: requested })
+          }
+        }
+        if (!wsRes.truncated && !wsRes.statusTruncated) {
+          for (const [id, signal] of this.workspaceSignals) {
+            if (!seen.has(id) && signal.at < requested) {
+              this.workspaceSignals.delete(id)
+              this.paneSignals.delete(id)
+            }
           }
         }
       } catch {
@@ -1741,6 +1918,7 @@ export class TokenCollector {
       }
     }
 
+    this.acceptBotHistory(profileDb, botHistory, Date.now())
     this.botsById = botsById
     this.botByFolderWsId = botByFolderWsId
     this.botByFolderPath = botByFolderPath
@@ -1896,138 +2074,35 @@ export class TokenCollector {
   // 2. Orca agent-session-domain.db (Antigravity + Native Chat Turns)
   // ---------------------------------------------------------------------------
 
-  private async loadOrcaJournalTurns(): Promise<{
+  private withAutomation(event: TokenEventRecord, automation: AutomationRun): TokenEventRecord {
+    const bot = automation.botId && this.botsById.get(automation.botId)
+    return {
+      ...event, automation,
+      ...(bot ? {
+        entityKind: 'bot' as const, entityId: bot.id, entityName: bot.name,
+        workspaceId: bot.folderWorkspaceId ? 'folder:' + bot.folderWorkspaceId : event.workspaceId
+      } : {})
+    }
+  }
+
+  private async loadOrcaJournalTurns(columns:Set<string>, refresh = false): Promise<{
     events: TokenEventRecord[]
     contentStats: Map<string, SessionContentStats>
+    links: JournalLinks
   }> {
     const dbPath = path.join(this.orcaDataDir, 'agent-session-domain.db')
-    const contentStats = new Map<string, SessionContentStats>()
-    const rows = await querySqliteReadonly<{
-      session_id: string
-      payload_json: string
-      record_json: string | null
-    }>(
-      dbPath,
-      `SELECT i.session_id, i.payload_json, r.record_json
-       FROM journal_items i
-       LEFT JOIN agent_session_records r ON r.session_id = i.session_id
-       WHERE i.kind = 'turn'`
-    )
-    if (rows.length === 0) return { events: [], contentStats }
-
-    // Pull per-session semantic payload weights (Tool Calls / Reasoning / LLM Output / User Prompt / System)
-    // plus assistant+reasoning output bytes for output token estimation when ACP omits outputTokens.
-    const [msgLenRows, toolRows] = await Promise.all([
-      querySqliteReadonly<{
-        session_id: string
-        out_chars: number
-        turn_cnt: number
-        tool_bytes: number
-        llm_bytes: number
-        reasoning_bytes: number
-        user_bytes: number
-        sys_bytes: number
-        tool_calls: number
-      }>(
-        dbPath,
-        `SELECT session_id,
-                SUM(CASE WHEN kind = 'message' AND json_extract(payload_json, '$.body.role') IN ('assistant', 'reasoning')
-                         THEN COALESCE(length(json_extract(payload_json, '$.body.blocks')), 0)
-                         ELSE 0 END) AS out_chars,
-                SUM(CASE WHEN kind = 'turn' THEN 1 ELSE 0 END) AS turn_cnt,
-                SUM(CASE WHEN kind = 'tool-call'
-                         THEN COALESCE(length(json_extract(payload_json, '$.body.input')), 0) + COALESCE(length(json_extract(payload_json, '$.body.output')), 0)
-                         WHEN kind = 'diff' THEN length(payload_json)
-                         ELSE 0 END) AS tool_bytes,
-                SUM(CASE WHEN kind = 'message' AND json_extract(payload_json, '$.body.role') = 'assistant'
-                         THEN COALESCE(length(json_extract(payload_json, '$.body.blocks')), 0)
-                         ELSE 0 END) AS llm_bytes,
-                SUM(CASE WHEN kind = 'message' AND json_extract(payload_json, '$.body.role') = 'reasoning'
-                         THEN COALESCE(length(json_extract(payload_json, '$.body.blocks')), 0)
-                         ELSE 0 END) AS reasoning_bytes,
-                SUM(CASE WHEN kind = 'message' AND json_extract(payload_json, '$.body.role') = 'user'
-                         THEN COALESCE(length(json_extract(payload_json, '$.body.blocks')), 0)
-                         ELSE 0 END) AS user_bytes,
-                SUM(CASE WHEN (kind = 'message' AND json_extract(payload_json, '$.body.role') = 'system')
-                           OR kind IN ('agent-start', 'bot-item-note')
-                         THEN length(payload_json)
-                         ELSE 0 END) AS sys_bytes,
-                SUM(CASE WHEN kind = 'tool-call' THEN 1 ELSE 0 END) AS tool_calls
-         FROM journal_items
-         WHERE kind IN ('message', 'turn', 'tool-call', 'diff', 'agent-start', 'bot-item-note')
-         GROUP BY session_id`
-      ),
-      querySqliteReadonly<{ session_id: string; tool_name: string; calls: number; bytes: number }>(
-        dbPath,
-        `SELECT session_id,
-                COALESCE(json_extract(payload_json, '$.body.name'), 'tool') AS tool_name,
-                COUNT(*) AS calls,
-                SUM(COALESCE(length(json_extract(payload_json, '$.body.input')), 0) + COALESCE(length(json_extract(payload_json, '$.body.output')), 0)) AS bytes
-         FROM journal_items
-         WHERE kind = 'tool-call'
-         GROUP BY session_id, tool_name`
-      )
-    ])
-
-    const toolsBySession = new Map<string, Array<{ name: string; calls: number; bytes: number }>>()
-    for (const tr of toolRows) {
-      const name = String(tr.tool_name || 'tool').trim() || 'tool'
-      const arr = toolsBySession.get(tr.session_id) ?? []
-      arr.push({
-        name,
-        calls: Math.max(0, Number(tr.calls) || 0),
-        bytes: Math.max(1, Number(tr.bytes) || 0)
-      })
-      toolsBySession.set(tr.session_id, arr)
-    }
-
-    const estOutPerTurnBySession = new Map<string, number>()
-    for (const r of msgLenRows) {
-      const turns = Math.max(1, Number(r.turn_cnt) || 1)
-      const chars = Math.max(0, Number(r.out_chars) || 0)
-      // Block array JSON overhead ~15%, average ~3.5 chars/token across mixed CJK/code/English
-      const netChars = chars * 0.85
-      estOutPerTurnBySession.set(r.session_id, Math.round(netChars / 3.5 / turns))
-
-      const tb = Math.max(0, Number(r.tool_bytes) || 0)
-      const lb = Math.max(0, Number(r.llm_bytes) || 0)
-      const rb = Math.max(0, Number(r.reasoning_bytes) || 0)
-      const ub = Math.max(0, Number(r.user_bytes) || 0)
-      const sb = Math.max(0, Number(r.sys_bytes) || 0)
-      if (tb + lb + rb + ub + sb > 0) {
-        contentStats.set(r.session_id, {
-          sessionId: r.session_id,
-          toolBytes: tb,
-          llmBytes: lb,
-          reasoningBytes: rb,
-          userBytes: ub,
-          systemBytes: sb,
-          toolCalls: Math.max(0, Number(r.tool_calls) || 0),
-          tools: toolsBySession.get(r.session_id) ?? []
-        })
-      }
-    }
+    const links = new JournalLinks()
+    const rows = await readJournalTurns(dbPath,{ columns, cache:this.journalTurns, refresh })
+    const ids = new Set(rows.map(row => row.session_id))
+    const { contentStats, estOutPerTurnBySession } = await this.journalContent.read(dbPath, ids, refresh)
 
     const events: TokenEventRecord[] = []
     for (const row of rows) {
-      let rec: {
-        provider?: string
-        location?: { workspaceId?: string }
-        updatedAt?: number
-        createdAt?: number
-      } = {}
-      if (row.record_json) {
-        try {
-          rec = JSON.parse(row.record_json)
-        } catch {
-          // ignore
-        }
-      }
-
       let payload: {
         itemId?: string
         body?: {
           turnId?: string
+          providerTurnId?: string
           state?: string
           startedAt?: number
           completedAt?: number
@@ -2056,11 +2131,15 @@ export class TokenCollector {
 
       const body = payload.body
       if (!body) continue
+      const automation = parseAutomationRun(row.automation_json)
+      const provider = row.provider || 'antigravity'
+      const turn = (provider === 'codex' && row.codex_turn_id) || row.provider_turn_id || body.providerTurnId || body.turnId
+      const link = links.link(provider, row, turn, automation)
       const used = body.contextUsage?.used
       if (!used) continue
 
-      const provider = rec.provider || 'antigravity'
-      const wsId = rec.location?.workspaceId ?? null
+      if (provider === 'codex' && used.kind === 'report') continue
+      const wsId = row.workspace_id
       const entity = this.resolveEntity({ workspaceId: wsId })
 
       let freshInput = 0
@@ -2100,7 +2179,7 @@ export class TokenCollector {
         Number(body.completedAt) ||
         Number(used.capturedAt) ||
         Number(body.startedAt) ||
-        Number(rec.updatedAt) ||
+        Number(row.updated_at) ||
         Date.now()
 
       let durationMs: number | null = null
@@ -2125,7 +2204,7 @@ export class TokenCollector {
         cacheWriteTokens: cacheWrite
       })
 
-      events.push({
+      const event: TokenEventRecord = {
         id: payload.itemId || `${row.session_id}:${body.turnId || ts}`,
         source: 'orca-journal',
         timestamp: ts,
@@ -2148,10 +2227,13 @@ export class TokenCollector {
         costUsd,
         outputEstimated,
         running: body.state === 'running'
-      })
+      }
+      const estimate = automation ? this.withAutomation(event, automation) : event
+      if (link) link.estimate = estimate
+      events.push(estimate)
     }
 
-    return { events, contentStats }
+    return { events, contentStats, links }
   }
 
   // ---------------------------------------------------------------------------
@@ -2243,75 +2325,101 @@ export class TokenCollector {
     }
   }
 
-  private async scanCodexJsonlFiles(): Promise<{
-    events: TokenEventRecord[]
-    contentStats: Map<string, SessionContentStats>
-  }> {
-    const rootDir = path.join(this.homeDir, '.codex', 'sessions')
-    const files = await this.collectJsonlFiles(rootDir, 4, 200)
-    const allEvents: TokenEventRecord[] = []
-    const contentStats = new Map<string, SessionContentStats>()
-
-    for (const file of files) {
-      try {
-        const st = await fs.stat(file)
-        const cached = this.codexFileCache.get(file)
-        if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
-          for (const ev of cached.events) allEvents.push(ev)
-          if (cached.contentStats) contentStats.set(cached.contentStats.sessionId, cached.contentStats)
-          continue
-        }
-
-        const parsed = await this.parseCodexJsonlFile(file)
-        this.codexFileCache.set(file, {
-          mtimeMs: st.mtimeMs,
-          size: st.size,
-          events: parsed.events,
-          contentStats: parsed.contentStats,
-          latestTotals: parsed.latestTotals
-        })
-        for (const ev of parsed.events) allEvents.push(ev)
-        if (parsed.contentStats) contentStats.set(parsed.contentStats.sessionId, parsed.contentStats)
-      } catch {
-        // skip unreadable file
-      }
-    }
-
-    return { events: allEvents, contentStats }
+  private scanCodexJsonlFiles() {
+    return this.scanFiles('codex',path.join(this.homeDir,'.codex','sessions'),4)
   }
 
-  private async parseCodexJsonlFile(filePath: string): Promise<{
-    events: TokenEventRecord[]
-    contentStats?: SessionContentStats
-    latestTotals?: CachedFileEntry['latestTotals']
-  }> {
-    const content = await fs.readFile(filePath, 'utf8')
-    const lines = content.split('\n')
+  private scanClaudeJsonlFiles() {
+    return this.scanFiles('claude',path.join(this.homeDir,'.claude','projects'),3)
+  }
 
-    let sessionId = path.basename(filePath, '.jsonl')
-    let cwd: string | null = null
-    let model = 'codex'
-    let prevTotal = { input: 0, cached: 0, cacheWrite: 0, output: 0, reasoning: 0, total: 0 }
-    let prevTs: number | null = null
+  private async scanFiles(kind:'codex'|'claude', dir:string, depth:number) {
+    const files = await this.collectJsonlFiles(dir, depth)
+    const bindings = new Map<string | null, ReturnType<TokenCollector['resolveEntity']>>()
+    const events:TokenEventRecord[] = []
+    const contentStats = new Map<string,SessionContentStats>()
+    const cache = kind === 'codex' ? this.codexFileCache : this.claudeFileCache
+    const keep = new Set(files.map(entry => entry.file))
+    for (const file of cache.keys()) if (!keep.has(file)) cache.delete(file)
+    for (const {file, stat} of files) {
+      try {
+        const parsed = await this.readUsageFile(kind,file,stat)
+        for (const ev of parsed.events) {
+          // A registry rename/move need not reparse gigabytes of transcripts.
+          // Keep the original cwd only in the local cache, rebind once per cwd.
+          const cwd = ev.originCwd ?? null
+          let entity = bindings.get(cwd)
+          if (!entity) {
+            entity = this.resolveEntity({cwd})
+            bindings.set(cwd,entity)
+          }
+          if (entity.id === ev.entityId && entity.kind === ev.entityKind &&
+              entity.name === ev.entityName && entity.workspaceId === ev.workspaceId) events.push(ev)
+          else events.push({...ev,entityKind:entity.kind,entityId:entity.id,entityName:entity.name,workspaceId:entity.workspaceId})
+        }
+        if (parsed.contentStats) contentStats.set(parsed.contentStats.sessionId,parsed.contentStats)
+      } catch {
+        // A provider may rotate or remove a file during the scan.
+      }
+    }
+    return { events, contentStats }
+  }
 
-    let toolBytes = 0
-    let reasoningBytes = 0
-    let llmBytes = 0
-    let userBytes = 0
-    let systemBytes = 0
-    let toolCallsCount = 0
-    const callIdToTool = new Map<string, string>()
-    const toolMap = new Map<string, { calls: number; bytes: number }>()
+  private async readUsageFile(kind:'codex'|'claude', file:string, st:{size:number;ino:number;mtimeMs:number}) {
+    const cache = kind === 'codex' ? this.codexFileCache : this.claudeFileCache
+    const old = cache.get(file)
+    if (old && old.ino === st.ino && old.size === st.size && old.mtimeMs === st.mtimeMs) {
+      if (Date.now()-st.mtimeMs > 5*60_000) old.cursor = undefined
+      return old
+    }
+    const pending = this.fileReads.get(file)
+    if (pending) return pending
+    const read = (async ():Promise<CachedFileEntry> => {
+      const resume = old?.cursor && old.boundary && st.ino === old.ino && st.size > old.size &&
+        await usageBoundary(file,old.size) === old.boundary ? old : undefined
+      const parsed = kind === 'codex' ? await this.parseCodexJsonlFile(file,st.size,resume)
+        : await this.parseClaudeJsonlFile(file,st.size,resume)
+      const boundary = Date.now()-st.mtimeMs <= 5*60_000 ? await usageBoundary(file,st.size) : undefined
+      const result = { ...parsed, size:st.size, ino:st.ino, mtimeMs:st.mtimeMs, boundary,
+        cursor:boundary ? parsed.cursor : undefined }
+      cache.set(file,result)
+      return result
+    })()
+    this.fileReads.set(file,read)
+    try { return await read } finally { this.fileReads.delete(file) }
+  }
 
-    // Bucket per-event deltas into individual events so trends are accurate
-    const events: TokenEventRecord[] = []
-    let latestTotals: CachedFileEntry['latestTotals'] | undefined
+  private async parseCodexJsonlFile(filePath:string, size:number, resume?: CachedFileEntry) {
+    const cursor = resume?.cursor?.kind === 'codex' ? resume.cursor : undefined
+    let sessionId = cursor?.sessionId ?? path.basename(filePath,'.jsonl')
+    let providerTurnId = cursor?.providerTurnId
+    let settled = resume?.settled ?? false
+    let cwd = cursor?.cwd ?? null
+    let model = cursor?.model ?? 'codex'
+    let prevTotal = cursor?.prevTotal ?? { input:0, cached:0, cacheWrite:0, output:0, reasoning:0, total:0 }
+    let prevTs = cursor?.prevTs ?? null
+    const callIdToTool = new Map(cursor?.toolNames)
+    // Keep the original delta events immutable while the next sample is read.
+    const events = resume?.events.slice() ?? []
+    let latestTotals = resume?.latestTotals
+    const base = resume?.contentStats
+    let toolBytes = base?.toolBytes ?? 0
+    let reasoningBytes = base?.reasoningBytes ?? 0
+    let llmBytes = base?.llmBytes ?? 0
+    let userBytes = base?.userBytes ?? 0
+    let systemBytes = base?.systemBytes ?? 0
+    let toolCallsCount = base?.toolCalls ?? 0
+    const toolMap = new Map(base?.tools.map(t => [t.name, {calls:t.calls, bytes:t.bytes}]))
 
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim()
+    let lineNumber = cursor?.line ?? 0
+    for await (const line of usageLines(filePath,resume?.size ?? 0,size)) {
+      const i = lineNumber++
       if (!line) continue
       const isMetaOrToken =
         line.includes('"token_count"') ||
+        line.includes('"task_started"') ||
+        line.includes('"task_complete"') ||
+        line.includes('"turn_aborted"') ||
         line.includes('"session_meta"') ||
         line.includes('"turn_context"')
       const isContentItem =
@@ -2327,6 +2435,7 @@ export class TokenCollector {
         type?: string
         payload?: {
           id?: string
+          turn_id?: string
           cwd?: string
           model?: string
           type?: string
@@ -2365,12 +2474,24 @@ export class TokenCollector {
       }
 
       if (obj.type === 'session_meta' && obj.payload) {
+        providerTurnId = undefined
+        settled = false
         if (obj.payload.id) sessionId = obj.payload.id
         if (obj.payload.cwd) cwd = obj.payload.cwd
         if (obj.payload.model) model = obj.payload.model
         continue
       }
+      if (obj.type === 'event_msg' && ['task_started', 'task_complete', 'turn_aborted'].includes(obj.payload?.type || '')) {
+        // Delayed accounting records after task_complete are not new work.
+        if (obj.payload?.type !== 'task_started' && obj.payload?.turn_id && providerTurnId &&
+            obj.payload.turn_id !== providerTurnId) continue
+        settled = obj.payload?.type !== 'task_started'
+        providerTurnId = obj.payload?.type === 'task_started' ? obj.payload.turn_id : undefined
+        continue
+      }
       if (obj.type === 'turn_context' && obj.payload) {
+        settled = false
+        providerTurnId = obj.payload.turn_id
         if (obj.payload.cwd) cwd = obj.payload.cwd
         if (obj.payload.model) model = obj.payload.model
         continue
@@ -2513,6 +2634,8 @@ export class TokenCollector {
       events.push({
         id: `codex:${sessionId}:${i}`,
         source: 'codex-jsonl',
+        originCwd: cwd,
+        providerTurnId,
         timestamp: validTs,
         durationMs,
         provider: 'codex',
@@ -2549,89 +2672,37 @@ export class TokenCollector {
           }
         : undefined
 
-    return { events, contentStats, latestTotals }
+    const next: UsageCursor = { kind:'codex', line:lineNumber, sessionId, providerTurnId, cwd, model,
+      prevTotal, prevTs, toolNames:callIdToTool }
+    return { events, contentStats, latestTotals, cursor:next, settled }
   }
 
-  // ---------------------------------------------------------------------------
-  // 4. Local ~/.claude/projects/*/*.jsonl
-  // ---------------------------------------------------------------------------
-
-  private async scanClaudeJsonlFiles(): Promise<{
-    events: TokenEventRecord[]
-    contentStats: Map<string, SessionContentStats>
-  }> {
-    const rootDir = path.join(this.homeDir, '.claude', 'projects')
-    const files = await this.collectJsonlFiles(rootDir, 3, 250)
-    const allEvents: TokenEventRecord[] = []
-    const contentStats = new Map<string, SessionContentStats>()
-
-    for (const file of files) {
-      try {
-        const st = await fs.stat(file)
-        const cached = this.claudeFileCache.get(file)
-        if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
-          for (const ev of cached.events) allEvents.push(ev)
-          if (cached.contentStats) contentStats.set(cached.contentStats.sessionId, cached.contentStats)
-          continue
-        }
-        const parsed = await this.parseClaudeJsonlFile(file)
-        this.claudeFileCache.set(file, {
-          mtimeMs: st.mtimeMs,
-          size: st.size,
-          events: parsed.events,
-          contentStats: parsed.contentStats,
-          latestTotals: parsed.latestTotals
-        })
-        for (const ev of parsed.events) allEvents.push(ev)
-        if (parsed.contentStats) contentStats.set(parsed.contentStats.sessionId, parsed.contentStats)
-      } catch {
-        // skip
-      }
-    }
-    return { events: allEvents, contentStats }
-  }
-
-  private async parseClaudeJsonlFile(filePath: string): Promise<{
-    events: TokenEventRecord[]
-    contentStats?: SessionContentStats
-    latestTotals?: CachedFileEntry['latestTotals']
-  }> {
-    const content = await fs.readFile(filePath, 'utf8')
-    const lines = content.split('\n')
+  private async parseClaudeJsonlFile(filePath:string, size:number, resume?: CachedFileEntry) {
+    const cursor = resume?.cursor?.kind === 'claude' ? resume.cursor : undefined
     const sessionId = path.basename(filePath, '.jsonl')
+    // A final assistant chunk can replace an earlier chunk across an append.
+    const byMsgId = new Map<string,ClaudeMessageUsage>()
+    for (const [id,entry] of cursor?.byMsgId ?? []) byMsgId.set(id,{...entry})
+    let lastCwd = cursor?.cwd ?? null
+    let lastModel = cursor?.model ?? 'claude'
+    const toolUseIdToName = new Map(cursor?.toolNames)
+    const seenToolUseIds = new Set(cursor?.seenToolUseIds)
+    const base = resume?.contentStats
+    let toolBytes = base?.toolBytes ?? 0
+    let reasoningBytes = base?.reasoningBytes ?? 0
+    let llmBytes = base?.llmBytes ?? 0
+    let userBytes = base?.userBytes ?? 0
+    let systemBytes = base?.systemBytes ?? 0
+    let toolCallsCount = base?.toolCalls ?? 0
+    const toolMap = new Map(base?.tools.map(t => [t.name, {calls:t.calls, bytes:t.bytes}]))
 
-    // Deduplicate streaming assistant chunks by message.id (keep final / highest output_tokens entry)
-    const byMsgId = new Map<
-      string,
-      {
-        timestamp: number
-        firstTimestamp: number
-        model: string
-        cwd: string | null
-        freshInput: number
-        output: number
-        cacheRead: number
-        cacheWrite: number
-      }
-    >()
-
-    let lastCwd: string | null = null
-    let lastModel = 'claude'
-    let toolBytes = 0
-    let reasoningBytes = 0
-    let llmBytes = 0
-    let userBytes = 0
-    let systemBytes = 0
-    let toolCallsCount = 0
-    const toolUseIdToName = new Map<string, string>()
-    const seenToolUseIds = new Set<string>()
-    const toolMap = new Map<string, { calls: number; bytes: number }>()
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim()
+    let lineNumber = cursor?.line ?? 0
+    for await (const line of usageLines(filePath,resume?.size ?? 0,size)) {
+      const i = lineNumber++
       if (!line) continue
       if (!line.includes('"usage"') && !line.includes('"content"')) continue
       let obj: {
+        sessionId?: string
         timestamp?: string
         type?: string
         cwd?: string
@@ -2733,6 +2804,8 @@ export class TokenCollector {
       const existing = byMsgId.get(msgId)
       if (!existing) {
         byMsgId.set(msgId, {
+          providerTurnId: obj.message?.id,
+          providerSessionId: obj.sessionId,
           timestamp: validTs,
           firstTimestamp: validTs,
           model,
@@ -2781,6 +2854,9 @@ export class TokenCollector {
       events.push({
         id: `claude:${sessionId}:${msgId}`,
         source: 'claude-jsonl',
+        originCwd: m.cwd,
+        providerTurnId: m.providerTurnId,
+        providerSessionId: m.providerSessionId,
         timestamp: m.timestamp,
         durationMs,
         provider: 'claude',
@@ -2830,7 +2906,9 @@ export class TokenCollector {
           }
         : undefined
 
-    return { events, contentStats, latestTotals }
+    const next: UsageCursor = { kind:'claude', line:lineNumber, model:lastModel, cwd:lastCwd,
+      toolNames:toolUseIdToName, byMsgId, seenToolUseIds }
+    return { events, contentStats, latestTotals, cursor:next }
   }
 
   // ---------------------------------------------------------------------------
@@ -2905,71 +2983,65 @@ export class TokenCollector {
     const rows = await querySqliteReadonly<{
       session_id: string
       last_activity_at: number
-      record_json: string | null
+      provider: string | null
+      workspace_id: string | null
       turn_json: string | null
       out_chars: number | null
     }>(
       dbPath,
       `SELECT c.session_id,
               c.last_activity_at,
-              r.record_json,
-              (SELECT i.payload_json FROM journal_items i
-               WHERE i.session_id = c.session_id AND i.kind = 'turn'
+              json_extract(r.record_json,'$.provider') provider,
+              json_extract(r.record_json,'$.location.workspaceId') workspace_id,
+              (SELECT json_object('state',json_extract(i.payload_json,'$.body.state'),
+                    'startedAt',json_extract(i.payload_json,'$.body.startedAt'),
+                    'used',json_extract(i.payload_json,'$.body.contextUsage.used'))
+               FROM journal_items i
+               WHERE i.session_id = c.session_id AND i.kind = 'turn' AND json_valid(i.payload_json)
                ORDER BY i.rowid DESC LIMIT 1) AS turn_json,
               (SELECT SUM(COALESCE(length(json_extract(i.payload_json, '$.body.blocks')), 0)) FROM journal_items i
                WHERE i.session_id = c.session_id
-                 AND i.kind = 'message'
+                 AND i.kind = 'message' AND json_valid(i.payload_json)
                  AND json_extract(i.payload_json, '$.body.role') IN ('assistant', 'reasoning')) AS out_chars
        FROM journal_chat_state c
-       LEFT JOIN agent_session_records r ON r.session_id = c.session_id
+       LEFT JOIN agent_session_records r ON r.session_id = c.session_id AND json_valid(r.record_json)
        WHERE c.last_activity_at >= ${recentCutoff}
        ORDER BY c.last_activity_at DESC
        LIMIT 20`
     )
 
     for (const row of rows) {
-      let rec: { provider?: string; location?: { workspaceId?: string } } = {}
-      if (row.record_json) {
-        try {
-          rec = JSON.parse(row.record_json)
-        } catch {
-          // ignore
-        }
-      }
       type TurnBody = {
         state?: string
         startedAt?: number
-        completedAt?: number
-        contextUsage?: {
-          used?: {
-            kind?: string
-            model?: string
-            usedTokens?: number
-            usage?: {
-              inputTokens?: number
-              outputTokens?: number
-              cacheReadInputTokens?: number
-              cacheCreationInputTokens?: number
-            }
+        used?: {
+          kind?: string
+          model?: string
+          usedTokens?: number
+          usage?: {
+            inputTokens?: number
+            outputTokens?: number
+            cacheReadInputTokens?: number
+            cacheCreationInputTokens?: number
           }
         }
       }
       let turnBody: TurnBody | null = null
       if (row.turn_json) {
         try {
-          turnBody = (JSON.parse(row.turn_json) as { body?: TurnBody }).body ?? null
+          turnBody = JSON.parse(row.turn_json) as TurnBody
         } catch {
           // ignore
         }
       }
 
-      const provider = rec.provider || 'antigravity'
-      const wsId = rec.location?.workspaceId ?? null
+      const provider = row.provider || 'antigravity'
+      const wsId = row.workspace_id ?? null
       const entity = this.resolveEntity({ workspaceId: wsId })
-      const isRunning = turnBody?.state === 'running' || now - Number(row.last_activity_at) < 12_000
+      const isRunning = turnBody?.state === 'running' || (!turnBody?.state && now - Number(row.last_activity_at) < 12_000)
 
       let contextTokens = 0
-      const used = turnBody?.contextUsage?.used
+      const used = turnBody?.used
       if (used?.kind === 'estimate' && used.usage) {
         contextTokens =
           (Number(used.usage.inputTokens) || 0) +
@@ -3015,36 +3087,19 @@ export class TokenCollector {
     ]
 
     for (const cfg of checkDirs) {
-      const files = await this.collectRecentJsonlFiles(cfg.dir, cfg.depth, hotCutoff, 12)
-      for (const file of files) {
+      const files = await this.collectJsonlFiles(cfg.dir, cfg.depth, hotCutoff)
+      for (const {file,stat:st} of files) {
         try {
-          const st = await fs.stat(file)
-          const cache = cfg.kind === 'codex' ? this.codexFileCache : this.claudeFileCache
-          const prev = cache.get(file)
-          let latest = prev?.latestTotals
-          if (!prev || prev.mtimeMs !== st.mtimeMs || prev.size !== st.size) {
-            const parsed =
-              cfg.kind === 'codex'
-                ? await this.parseCodexJsonlFile(file)
-                : await this.parseClaudeJsonlFile(file)
-            cache.set(file, {
-              mtimeMs: st.mtimeMs,
-              size: st.size,
-              events: parsed.events,
-              contentStats: parsed.contentStats,
-              latestTotals: parsed.latestTotals
-            })
-            if (parsed.contentStats) {
-              this.sessionContentStats.set(parsed.contentStats.sessionId, parsed.contentStats)
-            }
-            latest = parsed.latestTotals
-          }
+          const parsed = await this.readUsageFile(cfg.kind,file,st)
+          if (parsed.contentStats) this.sessionContentStats.set(parsed.contentStats.sessionId,parsed.contentStats)
+          const latest = parsed.latestTotals
           if (!latest) continue
 
           const entity = this.resolveEntity({ cwd: latest.cwd })
           const key = `${cfg.kind}:${latest.sessionId}`
           const vel = this.recordLiveObservation(key, now, latest.outputTokens)
-          const isRunning = now - st.mtimeMs < 15_000 || vel.outputTps > 0
+          const isRunning = !parsed.settled && (now - st.mtimeMs < 15_000 || vel.outputTps > 0)
+          if (parsed.settled) this.sessionObs.delete(key)
 
           this.activeSessions.set(key, {
             sessionId: latest.sessionId,
@@ -3054,12 +3109,12 @@ export class TokenCollector {
             provider: latest.provider,
             model: latest.model,
             workspaceId: entity.workspaceId,
-            startedAt: this.activeSessions.get(key)?.startedAt ?? latest.timestamp,
+            startedAt: this.activeSessions.get(key)?.state === 'running' ? this.activeSessions.get(key)!.startedAt : latest.timestamp,
             updatedAt: vel.deltaOutputTokens > 0 ? now : st.mtimeMs,
             turnTokens: latest.totalTokens,
             state: isRunning ? 'running' : 'recent',
-            liveSpeedTps: vel.outputTps,
-            liveOutputSpeedTps: vel.outputTps
+            liveSpeedTps: isRunning ? vel.outputTps : 0,
+            liveOutputSpeedTps: isRunning ? vel.outputTps : 0
           })
         } catch {
           // ignore
@@ -3128,42 +3183,12 @@ export class TokenCollector {
     }
   }
 
-  private async collectJsonlFiles(dir: string, maxDepth: number, limit: number): Promise<string[]> {
-    const results: Array<{ file: string; mtimeMs: number }> = []
-    const walk = async (cur: string, depth: number): Promise<void> => {
-      if (depth < 0) return
-      let entries: Array<{ name: string; isDirectory(): boolean; isFile(): boolean }>
-      try {
-        entries = await fs.readdir(cur, { withFileTypes: true })
-      } catch {
-        return
-      }
-      for (const e of entries) {
-        const full = path.join(cur, e.name)
-        if (e.isDirectory()) {
-          await walk(full, depth - 1)
-        } else if (e.isFile() && e.name.endsWith('.jsonl')) {
-          try {
-            const st = await fs.stat(full)
-            results.push({ file: full, mtimeMs: st.mtimeMs })
-          } catch {
-            // ignore
-          }
-        }
-      }
-    }
-    await walk(dir, maxDepth)
-    results.sort((a, b) => b.mtimeMs - a.mtimeMs)
-    return results.slice(0, limit).map((r) => r.file)
-  }
-
-  private async collectRecentJsonlFiles(
+  private async collectJsonlFiles(
     dir: string,
     maxDepth: number,
-    mtimeAfter: number,
-    limit: number
-  ): Promise<string[]> {
-    const results: Array<{ file: string; mtimeMs: number }> = []
+    mtimeAfter = 0
+  ) {
+    const results: Array<{ file: string; stat: { ino: number; size: number; mtimeMs: number } }> = []
     const walk = async (cur: string, depth: number): Promise<void> => {
       if (depth < 0) return
       let entries: Array<{ name: string; isDirectory(): boolean; isFile(): boolean }>
@@ -3180,7 +3205,7 @@ export class TokenCollector {
           try {
             const st = await fs.stat(full)
             if (st.mtimeMs >= mtimeAfter) {
-              results.push({ file: full, mtimeMs: st.mtimeMs })
+              results.push({ file: full, stat: st })
             }
           } catch {
             // ignore
@@ -3189,7 +3214,6 @@ export class TokenCollector {
       }
     }
     await walk(dir, maxDepth)
-    results.sort((a, b) => b.mtimeMs - a.mtimeMs)
-    return results.slice(0, limit).map((r) => r.file)
+    return results.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs)
   }
 }

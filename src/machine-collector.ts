@@ -77,13 +77,35 @@ interface OrcaEnvironment {
   name?: string
   machineName?: string
   platform?: string
+  hostPlatform?: string
   lastSeenAt?: number
   connectionDependency?: string
   preferredEndpointId?: string
   endpoints?: Array<{ id?: string; kind?: string; endpoint?: string }>
 }
 
+interface DiscoveredEnvironment extends OrcaEnvironment {
+  viaTunnel?: boolean
+  fileOnly?: boolean
+}
+
 type OrcaLanCandidate = Required<LanCandidate>
+
+// A manually forwarded Orca runtime can have a loopback WebSocket without
+// connectionDependency. Only keep this display hint, never reuse its port.
+function usesLoopbackEndpoint(env: OrcaEnvironment): boolean {
+  if (!Array.isArray(env.endpoints)) return false
+  const entry = env.endpoints.find(e => e?.id === env.preferredEndpointId) ?? env.endpoints[0]
+  if (typeof entry?.endpoint !== 'string' || (entry.kind && entry.kind !== 'websocket')) return false
+  try {
+    const url = new URL(entry.endpoint)
+    if (!/^wss?:$/.test(url.protocol) || url.username || url.password) return false
+    return url.hostname === '[::1]' || /^localhost\.?$/.test(url.hostname) ||
+      /^127(?:\.\d{1,3}){3}$/.test(url.hostname)
+  } catch {
+    return false
+  }
+}
 
 // Only use the private host in a direct CLI endpoint. Never retain the
 // original pairing URL or try to connect to the Orca runtime port.
@@ -103,16 +125,19 @@ function lanTarget(env: OrcaEnvironment): string | null {
 
 // The pairing store also contains private connection credentials. Only project
 // display metadata, and never use a file-only entry to initiate a new connection.
-async function readSavedEnvironments(dataDir: string): Promise<OrcaEnvironment[]> {
+async function readSavedEnvironments(dataDir: string): Promise<DiscoveredEnvironment[]> {
   try {
     const file = path.join(dataDir, 'orca-environments.json')
     const store = JSON.parse(await fs.readFile(file, 'utf8'))
     if (store?.version !== 1 || !Array.isArray(store.environments)) return []
-    const rows: OrcaEnvironment[] = []
+    const rows: DiscoveredEnvironment[] = []
     for (const entry of store.environments) {
       if (typeof entry?.id !== 'string' || !entry.id.trim() ||
           typeof entry.name !== 'string' || !entry.name.trim() || 'kind' in entry) continue
-      rows.push({ id: entry.id, name: entry.name })
+      rows.push({
+        id: entry.id, name: entry.name, viaTunnel: usesLoopbackEndpoint(entry),
+        platform: typeof entry.hostPlatform === 'string' ? entry.hostPlatform : undefined
+      })
     }
     return rows
   } catch {
@@ -125,6 +150,7 @@ interface DiscoveredRemoteMachine {
   name: string
   kind: MachineKind
   platform: string
+  viaTunnel?: boolean
   probeMode: 'ssh' | 'wsl' | 'orca-env' | 'http' | 'none'
   probeTarget: string | null
   token?: PeerAuth
@@ -620,7 +646,7 @@ export class MachineCollector {
 
     for (const remote of this.discoveredRemotes) {
       const m = this.machineCache.get(remote.id)
-      if (m) list.push(m)
+      if (m) list.push(remote.viaTunnel ? { ...m, viaTunnel: true } : m)
     }
     return list
   }
@@ -696,7 +722,7 @@ export class MachineCollector {
       }>
     }>(['host', 'list', '--json'], { timeoutMs: 5_000 })
 
-    const environments = new Map<string, OrcaEnvironment>()
+    const environments = new Map<string, DiscoveredEnvironment>()
     for (const h of hostListRes?.hosts ?? []) {
       if (h.kind === 'local' || h.id === 'local') {
         if (h.machineName) this.localMachineName = h.machineName
@@ -741,19 +767,25 @@ export class MachineCollector {
       ['environment', 'list', '--json'], { timeoutMs: 5_000 }
     )
     if (!this.isRemoteProbeEnabled()) return
-    // An empty CLI list is authoritative. Fall back to disk only when the CLI
-    // failed and host list did not already supply the paired servers.
-    const fileOnly = !Array.isArray(envRes?.environments) && environments.size === 0
-    const rows = fileOnly ? await readSavedEnvironments(this.orcaDataDir) : envRes?.environments
     const candidates = new Map<string, OrcaLanCandidate>()
-    if (Array.isArray(rows)) {
-      for (const row of rows) {
+    if (Array.isArray(envRes?.environments)) {
+      for (const row of envRes.environments) {
         if (!row?.id) continue
-        environments.set(row.id, row)
-        const target = !fileOnly && lanTarget(row)
+        const viaTunnel = usesLoopbackEndpoint(row)
+        environments.set(row.id, { ...environments.get(row.id), ...row, viaTunnel })
+        const target = !viaTunnel && lanTarget(row)
         if (target) candidates.set(row.id, {
           name: row.machineName || row.name || row.id, target, linkedDeviceId: `env:${row.id}`
         })
+      }
+    } else {
+      // A successful CLI list, even if empty, is authoritative. On failure
+      // preserve all pairings, but probe only IDs confirmed by host list.
+      for (const row of await readSavedEnvironments(this.orcaDataDir)) {
+        if (!row.id) continue
+        const host = environments.get(row.id)
+        if (host?.fileOnly) continue
+        environments.set(row.id, { ...row, ...host, fileOnly: !host })
       }
     }
     for (const [id, e] of environments) {
@@ -763,9 +795,10 @@ export class MachineCollector {
         id: key,
         name: boundCustom?.name || e.machineName || e.name || id,
         kind: 'environment',
-        platform: e.platform || 'unknown',
-        probeMode: boundCustom ? boundCustom.mode : fileOnly ? 'none' : 'orca-env',
-        probeTarget: boundCustom ? boundCustom.target : fileOnly ? null : id,
+        platform: e.hostPlatform || e.platform || 'unknown',
+        viaTunnel: e.viaTunnel,
+        probeMode: boundCustom ? boundCustom.mode : e.fileOnly ? 'none' : 'orca-env',
+        probeTarget: boundCustom ? boundCustom.target : e.fileOnly ? null : id,
         token: this.peerAuth(boundCustom),
         lastSeenAt: e.lastSeenAt,
         customConfigId: boundCustom?.id ?? null
@@ -830,6 +863,10 @@ export class MachineCollector {
 
     if (this.isRemoteProbeEnabled()) {
       if (Array.isArray(envRes?.environments)) this.lanCandidates = Array.from(candidates.values())
+      else {
+        // Don't keep a cached LAN route when the saved pairing moved to loopback.
+        this.lanCandidates = this.lanCandidates.filter(c => !environments.get(c.linkedDeviceId.slice('env:'.length))?.viaTunnel)
+      }
       this.replaceDiscoveredRemotes(remotes)
     }
   }

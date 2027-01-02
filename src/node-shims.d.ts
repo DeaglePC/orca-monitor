@@ -19,6 +19,7 @@ interface Buffer extends Uint8Array {
 }
 
 declare const Buffer: {
+  alloc(size: number): Buffer
   from(input: string, encoding?: string): Buffer
   from(input: Uint8Array | ArrayBuffer | number[]): Buffer
   concat(list: readonly Uint8Array[], totalLength?: number): Buffer
@@ -56,13 +57,17 @@ declare module 'node:crypto' {
   export function createPublicKey(key: KeyObject | { key: Buffer; format: 'der'; type: 'spki' }): KeyObject
   export function sign(algorithm: null, data: Buffer, key: KeyObject): Buffer
   export function verify(algorithm: null, data: Buffer, key: KeyObject, signature: Buffer): boolean
-  export function createHash(algorithm: 'sha256'): { update(data: string): { digest(format: 'hex'): string } }
+  interface Hash { update(data: string | Buffer): Hash; digest(format: 'hex'): string }
+  export function createHash(algorithm: 'sha256'): Hash
   export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean
   export function randomBytes(size: number): Buffer
   export function randomUUID(): string
 }
 
 declare module 'node:fs' {
+  export function createReadStream(path: string, options: {
+    start: number; end: number; highWaterMark: number; encoding: 'utf8'
+  }): AsyncIterable<string>
   export interface Dirent {
     name: string
     isFile(): boolean
@@ -74,6 +79,10 @@ declare module 'node:fs' {
 }
 
 declare module 'node:fs/promises' {
+  export function open(path: string, mode: 'r'): Promise<{
+    read(buf: Buffer, offset: number, length: number, position: number): Promise<{ bytesRead: number }>
+    close(): Promise<void>
+  }>
   export interface Dirent {
     name: string
     isFile(): boolean
@@ -85,7 +94,7 @@ declare module 'node:fs/promises' {
   export function mkdir(path: string, options?: { recursive?: boolean }): Promise<string | undefined>
   export function mkdtemp(prefix: string): Promise<string>
   export function rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>
-  export function stat(path: string): Promise<{ size: number; mtimeMs: number; isFile(): boolean; isDirectory(): boolean }>
+  export function stat(path: string): Promise<{ size: number; ino: number; mtimeMs: number; isFile(): boolean; isDirectory(): boolean }>
   export function access(path: string): Promise<void>
   export function readdir(path: string): Promise<string[]>
   export function readdir(path: string, options: { withFileTypes: true }): Promise<Dirent[]>

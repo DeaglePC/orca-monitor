@@ -1,3 +1,4 @@
+import { panelRequest } from './panel-test-client'
 import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -209,7 +210,7 @@ test('worker answers snapshot, custom machine CRUD, CSV export, and events with 
     })
     const worker = await mountWorker(workerModule, { host })
 
-    const snap = await worker.request('monitor.getSnapshot', { range: '7d', agent: 'all' })
+    const snap = await panelRequest(worker, 'monitor.getSnapshot', { range: '7d', agent: 'all' })
     assert.equal(snap.range, '7d')
     assert.equal(snap.budgets, null)
     assert.ok(Array.isArray(snap.machines))
@@ -218,20 +219,20 @@ test('worker answers snapshot, custom machine CRUD, CSV export, and events with 
 
     const skipped = await worker.request('monitor.testMachine', { mode: 'ssh', target: 'not-connected' })
     assert.equal(skipped.code, 'disabled')
-    const machines = await worker.request('monitor.exportCsv', { kind: 'machines' })
+    const machines = await panelRequest(worker, 'monitor.exportCsv', { kind: 'machines' })
     assert.ok(machines.csv.startsWith('Machine,Kind,Status'))
     assert.ok(!machines.csv.includes(snap.settings.peerTelemetryToken!))
-    const missing = await worker.request('monitor.getTick', { source: 'custom:removed' })
+    const missing = await panelRequest(worker, 'monitor.getTick', { source: 'custom:removed' })
     assert.equal(missing.sourceId, 'custom:removed')
     assert.ok(missing.sourceError)
     assert.ok(missing.machines.length >= 1)
-    const reset = await worker.request('monitor.getSnapshot', { source: 'custom:removed' })
+    const reset = await panelRequest(worker, 'monitor.getSnapshot', { source: 'custom:removed' })
     assert.equal(reset.sourceId, 'local')
     await assert.rejects(
-      () => worker.request('monitor.exportCsv', { source: 'custom:removed', kind: 'projects' }),
+      () => panelRequest(worker, 'monitor.exportCsv', { source: 'custom:removed', kind: 'projects' }),
       /Unknown remote machine/
     )
-    const tick = await worker.request('monitor.getTick', { source: 'local', range: 'today', agent: 'codex' })
+    const tick = await panelRequest(worker, 'monitor.getTick', { source: 'local', range: 'today', agent: 'codex' })
     assert.equal(tick.sourceError, null)
     assert.equal(tick.range, 'today')
     assert.equal(tick.agentFilter, 'codex')
@@ -254,7 +255,7 @@ test('worker answers snapshot, custom machine CRUD, CSV export, and events with 
     assert.equal(saved.ok, true)
     assert.equal(saved.machines.length, 1)
 
-    const csvRes = await worker.request('monitor.exportCsv', { range: '7d', kind: 'bots' })
+    const csvRes = await panelRequest(worker, 'monitor.exportCsv', { range: '7d', kind: 'bots' })
     assert.ok(csvRes.filename.endsWith('.csv'))
     assert.ok(csvRes.csv.startsWith('Bot,Agent,Model,'))
 
@@ -299,7 +300,7 @@ test('the viewer remembers hidden discoveries across reloads and restores just t
   }
   let worker = await mount()
   try {
-    const first = await worker.request('monitor.getSnapshot', {})
+    const first = await panelRequest(worker, 'monitor.getSnapshot', {})
     assert.deepEqual(first.hiddenMachines, [])
     assert.equal(first.fleet.totalMachines, 3)
     for (const id of ['local', 'missing']) {
@@ -311,20 +312,20 @@ test('the viewer remembers hidden discoveries across reloads and restores just t
       { id: 'env:mac', name: 'MacMini', kind: 'environment' }
     ]
     assert.deepEqual(host.data().storage.hiddenMachines, hidden)
-    const tick = await worker.request('monitor.getTick', { source: 'missing' })
+    const tick = await panelRequest(worker, 'monitor.getTick', { source: 'missing' })
     assert.deepEqual(tick.hiddenMachines, hidden)
     assert.deepEqual(tick.machines.map(m => m.id), ['local'])
     assert.equal(tick.fleet.totalMachines, 1)
-    assert.ok(!(await worker.request('monitor.exportCsv', { kind: 'machines' })).csv.includes('MacMini'))
+    assert.ok(!(await panelRequest(worker, 'monitor.exportCsv', { kind: 'machines' })).csv.includes('MacMini'))
 
     await worker.deactivate()
     worker = await mount()
-    const reloaded = await worker.request('monitor.getSnapshot', { forceRefresh: true })
+    const reloaded = await panelRequest(worker, 'monitor.getSnapshot', { forceRefresh: true })
     assert.deepEqual(reloaded.hiddenMachines, hidden)
     assert.deepEqual(reloaded.machines.map(m => m.id), ['local'])
     assert.equal(cli.commands.filter(cmd => cmd.startsWith('--environment')).length, 1)
     await worker.request('monitor.setMachineHidden', { id: 'env:mac', hidden: false })
-    const restored = await worker.request('monitor.getTick', {})
+    const restored = await panelRequest(worker, 'monitor.getTick', {})
     assert.deepEqual(restored.hiddenMachines, [hidden[0]])
     assert.deepEqual(restored.machines.map(m => m.id), ['local', 'env:mac'])
     assert.equal(restored.fleet.totalMachines, 2)
@@ -577,14 +578,14 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     savedCustom = saved.machines
 
     // Refresh local snapshot first -> should advertise Mac Mini in tokenSources
-    const localSnap = await clientWorker.request('monitor.getSnapshot', { range: '7d', source: 'local', forceRefresh: true })
+    const localSnap = await panelRequest(clientWorker, 'monitor.getSnapshot', { range: '7d', source: 'local', forceRefresh: true })
     assert.equal(localSnap.sourceId, 'local')
     assert.equal(localSnap.budgets?.dailyCostLimitUsd, 35)
     assert.equal(localSnap.summary.totalTokens, 0)
     assert.ok(localSnap.tokenSources.some((s) => s.id === 'custom:mac-mini' && s.status === 'online'))
 
     // Switch Token Dashboard to Mac Mini -> receives Mac Mini's 42,500 tokens & project!
-    const remoteSnap = await clientWorker.request('monitor.getSnapshot', { range: '7d', source: 'custom:mac-mini' })
+    const remoteSnap = await panelRequest(clientWorker, 'monitor.getSnapshot', { range: '7d', source: 'custom:mac-mini' })
     assert.equal(remoteSnap.sourceId, 'custom:mac-mini')
     assert.equal(remoteSnap.sourceName, 'Mac Mini')
     assert.equal(remoteSnap.sourceKind, 'lan-http')
@@ -597,15 +598,15 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     assert.ok(remoteSnap.projects.some((p) => p.name === 'mac-app'))
 
     const focusDate = remoteUsage.heatmap.find((d) => d.tokens > 0)!.date
-    const focused = await clientWorker.request('monitor.getSnapshot', { source: 'custom:mac-mini', range: '7d', focusDate })
+    const focused = await panelRequest(clientWorker, 'monitor.getSnapshot', { source: 'custom:mac-mini', range: '7d', focusDate })
     assert.equal(focused.focusSummary?.totalTokens, 42500)
-    const sessionCsv = await clientWorker.request('monitor.exportCsv', { source: 'custom:mac-mini', kind: 'sessions', focusDate, search: 'RM-1' })
+    const sessionCsv = await panelRequest(clientWorker, 'monitor.exportCsv', { source: 'custom:mac-mini', kind: 'sessions', focusDate, search: 'RM-1' })
     assert.ok(sessionCsv.csv.includes('rm-1'))
-    const filtered = await clientWorker.request('monitor.exportCsv', { source: 'custom:mac-mini', kind: 'projects', search: 'missing' })
+    const filtered = await panelRequest(clientWorker, 'monitor.exportCsv', { source: 'custom:mac-mini', kind: 'projects', search: 'missing' })
     assert.equal(filtered.csv.split('\n').length, 1)
     const [remoteTick, localTick] = await Promise.all([
-      clientWorker.request('monitor.getTick', { source: 'custom:mac-mini', range: '7d', focusDate }),
-      clientWorker.request('monitor.getTick', { source: 'local', range: 'today', agent: 'claude' })
+      panelRequest(clientWorker, 'monitor.getTick', { source: 'custom:mac-mini', range: '7d', focusDate }),
+      panelRequest(clientWorker, 'monitor.getTick', { source: 'local', range: 'today', agent: 'claude' })
     ])
     assert.equal(remoteTick.summary.totalTokens, 42500)
     assert.equal(remoteTick.focusDate, focusDate)
@@ -626,7 +627,7 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     assert.equal(wrongLengthMatched.code, 'unauthorized')
 
     // Export CSV for remote peer includes host slug in filename
-    const csv = await clientWorker.request('monitor.exportCsv', { range: '7d', source: 'custom:mac-mini', kind: 'projects' })
+    const csv = await panelRequest(clientWorker, 'monitor.exportCsv', { range: '7d', source: 'custom:mac-mini', kind: 'projects' })
     assert.ok(csv.filename.includes('mac-mini-projects-'))
     assert.ok(csv.csv.includes('mac-app'))
 
@@ -658,7 +659,7 @@ test('remote LAN peer serves authenticated /telemetry, /tokens, /tokens/tick, /a
     await peerServer.close()
     const failedAv = await clientWorker.request('monitor.getBotAvatars', { source: 'custom:mac-mini', forceRefresh: true })
     assert.equal(failedAv.unavailable, true)
-    const failedTick = await clientWorker.request('monitor.getTick', { source: 'custom:mac-mini' })
+    const failedTick = await panelRequest(clientWorker, 'monitor.getTick', { source: 'custom:mac-mini' })
     assert.ok(failedTick.sourceError?.startsWith('peer_unreachable:'))
     assert.ok(failedTick.machines.some(m => m.id === 'local'))
     await clientWorker.deactivate()
@@ -1077,7 +1078,7 @@ test('an enabled local budget routes a localized alert through the declared noti
     while (!worker.posts.length && Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 15))
     }
-    const snapshot = await worker.request('monitor.getSnapshot', { range: 'all', agent: 'claude' })
+    const snapshot = await panelRequest(worker, 'monitor.getSnapshot', { range: 'all', agent: 'claude' })
     assert.equal(snapshot.settings.remoteProbeEnabled, false)
     assert.deepEqual(snapshot.budgets, {
       dailyTokens: 120, dailyCostUsd: 1, monthlyTokens: 120, monthlyCostUsd: 1,

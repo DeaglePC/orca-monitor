@@ -212,3 +212,41 @@ test('a peer reports its own calendar day and time zone across midnight, even wh
     else process.env.TZ = original
   }
 })
+
+test('cost drivers use the same windows as the headline, partition by entity, and compare calendar days by clock time', () => {
+  const t = date(12,1,12)
+  const c = fixture([
+    event(date(11,29,16),{costUsd:8}),
+    event(date(11,30,8),{costUsd:2}),
+    event(date(11,30,14),{costUsd:5}),
+    event(date(12,1,7),{costUsd:3}),
+    event(date(12,1,8),{costUsd:4,entityId:'p',entityKind:'project',entityName:'Repo'}),
+    event(t,{costUsd:1,provider:'claude',model:'same-name'}),
+    event(t+1,{costUsd:600})
+  ])
+  const today = c.buildUsageView('today','all',null,t)
+  assert.equal(today.costComparison?.currentCostUsd,8)
+  assert.equal(today.costComparison?.previousCostUsd,2)
+  assert.equal(today.costComparison?.bots[0].current,4)
+  assert.equal(today.costComparison?.projects[0].previous,0)
+  assert.equal(today.costComparison?.models.length,2)
+  assert.equal(today.previousSummary?.costUsd,today.costComparison?.previousCostUsd)
+  assert.equal(c.buildUsageView('today','codex',null,t).costComparison?.currentCostUsd,7)
+  assert.equal(c.buildUsageView('all','all',null,t).costComparison,null)
+  const yesterday = c.buildUsageView('all','codex','2026-11-30',t)
+  assert.equal(yesterday.costComparison?.previousCostUsd,8)
+  assert.equal(yesterday.costComparison?.currentCostUsd,7)
+  assert.equal(yesterday.focusSummary?.costUsd,yesterday.costComparison?.currentCostUsd)
+  assert.equal(c.buildUsageView('all','all','2026-12-01',t).costComparison?.previousCostUsd,2)
+})
+
+test('cost drivers are bounded in both directions without cutting the total', () => {
+  const c = fixture(Array.from({length:16},(_,i) => event(i<8 ? now-3600_000 : date(11,30,2),
+    {entityId:'bot'+i,entityName:'same',costUsd:i+1})))
+  const data=c.buildUsageView('today','all',null,now).costComparison!
+  assert.equal(data.bots.length,10)
+  assert.equal(data.currentCostUsd,36)
+  assert.equal(data.previousCostUsd,100)
+  assert.equal(data.bots[0].id,'bot7')
+  assert.equal(data.bots[5].id,'bot15')
+})

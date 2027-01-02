@@ -13,6 +13,8 @@
   const urlParams = new URLSearchParams(window.location.search);
   const wideToken = urlParams.get('token') || '';
   const isWideMode = urlParams.get('mode') === 'wide';
+  let isPage = false;
+  let isSidebar = false;
 
   if (isWideMode) {
     document.body.classList.add('is-wide');
@@ -21,7 +23,21 @@
   const bridge = {
     async request(name, input) {
       if (window.orca && window.orca.plugin) {
-        return window.orca.plugin.request(name, JSON.parse(JSON.stringify(input || {})));
+        const reply = await window.orca.plugin.request(name, JSON.parse(JSON.stringify(input || {})));
+        if (!reply?.transfer || typeof reply.text !== 'string') return reply;
+        const {transfer, total} = reply;
+        let offset = 0;
+        let part = reply;
+        const chunks = [];
+        do {
+          if (part.transfer !== transfer || part.offset !== offset || part.total !== total ||
+              !Number.isSafeInteger(total) || typeof part.text !== 'string' || !part.text.length ||
+              offset + part.text.length > total) throw new Error(t('retryBtn'));
+          chunks.push(part.text);
+          offset += part.text.length;
+          if (offset < total) part = await window.orca.plugin.request('monitor.readPart', {transfer,offset});
+        } while (offset < total);
+        return JSON.parse(chunks.join(''));
       }
       const res = await fetch('/api/request', {
         method: 'POST',
@@ -60,12 +76,12 @@
     },
     async saveCsv(filename, csv) {
       if (window.orca && window.orca.files && window.orca.files.saveAs) {
-        await window.orca.files.saveAs({
+        const result = await window.orca.files.saveAs({
           suggestedName: filename,
           mimeType: 'text/csv;charset=utf-8',
           data: '\uFEFF' + csv
         });
-        return;
+        return result?.status !== 'cancelled';
       }
       const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -76,6 +92,7 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      return true;
     }
   };
 
@@ -95,8 +112,8 @@
     }
     window.orca.on('theme', (t) => {
       if (t && t.colorScheme) applyTheme(t.colorScheme);
-      renderChart();
-      renderMachines();
+      // The host can announce the current theme synchronously on subscription.
+      queueMicrotask(() => { if (state.snapshot) renderAll(); });
     });
   } else {
     const paramTheme = urlParams.get('theme');
@@ -1407,6 +1424,89 @@
 
   // Compact UI vocabulary, in the same explicit order as I18N.
   const translations = {
+    pm_loading: ['Indexing local usage history…','正在汇总本机历史用量…','正在彙整本機歷史用量…','ローカル使用量を集計中…','로컬 사용량 집계 중…','Lokalen Verbrauch erfassen…','Collecte de l’historique local…','Calculando el consumo local…'],
+    pm_dayTokens: ['Share of day’s tokens','占当天 Token','占當日 Token','当日のトークン比率','일일 토큰 비중','Token-Anteil am Tag','Part des tokens du jour','Parte de tokens del día'],
+    pm_date: ['Select date','选择日期','選擇日期','日付を選択','날짜 선택','Datum wählen','Choisir une date','Elegir fecha'],
+    pm_samples: ['Sample history','采样历史','取樣歷史','サンプル履歴','샘플 기록','Messverlauf','Historique des relevés','Historial de muestras'],
+    pm_waitTime: ['Time waiting','已等待','已等待','待機時間','대기 시간','Wartezeit','En attente depuis','Tiempo de espera'],
+    pm_window: [
+      n => `Last ${n} samples`, n => `最近 ${n} 次采样`, n => `最近 ${n} 次取樣`, n => `直近 ${n} 件のサンプル`,
+      n => `최근 ${n}개 샘플`, n => `Letzte ${n} Messwerte`, n => `${n} derniers relevés`, n => `Últimas ${n} muestras`
+    ],
+    pm_failureCount: [
+      n => `${n} failed`, n => `失败 ${n} 次`, n => `失敗 ${n} 次`, n => `${n} 回失敗`, n => `실패 ${n}회`,
+      n => `${n} Fehler`, n => `${n} échec${n === '1' ? '' : 's'}`, n => `${n} fallo${n === '1' ? '' : 's'}`
+    ],
+    pm_taskFailureCount: [
+      n => `${n} failed task${n === '1' ? '' : 's'}`, n => `${n} 个任务失败`, n => `${n} 個任務失敗`, n => `失敗したタスク ${n} 件`,
+      n => `실패한 작업 ${n}개`, n => `${n} mit Fehler`, n => `${n} en échec`, n => `${n} con error`
+    ],
+    pm_newest: ['Latest','最新','最新','最新','최신','Aktuell','Dernier','Última'],
+    pm_within: ['Within session','占本会话','占此工作階段','セッション内','세션 내 비중','In der Sitzung','Dans la session','En la sesión'],
+    navUsage: ["Usage", "用量分析", "用量分析", "使用量", "사용량", "Nutzung", "Consommation", "Consumo"],
+    navBotHealth: ["Bot monitor", "Bot 监控", "Bot 監控", "Bot 監視", "Bot 모니터", "Bot-Monitor", "Suivi des bots", "Monitor de bots"],
+    navTasks: ["Automations", "自动化", "自動化", "自動化", "자동화", "Automationen", "Automatisations", "Automatización"],
+    splitView: ["Split", "分栏", "分欄", "分割", "분할", "Geteilt", "Partagé", "Dividir"],
+    overview: ["Overview", "概览", "概覽", "概要", "개요", "Übersicht", "Aperçu", "Resumen"],
+    openPage: ["Full page", "全页", "全頁", "全画面", "전체 페이지", "Vollseite", "Pleine page", "Página completa"],
+    openCenter: ["Open monitor", "打开监控中心", "打開監控中心", "モニターを開く", "모니터 열기", "Monitor öffnen", "Ouvrir le moniteur", "Abrir monitor"],
+    pageHelp: ["Open Monitor from Orca’s navigation and check the CLI path in settings.", "请从 Orca 左侧打开 Monitor，并检查设置里的 CLI 路径。", "請從 Orca 左側打開 Monitor，並檢查設定中的 CLI 路徑。", "Orca のナビから Monitor を開き、設定の CLI パスを確認してください。", "Orca 메뉴에서 Monitor를 열고 설정에서 CLI 경로를 확인하세요.", "Monitor in Orca öffnen und den CLI-Pfad prüfen.", "Ouvrez Monitor dans Orca et vérifiez le chemin de la CLI.", "Abre Monitor en Orca y comprueba la ruta de CLI."],
+    allBots: ["All bots", "全部 Bot", "全部 Bot", "すべての Bot", "모든 Bot", "Alle Bots", "Tous les bots", "Todos los bots"],
+    allTasks: ["All tasks", "全部任务", "全部任務", "全タスク", "모든 작업", "Alle Aufgaben", "Toutes les tâches", "Todas las tareas"],
+    needsAttention: ["Needs attention", "需关注", "需關注", "要確認", "확인 필요", "Prüfen", "À vérifier", "Revisar"],
+    pm_running: ["Running", "运行中", "執行中", "実行中", "실행 중", "Läuft", "En cours", "En curso"],
+    pm_waiting: ["Waiting for input", "等待处理", "等待處理", "入力待ち", "입력 대기", "Wartet auf Eingabe", "En attente", "Espera respuesta"],
+    pm_paused: ["Paused", "已暂停", "已暫停", "一時停止", "일시 정지", "Pausiert", "En pause", "En pausa"],
+    pm_idle: ["Idle", "空闲", "閒置", "待機", "유휴", "Inaktiv", "Au repos", "Inactivo"],
+    pm_failed: ["Failed", "失败", "失敗", "失敗", "실패", "Fehlgeschlagen", "Échec", "Falló"],
+    pm_lastFailure: ["Recent failure", "近期失败", "最近失敗", "最近の失敗", "최근 실패", "Letzter Fehler", "Échec récent", "Fallo reciente"],
+    pm_unknown: ["Unknown", "状态未知", "狀態未知", "不明", "알 수 없음", "Unbekannt", "Inconnu", "Desconocido"],
+    pm_completed: ["Completed", "已完成", "已完成", "完了", "완료", "Abgeschlossen", "Terminé", "Finalizado"],
+    pm_skipped: ["Skipped", "已跳过", "已跳過", "スキップ", "건너뜀", "Übersprungen", "Ignoré", "Omitido"],
+    pm_cancelled: ["Cancelled", "已取消", "已取消", "キャンセル", "취소됨", "Abgebrochen", "Annulé", "Cancelado"],
+    pm_pending: ["Queued", "排队中", "排隊中", "待機中", "대기 중", "In Warteschlange", "En file", "En cola"],
+    pm_disabled: ["Disabled", "已停用", "已停用", "無効", "비활성", "Deaktiviert", "Désactivé", "Desactivado"],
+    pm_enabled: ["Enabled", "已启用", "已啟用", "有効", "활성", "Aktiviert", "Activé", "Activado"],
+    pm_unavailable: ["No run history", "无执行记录", "無執行記錄", "実行履歴なし", "기록 없음", "Kein Verlauf", "Aucun historique", "Sin historial"],
+    noMatch: ["No matches", "没有匹配项", "沒有符合項目", "該当なし", "일치 항목 없음", "Keine Treffer", "Aucun résultat", "Sin coincidencias"],
+    resetFilters: ["Clear filters", "清除筛选", "清除篩選", "絞り込み解除", "필터 지우기", "Filter löschen", "Effacer les filtres", "Quitar filtros"],
+    taskSearch: ["Task / bot", "任务 / Bot", "任務 / Bot", "タスク / Bot", "작업 / Bot", "Aufgabe / Bot", "Tâche / bot", "Tarea / bot"],
+    sortIssues: ["Issues first", "异常优先", "異常優先", "問題を優先", "문제 우선", "Probleme zuerst", "Incidents d’abord", "Incidencias primero"],
+    sortRuns: ["Runs", "执行次数", "執行次數", "実行回数", "실행 횟수", "Ausführungen", "Exécutions", "Ejecuciones"],
+    sortBy: ["Sort by", "排序方式", "排序方式", "並べ替え", "정렬", "Sortieren", "Trier par", "Ordenar por"],
+    pm_activity: ["Last activity", "最近活动", "最近活動", "最終アクティビティ", "최근 활동", "Letzte Aktivität", "Dernière activité", "Última actividad"],
+    pm_live: ["Live throughput", "实时吞吐", "即時吞吐", "現在の処理速度", "실시간 처리량", "Live-Durchsatz", "Débit en direct", "Rendimiento actual"],
+    pm_open: ["Open turns", "进行中的对话", "進行中的對話", "進行中の会話", "진행 중인 대화", "Offene Dialoge", "Échanges en cours", "Turnos abiertos"],
+    pm_since: ["Since", "开始于", "開始於", "開始", "시작", "Seit", "Depuis", "Desde"],
+    pm_output: ["Output", "输出", "輸出", "出力", "출력", "Ausgabe", "Sortie", "Salida"],
+    pm_next: ["Next run", "下次执行", "下次執行", "次回実行", "다음 실행", "Nächster Lauf", "Prochaine exécution", "Siguiente ejecución"],
+    pm_recent: ["Recent runs", "最近执行", "最近執行", "最近の実行", "최근 실행", "Letzte Läufe", "Dernières exécutions", "Últimas ejecuciones"],
+    pm_latest: ["Latest run", "最近一次", "最近一次", "直近", "최근 실행", "Letzter Lauf", "Dernière exécution", "Última ejecución"],
+    pm_noRuns: ["No runs in this period", "所选时段内没有执行记录", "所選時段內沒有執行記錄", "この期間に実行なし", "이 기간의 실행 없음", "Keine Läufe im Zeitraum", "Aucune exécution sur cette période", "Sin ejecuciones en el período"],
+    pm_failedTasks: ["Failed in period", "时段内有失败", "時段內有失敗", "期間内に失敗あり", "기간 내 실패", "Fehler im Zeitraum", "Échec sur la période", "Fallos en el período"],
+    pm_failures: ["Failed runs", "失败次数", "失敗次數", "失敗回数", "실패 횟수", "Fehler", "Échecs", "Fallos"],
+    pm_attributed: ["Runs with usage", "有用量的执行", "有用量的執行", "使用量ありの実行", "사용량이 있는 실행", "Läufe mit Verbrauch", "Exécutions facturées", "Ejecuciones con uso"],
+    pm_rate: ["Completion rate", "完成率", "完成率", "完了率", "완료율", "Erfolgsquote", "Taux de réussite", "Tasa de éxito"],
+    pm_rateHint: ["Completed ÷ (completed + failed)", "完成 ÷（完成 + 失败）", "完成 ÷（完成 + 失敗）", "完了 ÷（完了＋失敗）", "완료 ÷ (완료 + 실패)", "Abgeschlossen ÷ (abgeschlossen + fehlgeschlagen)", "Terminées ÷ (terminées + échecs)", "Completadas ÷ (completadas + fallidas)"],
+    pm_coverage: ["Local status and run history require This Machine and All Agents. Showing usage only.", "本机选择「全部引擎」可查看状态与执行记录。当前仅展示用量数据。", "本機選擇「全部引擎」可查看狀態與執行記錄。目前僅顯示用量資料。", "ローカルの全エージェントで状態と実行履歴を表示。現在は使用量のみです。", "로컬에서 모든 에이전트를 선택하면 상태와 실행 기록이 표시됩니다. 현재는 사용량만 표시됩니다.", "Nur Nutzung. Für Status und Verlauf diesen Rechner und alle Agenten wählen.", "Consommation seule. Pour les états et l’historique, sélectionnez cette machine et tous les agents.", "Solo consumo. Para ver estados e historial, elige este equipo y todos los agentes."],
+    pm_historyMissing: ["Orca run history is unavailable. Usage may still be available.", "暂时无法读取 Orca 执行记录，仍可查看已归属的用量。", "暫時無法讀取 Orca 執行記錄，仍可查看歸屬用量。", "Orca の実行履歴は取得できません。使用量のみ表示します。", "Orca 실행 기록을 읽을 수 없습니다. 사용량만 표시합니다.", "Orca-Verlauf nicht verfügbar. Nur zugeordnete Nutzung.", "Historique Orca indisponible. Consommation attribuée uniquement.", "Historial de Orca no disponible. Solo se muestra el consumo atribuido."],
+    pm_sessionJump: ["Latest usage sessions", "查看最近用量会话", "查看最近用量工作階段", "直近のセッション", "최근 사용 세션", "Letzte Sitzungen", "Sessions récentes", "Últimas sesiones"],
+    pm_dayShare: ["Share of day’s cost", "占当天费用", "占當日費用", "当日の費用比率", "일일 비용 비중", "Tageskostenanteil", "Part du coût du jour", "Parte del coste diario"],
+    pm_delta: ["Cost changes", "费用变化", "費用變化", "費用の変化", "비용 변동", "Kostenänderung", "Variation de coût", "Cambio de coste"],
+    pm_new: ["New", "新增", "新增", "新規", "신규", "Neu", "Nouveau", "Nuevo"],
+    pm_dayBefore: ["vs previous day", "较前一天", "較前一天", "前日比", "전일 대비", "zum Vortag", "vs veille", "vs día anterior"],
+    pm_favorites: ["Pinned", "已置顶", "已置頂", "固定", "고정됨", "Angeheftet", "Épinglés", "Fijados"],
+    pm_pin: ["Pin bot", "置顶 Bot", "置頂 Bot", "Bot を固定", "Bot 고정", "Bot anheften", "Épingler le bot", "Fijar bot"],
+    pm_unpin: ["Unpin bot", "取消置顶", "取消置頂", "固定解除", "고정 해제", "Lösen", "Détacher", "Desfijar"],
+    pm_failRecent: ["Latest turn failed in the last 24h", "最近一轮对话在 24 小时内失败", "最近一輪對話在 24 小時內失敗", "過去24時間の直近の応答に失敗", "최근 24시간 내 마지막 대화 실패", "Letzter Dialog in 24 Std. fehlgeschlagen", "Dernier échange en échec depuis 24 h", "Último turno fallido en las últimas 24 h"],
+    pm_botLink: ["View bot", "查看 Bot", "查看 Bot", "Bot を表示", "Bot 보기", "Bot ansehen", "Voir le bot", "Ver bot"],
+    pm_critical: ["High load", "高负载", "高負載", "高負荷", "고부하", "Hohe Last", "Charge élevée", "Carga alta"],
+    pm_all: ["View all", "查看全部", "檢視全部", "すべて見る", "모두 보기", "Alle anzeigen", "Tout voir", "Ver todo"],
+    pm_period: ["Selected period", "所选时段", "所選時段", "対象期間", "선택 기간", "Zeitraum", "Période choisie", "Período elegido"],
+    pm_latestFailed: ["Last run failed", "上次执行失败", "上次執行失敗", "前回失敗", "최근 실행 실패", "Letzter Lauf fehlgeschlagen", "Dernier essai en échec", "Última ejecución fallida"],
+    pm_noIssues: ["No failures in the latest runs", "各任务最近一次执行均未失败", "各任務最近一次執行均未失敗", "直近の実行に失敗はありません", "최근 실행에 실패 없음", "Keine Fehler in den letzten Läufen", "Aucun échec lors des dernières exécutions", "Sin fallos en las últimas ejecuciones"],
+    pm_costShare: ["Share of bot cost", "占该 Bot 费用", "占該 Bot 費用", "Bot の費用比率", "Bot 비용 비중", "Bot-Kostenanteil", "Part du coût du bot", "Parte del coste del bot"],
+    pm_noTasks: ["No tasks for this bot", "这个 Bot 暂无任务", "此 Bot 暫無任務", "タスクなし", "작업 없음", "Keine Aufgaben", "Aucune tâche", "Sin tareas"],
     detailsLabel: ['Details', '明细', '明細', '詳細', '상세', 'Details', 'Détails', 'Detalles'],
     previous: ['vs previous period', '较上一周期', '較上一週期', '前期間比', '이전 기간 대비', 'ggü. Vorperiode', 'vs période préc.', 'vs período anterior'],
     saved: ['Est. cache savings', '缓存预计节省', '快取預估節省', 'キャッシュ節約額', '캐시 절약 추정', 'Cache-Ersparnis', 'Économie du cache', 'Ahorro de caché'],
@@ -1414,6 +1514,16 @@
     clearDay: ['Clear date', '清除日期', '清除日期', '日付を解除', '날짜 해제', 'Datum löschen', 'Effacer la date', 'Quitar fecha'],
     dayHint: ['Select a date to see its rankings and sessions', '点选日期查看当天排行和会话', '點選日期查看當天排行與工作階段', '日付を選んで順位とセッションを表示', '날짜별 순위 및 세션 보기', 'Tag für Rangliste und Sitzungen wählen', 'Choisissez un jour pour voir le classement et les sessions', 'Elige un día para ver el ranking y las sesiones'],
     sessionTab: ['Sessions', '会话', '工作階段', 'セッション', '세션', 'Sitzungen', 'Sessions', 'Sesiones'],
+    automationSearch: ['Name / task / model', '名称 / 任务 / 模型', '名稱 / 任務 / 模型', '名前 / タスク / モデル', '이름 / 작업 / 모델', 'Name / Aufgabe / Modell', 'Nom / tâche / modèle', 'Nombre / tarea / modelo'],
+    automations: ['Automations', '自动化任务', '自動化任務', '自動化タスク', '자동화 작업', 'Automatisierungen', 'Automatisations', 'Automatizaciones'],
+    scheduledRun: ['Scheduled', '定时', '排程', '定期実行', '예약 실행', 'Geplant', 'Planifiée', 'Programada'],
+    manualRun: ['Manual run', '手动运行', '手動執行', '手動実行', '수동 실행', 'Manuell', 'Manuelle', 'Manual'],
+    otherRun: ['Other trigger', '其他触发', '其他觸發方式', 'その他の実行', '기타 트리거', 'Anderer Auslöser', 'Autre déclencheur', 'Otro activador'],
+    automationRuns: [
+      n => `${n} run${n === '1' ? '' : 's'}`, n => `${n} 次`, n => `${n} 次`, n => `${n} 回`, n => `${n}회`,
+      n => `${n} ${n === '1' ? 'Lauf' : 'Läufe'}`, n => `${n} exécution${n === '1' ? '' : 's'}`, n => `${n} ${n === '1' ? 'ejecución' : 'ejecuciones'}`
+    ],
+    otherUsage: ['Other usage', '其他用量', '其他用量', 'その他の使用量', '기타 사용량', 'Übrige Nutzung', 'Autre utilisation', 'Otro consumo'],
     copyId: ['Copy session ID', '复制会话 ID', '複製工作階段 ID', 'ID をコピー', '세션 ID 복사', 'Sitzungs-ID kopieren', 'Copier l’identifiant', 'Copiar ID de sesión'],
     copied: ['Copied', '已复制', '已複製', 'コピー済み', '복사됨', 'Kopiert', 'Copié', 'Copiado'],
     noCoverage: ['No coverage', '未覆盖', '未涵蓋', '未収集', '수집 안 됨', 'Nicht erfasst', 'Non couvert', 'Sin cobertura'],
@@ -1427,6 +1537,23 @@
     heatWeeks: ['weeks', '周', '週', '週間', '주', 'Wochen', 'semaines', 'semanas'],
     pp: ['pp', '个百分点', '個百分點', 'pt', '%p', 'Pkt.', 'pts', 'pp'],
     shortMachines: ['Hosts', '机器', '機器', 'マシン', '기기', 'Hosts', 'Hôtes', 'Equipos'],
+    modeTunnel: ['SSH tunnel (Pulse)', 'SSH 隧道（Pulse）', 'SSH 通道（Pulse）', 'SSH トンネル（Pulse）', 'SSH 터널 (Pulse)', 'SSH-Tunnel (Pulse)', 'Tunnel SSH (Pulse)', 'Túnel SSH (Pulse)'],
+    connectTunnel: ['SSH tunnel', '连接隧道', '連線通道', 'SSH トンネル', 'SSH 터널', 'SSH-Tunnel', 'Tunnel SSH', 'Túnel SSH'],
+    tunnelPort: ['Local forwarded port (1024–65535)', '本地转发端口（1024–65535）', '本機轉送連接埠（1024–65535）', '転送先のローカルポート（1024–65535）', '로컬 전달 포트 (1024–65535)', 'Lokaler Port (1024–65535)', 'Port local redirigé (1024–65535)', 'Puerto local reenviado (1024–65535)'],
+    tunnelHint: [
+      'Enable telemetry and allow pairing on the remote machine. Forward the Pulse port separately from Orca. Replace user@host below and keep SSH running.',
+      '在远端开启 LAN 探针并点击「允许配对」。Pulse 端口需单独转发，与 Orca 配对端口分开。把示例中的 user@host 换成你的 SSH 目标，并保持隧道运行。',
+      '在遠端啟用 LAN 探針並點選「允許配對」。請分別轉送 Pulse 和 Orca 配對連接埠。將 user@host 換成 SSH 目標，並保持連線。',
+      'リモートで計測を有効にしてペアリングを許可します。Orca とは別に Pulse のポートを転送します。user@host を SSH 接続先に置き換え、接続を維持してください。',
+      '원격에서 수집과 페어링을 허용하세요. Orca와 별도로 Pulse 포트를 전달하세요. user@host를 SSH 대상으로 바꾸고 연결을 유지하세요.',
+      'Am Ziel Telemetrie aktivieren und Kopplung erlauben. Den Pulse-Port separat von Orca weiterleiten. user@host durch das SSH-Ziel ersetzen und verbunden bleiben.',
+      'Activez la télémétrie et autorisez le jumelage à distance. Redirigez le port Pulse séparément de celui d’Orca. Remplacez user@host par la cible SSH et maintenez la connexion.',
+      'Activa la telemetría y permite la vinculación en el equipo remoto. Reenvía el puerto de Pulse por separado del de Orca. Sustituye user@host por el destino SSH y mantén la conexión.'
+    ],
+    localForward: ['Local forwarding', '本机转发', '本機轉送', 'ローカル転送', '로컬 전달', 'Lokale Weiterleitung', 'Redirection locale', 'Reenvío local'],
+    tunnelHostHint: ['Pair through your forwarded Pulse port within two minutes.', '请在两分钟内通过已转发的 Pulse 端口发起配对。', '請在兩分鐘內透過已轉送的 Pulse 連接埠配對。', '2 分以内に転送した Pulse ポートからペアリングしてください。', '2분 안에 전달된 Pulse 포트로 페어링하세요.', 'Innerhalb von zwei Minuten über den weitergeleiteten Pulse-Port koppeln.', 'Jumelez via le port Pulse redirigé dans les deux minutes.', 'Vincula mediante el puerto reenviado de Pulse en dos minutos.'],
+    tunnelHelp: ['Forward the Pulse port separately to see system metrics and tokens.', '要查看整机指标和 Token，请单独转发 Pulse 端口，再点击「连接隧道」。', '請另外轉送 Pulse 連接埠並點選「連線通道」，以查看整機指標與 Token。', 'システム指標とトークンを表示するには Pulse ポートも転送してください。', '시스템 지표와 토큰을 보려면 Pulse 포트를 별도로 전달하세요.', 'Für Systemdaten und Tokens den Pulse-Port separat weiterleiten.', 'Redirigez le port Pulse séparément pour afficher les mesures système et les jetons.', 'Reenvía el puerto de Pulse por separado para ver las métricas del sistema y los tokens.'],
+    savedPairing: ['Saved pairing only. Check the Orca CLI path or bind a probe.', '仅读到配对记录。可检查 Orca CLI 路径，或直接绑定探针。', '僅讀到配對紀錄。請檢查 Orca CLI 路徑或綁定探針。', 'ペアリング情報のみ。Orca CLI のパスを確認するかプローブを設定してください。', '페어링 정보만 있습니다. Orca CLI 경로를 확인하거나 수집기를 연결하세요.', 'Nur Kopplungsdaten. Orca CLI-Pfad prüfen oder Messung einrichten.', 'Jumelage enregistré. Vérifiez le chemin de la CLI Orca ou associez une sonde.', 'Solo hay datos de vinculación. Comprueba la ruta de la CLI de Orca o vincula una sonda.'],
     hideMachine: ['Hide', '隐藏', '隱藏', '非表示', '숨기기', 'Ausblenden', 'Masquer', 'Ocultar'],
     hideMachineHint: ['Hide and stop probing on this viewer. Orca connections are kept.', '在本机隐藏并停止探测，保留 Orca 配对和主机配置。', '在本機隱藏並停止探測，保留 Orca 配對和主機設定。', 'この端末で非表示にし、監視を停止します。Orca の接続設定は保持されます。', '이 기기에서 숨기고 모니터링을 중지합니다. Orca 연결은 유지됩니다.', 'Auf diesem Gerät ausblenden und Überwachung stoppen. Orca-Verbindungen bleiben erhalten.', 'Masquer et arrêter la surveillance sur cet appareil. Les connexions Orca sont conservées.', 'Ocultar y dejar de supervisar en este equipo. Se mantienen las conexiones de Orca.'],
     hiddenMachines: ['Hidden machines', '已隐藏的机器', '已隱藏的機器', '非表示のマシン', '숨긴 기기', 'Ausgeblendete Geräte', 'Machines masquées', 'Equipos ocultos'],
@@ -1514,8 +1641,6 @@
       if (k && typeof t(k) === 'string') el.placeholder = t(k);
     });
 
-    const searchEl = $('searchInput');
-    if (searchEl) searchEl.placeholder = t('searchPlaceholder');
     const sortEl = $('sortSelect');
     if (sortEl && sortEl.options.length >= 4) {
       sortEl.options[0].textContent = t('sortTokens');
@@ -1812,41 +1937,46 @@
   // ---------------------------------------------------------------------------
   // Sidebar storage survives sandboxed frames. Wide windows use worker storage
   // because the loopback origin (including its port) changes across launches.
-  const prefKey = isWideMode ? 'dashboardPrefs.wide' : 'dashboardPrefs.sidebar';
+  let prefKey = isWideMode ? 'dashboardPrefs.wide' : 'dashboardPrefs.sidebar';
   let preferences = {};
   try { preferences = JSON.parse(localStorage.getItem(prefKey) || '{}') || {}; } catch {}
   function readPref(key, fallback) {
     return Object.hasOwn(preferences, key) ? preferences[key] : fallback;
   }
   let saveTimer;
+  async function flushPrefs() {
+    clearTimeout(saveTimer);
+    try {
+      const copy = { ...preferences };
+      if (isWideMode) await bridge.request('monitor.setPreferences', copy);
+      else await window.orca?.storage?.set(prefKey, copy);
+    } catch { /* Storage may be unavailable in an ephemeral frame. */ }
+  }
   function writePref(key, value) {
     if (readPref(key, undefined) === value) return;
     preferences[key] = value;
     try { localStorage.setItem(prefKey, JSON.stringify(preferences)); } catch {}
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      const saved = isWideMode ? bridge.request('monitor.setPreferences', preferences)
-        : window.orca?.storage?.set(prefKey, preferences);
-      saved?.catch(() => {});
-    }, 100);
+    saveTimer = setTimeout(flushPrefs, 100);
   }
   function option(key, choices, fallback) {
     const value = urlParams.get(key) ?? readPref(key, fallback);
     return choices.includes(value) ? value : fallback;
   }
   function initialSelection() {
-    const focusDate = /^\d{4}-\d\d-\d\d$/.test(urlParams.get('focusDate')) ? urlParams.get('focusDate') : null;
+    const focus = urlParams.get('focusDate') ?? (isPage && readPref('focusDate', null));
+    const focusDate = /^\d{4}-\d\d-\d\d$/.test(focus) ? focus : null;
     const chartMode = option('chart', ['trend','live','heatmap'], 'trend');
     let metric = option('metric', ['tokens','speed','cost','hitRate'], 'tokens');
     if (chartMode === 'live') metric = 'speed';
     if (chartMode === 'heatmap' && metric === 'speed') metric = 'tokens';
     return {
-      view: option('view', ['tokens','machines'], 'tokens'),
+      view: option('view', isPage ? ['tokens','bots','automations','machines'] : ['tokens','machines'], 'tokens'),
       range: option('range', ['today','24h','7d','30d','all'], '7d'),
       agent: urlParams.get('agent') || readPref('agent', 'all'),
       source: urlParams.get('source') || readPref('source', 'local'),
       metric, chartMode, focusDate,
-      trendStyle: option('style', ['curve','bar'], 'curve'),
+      trendStyle: option('style', ['curve','bar'], isPage ? 'bar' : 'curve'),
       compositionMode: option('comp', ['content','billing','tools'], 'content'),
       compositionOpen: readPref('compositionOpen', false),
       layout: option('layout', ['grid','table'], 'table'),
@@ -1868,15 +1998,18 @@
   };
 
   function selection() {
-    return { source: state.source, range: state.range, agent: state.agent, focusDate: state.focusDate };
+    if (state.view === 'overview') return {source:'local',range:'today',agent:'all',focusDate:null};
+    return { source: state.source, range: state.range, agent: state.agent,
+      focusDate: isPage && state.view !== 'tokens' ? null : state.focusDate };
   }
   function matchesSelection(data) {
-    return data && (data.sourceId || 'local') === state.source && data.range === state.range &&
-      data.agentFilter === state.agent && (data.focusDate || null) === state.focusDate;
+    const q = selection();
+    return data && (data.sourceId || 'local') === q.source && data.range === q.range &&
+      data.agentFilter === q.agent && (data.focusDate || null) === q.focusDate;
   }
   function viewOptions() {
     return {
-      ...selection(), view: state.view, tab: state.tab, metric: state.metric, chart: state.chartMode,
+      ...selection(), focusDate: state.focusDate, view: state.view, tab: state.tab, metric: state.metric, chart: state.chartMode,
       style: state.trendStyle, comp: state.compositionMode, layout: state.layout, sort: state.sort,
       expand: state.heroExpanded ? '1' : '0'
     };
@@ -1944,19 +2077,27 @@
     avatarRequests.add(sid);
     lastAvatarAttemptBySource[sid] = Date.now();
     try {
-      const res = await bridge.request('monitor.getBotAvatars', {
-        source: sid,
-        forceRefresh: force
-      });
-      if (res?.unavailable || !res?.avatars) {
-        state.avatarsLoadedBySource[sid] = false;
-        return;
+      let after = '';
+      const avatars = Object.create(null);
+      for (;;) {
+        const res = await bridge.request('monitor.getBotAvatars', {
+          source: sid, forceRefresh: force && !after, ...(after ? {after} : {})
+        });
+        if (res?.unavailable || !res?.avatars) {
+          state.avatarsLoadedBySource[sid] = false;
+          return;
+        }
+        Object.assign(avatars,res.avatars);
+        if (!res.nextAfter || res.nextAfter <= after) break;
+        after = res.nextAfter;
       }
-      state.avatarsBySource[sid] = res.avatars;
+      state.avatarsBySource[sid] = avatars;
       state.avatarsLoadedBySource[sid] = true;
       if (state.snapshot && state.source === sid && state.view === 'tokens') {
         renderActiveRibbon();
         renderBreakdown();
+      } else if (state.snapshot && state.source === sid && matchesSelection(state.snapshot)) {
+        monitor.render();
       }
     } catch {
       // Retain the last good images while the tick loop retries.
@@ -1987,6 +2128,8 @@
     lastTickAt = lastFullAt = Date.now();
     $('syncError').classList.add('is-hidden');
     $('tokensView').classList.remove('is-pending');
+    $('botView').classList.remove('is-pending');
+    $('overviewView').classList.remove('is-pending');
     applyStaticI18n();
     syncAgentDropdown(snap.availableAgents || []);
     renderAll();
@@ -2003,12 +2146,14 @@
     if (!background) $('refreshBtn').classList.add('is-spinning');
     if (!matchesSelection(state.snapshot)) {
       $('tokensView').classList.add('is-pending');
+      $('botView').classList.add('is-pending');
+      $('overviewView').classList.add('is-pending');
       $('footerSync').textContent = t('syncing');
       $('exportBtn').disabled = true;
     }
     if (query.source === 'local') void loadAvatarsOnce(forceRefresh, query.source);
     try {
-      const snap = await bridge.request('monitor.getSnapshot', { ...query, forceRefresh });
+      const snap = await bridge.request('monitor.getSnapshot', { ...query, forceRefresh, allowPending:isPage || isSidebar });
       if (id !== requestId) return;
       bootRetryCount = 0;
       if (snap.sourceId !== query.source) {
@@ -2021,12 +2166,12 @@
         clearDaySelection();
         showToast(t('noFocus'));
       }
-      if (!snap.sourceError && query.agent !== 'all' && !(snap.availableAgents || []).includes(query.agent)) {
+      if (!snap.loadingHistory && !snap.sourceError && query.agent !== 'all' && !(snap.availableAgents || []).includes(query.agent)) {
         state.agent = 'all';
         return loadSnapshot(false);
       }
-      if (snap.range !== state.range || snap.agentFilter !== state.agent) throw new Error(t('retryBtn'));
-      if (snap.sourceError && !matchesSelection(state.snapshot)) snap.focusDate = state.focusDate;
+      if (snap.range !== query.range || snap.agentFilter !== query.agent) throw new Error(t('retryBtn'));
+      if (snap.sourceError && !matchesSelection(state.snapshot)) snap.focusDate = query.focusDate;
       acceptSnapshot(snap);
       // Discovery runs with the first snapshot. A restored LAN source may not
       // be addressable until that request succeeds.
@@ -2045,7 +2190,7 @@
     } finally {
       if (id === requestId) {
         state.loading = false;
-        $('exportBtn').disabled = !matchesSelection(state.snapshot) || (state.view === 'tokens' && state.stale);
+        $('exportBtn').disabled = !matchesSelection(state.snapshot) || (state.view !== 'machines' && (state.stale || state.snapshot?.loadingHistory));
         $('refreshBtn').classList.remove('is-spinning');
       }
     }
@@ -2059,14 +2204,7 @@
     const last = snap.generatedAt && !state.noHistory ? new Date(snap.generatedAt).toLocaleTimeString(getLang()) : '—';
     $('syncError').textContent = `${t('stale')} · ${last}`;
     $('syncError').classList.remove('is-hidden');
-    $('exportBtn').disabled = state.view === 'tokens';
-    renderRemoteSourceBanner();
-    renderHeaderLive();
-    renderHero();
-    renderChart();
-    renderActiveRibbon();
-    renderBreakdown();
-    renderMachines();
+    renderAll();
     $('footerSync').textContent = $('syncError').textContent;
   }
 
@@ -2088,6 +2226,7 @@
     syncLocaleIfChanged();
     const snap = state.snapshot;
     if (!snap || state.loading || !matchesSelection(snap)) return;
+    if (snap.loadingHistory) return void loadSnapshot(false,true);
     if (tick.fleet) snap.fleet = tick.fleet;
     if (tick.machines) snap.machines = tick.machines;
     if (tick.hiddenMachines) snap.hiddenMachines = tick.hiddenMachines;
@@ -2101,7 +2240,7 @@
       markStale(tick.sourceError);
       return;
     }
-    if (state.stale) {
+    if (state.stale || (tick.taskRevision != null && tick.taskRevision !== snap.taskRevision)) {
       void loadSnapshot(false, true);
       return;
     }
@@ -2127,7 +2266,7 @@
       snap.speedSeries.push(tick.speedPoint);
       if (snap.speedSeries.length > 60) snap.speedSeries.shift();
     }
-    if (!state.focusDate) {
+    if (!selection().focusDate) {
       for (const [rows, updates] of [[snap.bots,tick.botLive],[snap.projects,tick.projectLive]]) {
         const live = new Map((updates || []).map(row => [row.id, row]));
         for (const row of rows || []) {
@@ -2136,6 +2275,7 @@
           row.liveSpeedTps = item?.liveSpeedTps || 0;
           row.liveOutputSpeedTps = item?.liveOutputSpeedTps || 0;
           if (item) row.sparkline = item.sparkline;
+          if (item?.signal) row.signal = item.signal;
         }
       }
       if (tick.modelLive) {
@@ -2146,17 +2286,19 @@
       }
     }
     renderHeaderLive();
-    renderHero();
-    renderActiveRibbon();
     if (state.view === 'tokens') {
+      renderHero();
+      renderActiveRibbon();
       if (state.chartMode === 'live') renderChart();
       if (!state.focusDate) renderBreakdown();
-    } else renderMachines();
+    } else if (state.view === 'machines') renderMachines();
+    else monitor.render();
     renderFooter();
   }
 
   function checkFreshness() {
     if (document.hidden || state.loading || !state.snapshot) return;
+    if (state.snapshot.loadingHistory) return void loadSnapshot(false,true);
     const interval = (state.snapshot.settings?.refreshIntervalSec || 2) * 1000;
     if (Date.now() - lastFullAt >= 30000) void loadSnapshot(false, true);
     else if (Date.now() - lastTickAt > Math.max(5000, interval * 2.5)) void requestOwnTick();
@@ -2196,7 +2338,7 @@
   function renderRemoteSourceBanner() {
     const el = $('remoteSourceBanner');
     const snap = state.snapshot;
-    if (!el || !snap || snap.sourceId === 'local') {
+    if (!el || !snap || snap.sourceId === 'local' || state.view === 'machines') {
       if (el) el.classList.add('is-hidden');
       return;
     }
@@ -2274,14 +2416,25 @@
     syncControls();
     renderHeaderLive();
     renderRemoteSourceBanner();
-    renderHero();
-    renderBudgets();
-    renderComposition();
-    renderChart();
-    renderActiveRibbon();
-    renderBreakdown();
-    renderMachines();
+    const pending = state.snapshot?.loadingHistory === true;
+    document.body.classList.toggle('is-loading-history',pending);
+    $('loadingHistory').classList.toggle('is-hidden', !pending || state.view === 'machines');
+    if (pending) monitor.loading();
+    if (state.view === 'tokens') {
+      const explorer = !pending && isPage && monitor.explorer();
+      if (!explorer && !pending) {
+        renderHero();
+        renderBudgets();
+        renderComposition();
+        renderChart();
+        renderActiveRibbon();
+      }
+      if (!pending) renderBreakdown();
+      if (isPage && !pending) monitor.costDrivers();
+    } else if (state.view === 'machines') renderMachines();
+    else monitor.render();
     renderFooter();
+    if (isPage && !(pending && state.view === 'tokens')) monitor.restorePosition();
   }
 
   function renderHeaderLive() {
@@ -2307,6 +2460,7 @@
     }
 
     const mc = $('navMachineCount');
+    if (isPage) monitor.counts();
     if (mc && snap.fleet) {
       mc.textContent = `${snap.fleet.onlineMachines}/${snap.fleet.totalMachines}`;
     }
@@ -2484,7 +2638,7 @@
 
     const width = Math.max(260, Math.floor(wrap.clientWidth || 340));
     const height = narrow.matches ? 116 : width >= 640 ? 204 : 168;
-    const padL = 48;
+    const padL = Math.max(48,fmtVal(maxDomain).length*6.3+11);
     const padR = 14;
     const padT = 14;
     const padB = 26;
@@ -2492,10 +2646,11 @@
     const plotH = height - padT - padB;
     const baseY = padT + plotH;
     const n = buckets.length;
-    const stepX = n > 1 ? plotW / (n - 1) : plotW;
+    const bar = state.trendStyle === 'bar';
+    const stepX = n > 1 ? plotW / (bar ? n : n - 1) : plotW;
 
     const pts = buckets.map((b, i) => {
-      const x = n > 1 ? padL + i * stepX : padL + plotW / 2;
+      const x = n > 1 ? padL + (i + (bar ? .5 : 0)) * stepX : padL + plotW / 2;
       const clamped = Math.max(minDomain, vals[i]);
       const y = baseY - ((clamped - minDomain) / span) * plotH;
       return { x, y, b, v: vals[i] };
@@ -2524,7 +2679,7 @@
       const p = pts[i];
       if (isLast && p.x - lastLabelX < 40 && i > 0) continue;
       lastLabelX = p.x;
-      const anchor = i === 0 ? 'start' : isLast ? 'end' : 'middle';
+      const anchor = bar && stepX >= 42 ? 'middle' : i === 0 ? 'start' : isLast ? 'end' : 'middle';
       xLabelsSvg += `<text x="${p.x.toFixed(1)}" y="${height - 6}" text-anchor="${anchor}" fill="var(--text-3)" font-size="10" font-family="var(--font-mono)">${escHtml(p.b.label)}</text>`;
     }
 
@@ -3246,6 +3401,66 @@
     return `<div class="compact-value mono" data-sort="${sort}"><strong>${escHtml(val)}</strong><span>${tokens} Token</span></div>`;
   }
 
+  // Pre-automation peers omit this field. Count only attributed runs and keep
+  // the rest of a Bot's usage separate from manually launched automations.
+  function automationRows(item) {
+    return Array.isArray(item.automations) ? item.automations.filter(task =>
+      task && typeof task.name === 'string' && Number.isFinite(task.totalTokens) && task.totalTokens >= 0
+    ) : [];
+  }
+
+  function triggerLabel(trigger) {
+    return t(trigger === 'scheduled' ? 'scheduledRun' : trigger === 'manual' ? 'manualRun' : 'otherRun');
+  }
+
+  function renderAutomationSummary(item) {
+    const tasks = automationRows(item);
+    if (!tasks.length) return '';
+    const q = state.search.trim().toLowerCase();
+    const matches = q ? tasks.filter(task => task.name.toLowerCase().includes(q)) : [];
+    const scheduled = tasks.filter(task => task.trigger === 'scheduled');
+    const shown = matches.length ? matches : scheduled.length ? scheduled : tasks;
+    const label = shown.every(task => task.trigger === shown[0].trigger) ? triggerLabel(shown[0].trigger) : t('automations');
+    const tokens = shown.reduce((sum, task) => sum + task.totalTokens, 0);
+    const tooltip = tasks.map(task => `${task.name} · ${triggerLabel(task.trigger)} · ${fmtInt(task.totalTokens)} Token`).join('\n');
+    return `<span class="automation-summary" title="${escHtml(tooltip)}">
+      <span>${escHtml(label)}</span><strong class="mono">${escHtml(fmtTokens(tokens))} Token</strong>
+      <bdi>· ${escHtml([...new Set(shown.map(task => task.name))].join(' · '))}</bdi>
+    </span>`;
+  }
+
+  function renderAutomationBreakdown(item) {
+    const tasks = automationRows(item);
+    if (!tasks.length) return '';
+    const idsByName = new Map();
+    for (const task of tasks) {
+      if (!idsByName.has(task.name)) idsByName.set(task.name, new Set());
+      idsByName.get(task.name).add(task.id);
+    }
+    const taskLabel = task => idsByName.get(task.name).size > 1
+      ? task.name + ' · ' + String(task.id).slice(-8) : task.name;
+    const tokens = tasks.reduce((sum, task) => sum + task.totalTokens, 0);
+    const other = item.totalTokens - tokens;
+    const otherCost = Math.max(0, item.costUsd - tasks.reduce((sum, task) => sum + task.costUsd, 0));
+    const metrics = (count, cost) => `<span class="automation-metrics mono">
+      <strong class="automation-tokens">${escHtml(fmtInt(count))} Token</strong>
+      <span>${escHtml(fmtMoney(cost))}</span>
+    </span>`;
+    return `<div class="automation-breakdown">
+      <div class="automation-heading"><strong>${escHtml(t('automations'))}</strong>
+        <span class="mono">${escHtml(fmtTokens(tokens))} Token · ${escHtml(fmtSharePct(tokens * 100 / Math.max(1, item.totalTokens)))}</span>
+      </div>
+      ${tasks.map(task => `<div class="automation-row" data-trigger="${escHtml(task.trigger)}">
+        <span class="automation-task">
+          <bdi class="automation-name" title="${escHtml(task.id || '')}">${escHtml(taskLabel(task))}</bdi>
+          <span>${escHtml(triggerLabel(task.trigger))} · ${escHtml(t('automationRuns')(fmtInt(task.runs)))}</span>
+        </span>
+        ${metrics(task.totalTokens, task.costUsd)}
+      </div>`).join('')}
+      ${other > 0 ? `<div class="automation-remainder"><span>${escHtml(t('otherUsage'))}</span>${metrics(other, otherCost)}</div>` : ''}
+    </div>`;
+  }
+
   function renderSessions(list, body, total) {
     const rows = state.showAllRows || state.search ? list : list.slice(0, 8);
     const options = { hour:'2-digit', minute:'2-digit', hourCycle:'h23' };
@@ -3269,6 +3484,7 @@
             <span class="rank-text">
               <span class="rank-name">${escHtml(item.entityName)}</span>
               <span class="rank-sub mono">${renderProviderLogoHtml(item.provider)}${escHtml(item.model)}</span>
+              ${renderAutomationSummary(item)}
             </span>
           </span>
           <span class="session-times mono">${formatTime(item.firstActiveAt)} – ${formatTime(item.lastActiveAt)}</span>
@@ -3277,6 +3493,7 @@
           <span class="rank-time-val">${formatTime(item.lastActiveAt)} · ${fmtSharePct(100 * item.totalTokens / total)}</span></span>
         </button>
         ${expanded ? `<div class="entity-detail">
+          ${renderAutomationBreakdown(item)}
           <div class="session-details"><strong class="mono">${fmtInt(item.requests)} ${t('requests')}</strong> ${tools}</div>
           <div class="detail-footer"><span class="mono">${escHtml(id || '')}</span>
           ${id ? `<button type="button" class="pill-btn" data-copy-session="${escHtml(id)}">${t('copyId')}</button>` : ''}
@@ -3326,9 +3543,11 @@
     const isBots = state.tab === 'bots';
     const isModels = state.tab === 'models';
     const rawList = snap[state.tab] || [];
-    const items = rawList
+    const dayList = isPage ? monitor.filterSessions(rawList) : rawList;
+    const items = dayList
       .filter((x) => {
         if (!q) return true;
+        if ((isBots || state.tab === 'sessions') && automationRows(x).some(task => task.name.toLowerCase().includes(q))) return true;
         if (state.tab === 'sessions') {
           return [x.entityName,x.provider,x.model,x.sessionId,...x.tools].join(' ').toLowerCase().includes(q);
         }
@@ -3340,6 +3559,10 @@
 
     $('searchStats').classList.toggle('is-hidden', !q);
     $('searchStats').textContent = q ? `${t('matched')} ${items.length} / ${rawList.length} · ${t('shareBase')} · ${t('titleExportCsv')} (${items.length})` : '';
+    if (state.tab === 'sessions' && isPage) {
+      if (items.length !== rawList.length) $('tabSessionsCount').textContent = `${items.length}/${rawList.length}`;
+      return monitor.sessions(items);
+    }
     if (!items.length) {
       body.innerHTML = `<div class="empty-state">${escHtml(t('noData'))}</div>`;
       return;
@@ -3381,6 +3604,7 @@
                   <div class="bento-ident">
                     <span class="rank-name">${escHtml(name)}</span>
                     <span class="rank-sub mono">${subtitleHtml}</span>
+                    ${isBots ? renderAutomationSummary(item) : ''}
                   </div>
                 </div>
                 <div class="bento-metrics mono">
@@ -3449,6 +3673,7 @@
                     ${isLive && sortBy !== 'speed' ? `<span class="inline-rate mono">${item.liveSpeedTps > 0 ? fmtSpeed(item.liveSpeedTps) : t('active')}</span>` : ''}
                   </div>
                   <span class="rank-sub mono">${subtitleHtml}</span>
+                  ${isBots ? renderAutomationSummary(item) : ''}
                 </div>
               </div>
 
@@ -3508,6 +3733,7 @@
   function renderDetailDrawer(item, workspaceId) {
     return `
       <div class="entity-detail">
+        ${state.tab === 'bots' ? renderAutomationBreakdown(item) : ''}
         <div class="detail-grid mono">
           <div class="detail-kv"><span class="detail-k">${escHtml(t('subFreshInput'))}</span><span class="detail-v">${escHtml(fmtInt(item.freshInputTokens))}</span></div>
           <div class="detail-kv"><span class="detail-k">${escHtml(t('subOutput'))}${item.outputEstimated ? ' *' : ''}</span><span class="detail-v">${escHtml(fmtInt(item.outputTokens))}</span></div>
@@ -3540,6 +3766,7 @@
         ev.stopPropagation();
         const wsId = btn.getAttribute('data-open-ws');
         try {
+          if (isPage) await monitor.persist();
           const res = await bridge.request('monitor.openWorkspace', { workspaceId: wsId, sessionId: btn.dataset.sessionId || undefined });
           if (!res.ok) showToast(res.message || t('toastOpenWorkspaceFailed'));
         } catch (err) {
@@ -3576,11 +3803,13 @@
   }
 
   function buildTileSparkSvg(values, color, maxOverride, secondValues, secondColor) {
+    const split = machineLayout === 'split';
+    if (split && !(values?.length >= 2)) return '';
     const arr = values && values.length >= 2 ? values : [0, 0];
     const arr2 = secondValues && secondValues.length >= 2 ? secondValues : null;
     const maxV = Math.max(maxOverride || 1, ...arr, ...(arr2 || [0])) * 1.05;
-    const w = 180;
-    const h = 28;
+    const w = split ? 380 : 180;
+    const h = split ? 65 : 28;
     const toPts = (a) =>
       a.map((v, i) => ({
         x: (i / (a.length - 1)) * w,
@@ -3591,13 +3820,14 @@
     const area1 = monotoneAreaPath(pts1, h);
     const d2 = arr2 ? monotoneSplinePath(toPts(arr2)) : '';
 
-    return `
+    const graph = `
       <svg class="tile-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
         <path d="${area1}" fill="${color}" fill-opacity="0.16" />
         <path d="${d1}" fill="none" stroke="${color}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
         ${d2 ? `<path d="${d2}" fill="none" stroke="${secondColor}" stroke-width="1.4" stroke-dasharray="3 2.5" stroke-linecap="round" />` : ''}
       </svg>
     `;
+    return split ? `<div class="pm-trace">${graph}<span class="mono"></span></div>` : graph;
   }
 
   // Machine controls are shared by both dashboard surfaces.
@@ -3697,7 +3927,8 @@
   const machineTests = new Map();
 
   function syncMachineControls() {
-    machineLayout = readPref('machineLayout', 'cards') === 'list' ? 'list' : 'cards';
+    const preferred = readPref('machineLayout', isPage ? 'split' : 'cards');
+    machineLayout = isPage && preferred === 'split' ? 'split' : preferred === 'list' ? 'list' : 'cards';
     issuesFirst = readPref('machineIssuesFirst', true);
     document.querySelectorAll('[data-machine-label]').forEach((el) => {
       el.textContent = machineText(el.dataset.machineLabel);
@@ -3734,8 +3965,8 @@
       banner.textContent = [machineText('bindError'), settings.peerTelemetryError].filter(Boolean).join(' · ');
       return;
     }
-    const ip = local?.ipAddress;
-    if (!ip || ip.startsWith('127.') || ip === '0.0.0.0' || ip === '::1') {
+    const ip = settings.peerTelemetryLoopbackOnly ? '127.0.0.1' : local?.ipAddress;
+    if (!settings.peerTelemetryLoopbackOnly && (!ip || ip.startsWith('127.') || ip === '0.0.0.0' || ip === '::1')) {
       banner.classList.add('has-error');
       banner.textContent = machineText('noLanAddress');
       return;
@@ -3760,9 +3991,10 @@
         showToast(ok ? t('toastCopiedToken') : t('toastCopyFailed'));
       };
     }
-    banner.querySelector('span').textContent = t('peerBannerPrefix');
+    banner.querySelector('span').textContent = t(settings.peerTelemetryLoopbackOnly ? 'modeTunnel' : 'peerBannerPrefix');
     banner.querySelector('strong').textContent = url;
-    banner.querySelector('.peer-banner-hint').textContent = t('peerBannerHint');
+    banner.querySelector('.peer-banner-hint').textContent = settings.peerTelemetryLoopbackOnly
+      ? `-L 127.0.0.1:29680:127.0.0.1:${settings.peerTelemetryPort}` : t('peerBannerHint');
     $('copyPeerUrlBtn').textContent = t('copyUrlBtn');
     $('copyPeerTokenBtn').textContent = t('copyTokenBtn');
   }
@@ -3822,7 +4054,8 @@
       controls.push(open ? button('close', t('lanClose')) : button('open', t('lanOpen')));
     }
     if (open) {
-      rows.push(`<div>${escHtml(t(lan.pending.length ? 'lanConsent' : 'lanHostHint'))}</div>`);
+      const hint = settings.peerTelemetryLoopbackOnly ? 'tunnelHostHint' : 'lanHostHint';
+      rows.push(`<div>${escHtml(t(lan.pending.length ? 'lanConsent' : hint))}</div>`);
       for (const peer of lan.pending) {
         const id = `data-id="${escHtml(peer.id)}"`;
         rows.push(`<div class="lan-row">${identity(peer.name, peer.code)}${button('deny', t('lanDeny'), id)}${button('approve', t('lanAllow'), id, true)}</div>`);
@@ -3908,7 +4141,7 @@
         lan.error = 'denied';
       } else if (reply.status === 'connected') {
         lan.candidates = null;
-        if (!$('machineFormDrawer').classList.contains('is-hidden') && $('mfTarget').value.trim() === (input.target || lan.name)) closeMachineForm();
+        if (!$('machineFormDrawer').classList.contains('is-hidden') && machineFormValues().target === (input.target || lan.name)) closeMachineForm();
         void loadSnapshot(false);
         showToast(machineText('ok'));
       }
@@ -3988,6 +4221,9 @@
 
     const grid = $('machinesGrid');
     grid.classList.toggle('is-list', machineLayout === 'list');
+    const split = machineLayout === 'split' && machines.length > 0;
+    $('machineSplit').classList.toggle('is-split', split);
+    $('machinePicker').classList.toggle('is-hidden', !split);
     clearTimeout(freshnessTimer);
     if (!machines.length) {
       grid.innerHTML = `<div class="empty-state">${escHtml(t('noData'))}</div>`;
@@ -4006,7 +4242,8 @@
     // Keep card controls mounted during live refreshes, including pending confirmations.
     const cards = new Map(Array.from(grid.children, (el) => [el.dataset.machineId, el]));
     const focused = grid.contains(document.activeElement) ? document.activeElement : null;
-    rows.forEach((row, idx) => {
+    const visibleRows = split ? [monitor.machinePicker(rows)] : rows;
+    visibleRows.forEach((row, idx) => {
       const id = row.m.id;
       let card = cards.get(id);
       if (!card) {
@@ -4032,6 +4269,7 @@
       machineTests.delete(id);
     });
     if (focused?.isConnected && focused !== document.activeElement) focused.focus({ preventScroll: true });
+    monitor.historyPicker(split ? visibleRows[0] : null);
   }
 
   function renderMachineSummary(m) {
@@ -4044,6 +4282,8 @@
   }
 
   function machineNote(m) {
+    if (m.kind === 'environment' && m.status === 'paired-only') return t('savedPairing');
+    if (m.viaTunnel && m.status === 'degraded' && !m.customConfigId) return t('tunnelHelp');
     if (m.status === 'paired-only') return t('pairedHint');
     if (m.status === 'degraded') return machineText('degraded');
     const note = m.probeNote || '';
@@ -4065,9 +4305,9 @@
     const st = statusMap[m.status] || statusMap.offline;
 
     const specParts = [
-      m.platform,
+      m.platform === 'unknown' ? '' : m.platform,
       m.cpuCores > 0 ? `${m.cpuCores}C` : '',
-      m.cpuModel && !['unknown', 'Unreachable'].includes(m.cpuModel) ? m.cpuModel : '',
+      m.status !== 'paired-only' && m.cpuModel && !['unknown', 'Unreachable'].includes(m.cpuModel) ? m.cpuModel : '',
       m.uptimeSec ? `up ${fmtUptime(m.uptimeSec)}` : '',
       m.ipAddress || ''
     ].filter(Boolean);
@@ -4078,6 +4318,7 @@
     const signed = machineConfig(m).signed;
     const canPair = !m.customConfigId && (m.kind === 'environment' || m.kind === 'paired') &&
       state.snapshot.settings?.remoteProbeEnabled === true;
+    const canTunnel = canPair && m.kind === 'environment';
     const test = machineTests.get(m.id);
     const date = new Date(last);
     const now = new Date();
@@ -4088,10 +4329,12 @@
       <div class="machine-title-row">
         <span class="machine-name">${escHtml(m.name)}</span>
         <span class="tag-pill">${escHtml(machineKindLabel(m))}</span>
+        ${m.viaTunnel ? `<span class="tag-pill">${escHtml(t('localForward'))}</span>` : ''}
         <span class="status-badge ${st.cls}">${escHtml(st.label)}</span>
+        ${hot && !stale && m.status === 'online' ? `<span class="status-badge is-degraded">${escHtml(t('pm_critical'))}</span>` : ''}
         ${stale ? `<span class="status-badge is-degraded">${escHtml(machineText('stale'))}</span>` : ''}
       </div>
-      ${expanded ? `<div class="machine-specs mono" title="${escHtml(specParts.join(' · '))}">${escHtml(specParts.join(' · '))}</div>` : ''}
+      ${expanded && specParts.length ? `<div class="machine-specs mono" title="${escHtml(specParts.join(' · '))}">${escHtml(specParts.join(' · '))}</div>` : ''}
       <div class="machine-time" title="${last ? escHtml(date.toLocaleString(getLang())) : ''}">${escHtml(time)}</div>`;
     const summary = card.querySelector('.machine-summary');
     summary.innerHTML = compact && !expanded && m.status === 'online' ? renderMachineSummary(m) : '';
@@ -4100,14 +4343,17 @@
       `<button type="button" class="pill-btn" data-${action}="${escHtml(m.id)}">${escHtml(label)}</button>`;
     const actions = card.querySelector('.machine-head-actions');
     const canHide = !m.customConfigId && m.kind !== 'local' && m.kind !== 'custom';
-    const actionKey = JSON.stringify([compact, m.name, m.status, m.probeMode, m.customConfigId, signed, canPair, canHide, getLang()]);
+    const supportsUsage = state.snapshot.tokenSources?.some(s => s.id === (m.kind === 'local' ? 'local' : m.id)) &&
+      (m.probeMode === 'http' || (isPage && m.kind === 'local'));
+    const actionKey = JSON.stringify([compact, m.name, m.status, m.probeMode, m.customConfigId, signed, canPair, canHide, canTunnel, m.viaTunnel, supportsUsage, getLang()]);
     if (actions.dataset.key !== actionKey) {
       actions.dataset.key = actionKey;
       actions.innerHTML = [
         compact && m.status !== 'offline' && btn('machine-details', machineText('details')),
-        m.probeMode === 'http' && btn('view-tokens', t('viewTokensBtn')),
+        supportsUsage && btn('view-tokens', t('viewTokensBtn')),
         canTest && btn('machine-test', machineText('test')),
-        canPair && btn('connect-lan', t('lanConnect')),
+        canPair && !m.viaTunnel && btn('connect-lan', t('lanConnect')),
+        canTunnel && btn('connect-tunnel', t('connectTunnel')),
         m.kind !== 'local' && !signed && btn('bind-machine', t(m.customConfigId || canTest ? 'editProbe' : 'bindProbe')),
         canHide && `<button type="button" class="pill-btn" data-hide-machine="${escHtml(m.id)}"
           aria-label="${escHtml(t('hideMachine'))} ${escHtml(m.name)}" title="${escHtml(t('hideMachineHint'))}">${escHtml(t('hideMachine'))}</button>`,
@@ -4138,7 +4384,7 @@
     const noteHtml = note ? `
       <div class="machine-note">
         <span title="${escHtml(m.probeNote || '')}">${escHtml(note)}</span>
-        ${expanded && m.status === 'paired-only' ? `<div class="machine-note-steps"><div>${escHtml(t('pairedStep1'))}</div><div>${escHtml(t('pairedStep2'))}</div></div>` : ''}
+        ${expanded && m.status === 'paired-only' ? `<div class="machine-note-steps"><div>${escHtml(t('pairedStep1'))}</div><div>${escHtml(t(canTunnel ? 'tunnelHelp' : 'pairedStep2'))}</div></div>` : ''}
       </div>` : '';
     if (!expanded) {
       body.innerHTML = noteHtml;
@@ -4302,21 +4548,34 @@
   function syncMachineFormMode() {
     syncMachineControls();
     const isHttp = $('mfMode').value === 'http';
+    const tunnel = $('mfMode').value === 'tunnel';
+    const linked = $('mfLinkedDeviceId').value;
+    const canPair = !$('mfId').value && (!linked || state.snapshot?.machines?.some(
+      m => m.id === linked && (m.kind === 'environment' || m.kind === 'paired') && !m.customConfigId
+    ));
+    $('mfMode').querySelector('[value=tunnel]').disabled = !canPair;
+    $('mfName').required = !tunnel;
+    $('tunnelInstructions').classList.toggle('is-hidden', !tunnel);
+    $('testMachineBtn').classList.toggle('is-hidden', tunnel);
+    $('saveMachineBtn').classList.toggle('is-hidden', tunnel);
     $('mfTokenField').classList.toggle('is-hidden', !isHttp);
-    $('pairMachineBtn').classList.toggle('is-hidden', !isHttp || Boolean($('mfId').value));
-    $('mfTargetLabel').textContent = isHttp ? t('fieldTargetHttp') : t('fieldTargetSsh');
-    $('mfTarget').placeholder = isHttp ? 'http://192.168.31.100:19680/telemetry' : 'user@192.168.1.100';
+    $('pairMachineBtn').classList.toggle('is-hidden', !(isHttp || tunnel) || !canPair);
+    $('pairMachineBtn').classList.toggle('is-accent', tunnel);
+    $('mfTargetLabel').textContent = t(tunnel ? 'tunnelPort' : isHttp ? 'fieldTargetHttp' : 'fieldTargetSsh');
+    $('mfTarget').inputMode = tunnel ? 'numeric' : 'text';
+    $('mfTarget').placeholder = tunnel ? '29680' : isHttp ? 'http://192.168.31.100:19680/telemetry' : 'user@192.168.1.100';
     const title = $('mfId').value ? 'editProbe' : $('mfLinkedDeviceId').value ? 'formBindTitle' : 'formAddTitle';
     $('machineFormTitle').textContent = t(title);
   }
 
   function machineFormValues() {
     const mode = $('mfMode').value;
+    const target = $('mfTarget').value.trim();
     return {
       id: $('mfId').value || undefined,
       name: $('mfName').value.trim(),
-      mode,
-      target: $('mfTarget').value.trim(),
+      mode: mode === 'tunnel' ? 'http' : mode,
+      target: mode === 'tunnel' ? 'http://127.0.0.1:' + target : target,
       token: mode === 'http' ? $('mfToken').value.trim() || undefined : undefined,
       linkedDeviceId: $('mfLinkedDeviceId').value || null
     };
@@ -4379,6 +4638,7 @@
   const narrow = window.matchMedia('(max-width: 540px)');
 
   function clearDaySelection() {
+    if (isPage) monitor.resetDay();
     state.focusDate = null;
     state.focusTimestamp = null;
     if (state.tab === 'sessions') state.tab = 'bots';
@@ -4386,19 +4646,21 @@
     state.showAllRows = false;
   }
 
-  async function selectDay(date, timestamp = null, openSessions = false) {
+  async function selectDay(date, timestamp = null, openSessions = false, keepDrill = false) {
     const samePoint = date === state.focusDate && (timestamp == null || timestamp === state.focusTimestamp);
     if (!date || (samePoint && !openSessions)) clearDaySelection();
     else {
+      if (isPage) monitor.resetDay(keepDrill);
       state.focusDate = date;
       state.focusTimestamp = timestamp;
-      if (openSessions) state.tab = 'sessions';
+      if (openSessions || isPage) state.tab = 'sessions';
       state.expandedEntityKey = null;
       state.showAllRows = false;
     }
     state.search = $('searchInput').value = '';
     await loadSnapshot();
-    if (openSessions && state.tab === 'sessions' && state.focusDate === date && !state.stale) {
+    if (isPage && state.focusDate === date && !state.stale) document.querySelector('.main-scroll').scrollTop = 0;
+    if (!isPage && openSessions && state.tab === 'sessions' && state.focusDate === date && !state.stale) {
       $('focusBar').scrollIntoView({ block: 'start' });
     }
   }
@@ -4412,8 +4674,11 @@
     // Each wide tab keeps its own selection on reload, even if it was
     // launched from the sidebar with different filters in the original URL.
     const url = isWideMode ? new URL(window.location.href) : null;
-    for (const [name, value] of Object.entries(viewOptions())) {
-      if (name !== 'focusDate' && !(name === 'tab' && value === 'sessions')) writePref(name, value);
+    const overview = state.view === 'overview';
+    const machines = state.view === 'machines';
+    const watching = state.view === 'bots' || state.view === 'automations';
+    for (const [name, value] of Object.entries(overview ? {} : viewOptions())) {
+      if (isPage || (name !== 'focusDate' && !(name === 'tab' && value === 'sessions'))) writePref(name, value);
       if (url) {
         if (value == null) url.searchParams.delete(name);
         else url.searchParams.set(name, value);
@@ -4423,10 +4688,24 @@
       try { window.history.replaceState(window.history.state, '', url); } catch { /* Sandboxed frame. */ }
     }
     const tokens = state.view === 'tokens';
+    document.body.classList.toggle('is-overview', overview);
+    document.body.classList.toggle('is-watching', watching);
     $('tokensView').classList.toggle('is-hidden', !tokens);
-    $('machinesView').classList.toggle('is-hidden', tokens);
-    $('tokenControls').classList.toggle('is-hidden', !tokens);
-    $('machineControls').classList.toggle('is-hidden', tokens);
+    $('machinesView').classList.toggle('is-hidden', !machines);
+    $('botView').classList.toggle('is-hidden', !watching);
+    $('overviewView').classList.toggle('is-hidden', !overview);
+    $('tokenControls').classList.toggle('is-hidden', !tokens && !watching);
+    $('machineControls').classList.toggle('is-hidden', !machines);
+    if (isSidebar) {
+      $('sideToggle').textContent = t(overview ? 'detailsLabel' : 'overview');
+      $('wideBtn').querySelector('span').textContent = t('openCenter');
+      $('wideBtn').title = t('openCenter');
+      $('wideBtn').setAttribute('aria-label', t('openCenter'));
+    }
+    if (isPage) {
+      writePref('focusTimestamp', state.focusTimestamp);
+      writePref('search', state.search);
+    }
     document.querySelectorAll('[data-view],[data-range],[data-tab]').forEach(b => {
       const active = b.dataset.view === state.view || b.dataset.range === state.range || b.dataset.tab === state.tab;
       b.classList.toggle('is-active', active);
@@ -4458,13 +4737,17 @@
     for (const [key, label] of Object.entries(compactLabels)) {
       document.querySelector(`[data-i18n="${key}"]`).textContent = narrow.matches ? label : t(key);
     }
+    if (isPage) document.querySelector('[data-i18n=navTokens]').textContent = t('navUsage');
     for (const key of ['tabProjects','tabModels']) {
       document.querySelector(`[data-i18n="${key}"]`).textContent = narrow.matches ? t(key).replace(/^按/, '') : t(key);
     }
-    $('searchInput').setAttribute('aria-label', t('searchPlaceholder'));
-    $('exportBtn').title = `${t('titleExportCsv')} · ${tokens ? document.querySelector('[data-tab].is-active span').textContent : t('navMachines')}`;
+    const searchHint = t(sessions || state.tab === 'bots' ? 'automationSearch' : 'searchPlaceholder');
+    $('searchInput').placeholder = searchHint;
+    $('searchInput').setAttribute('aria-label', searchHint);
+    $('exportBtn').title = `${t('titleExportCsv')} · ${tokens ? document.querySelector('[data-tab].is-active span').textContent
+      : t(machines ? 'navMachines' : state.view === 'bots' ? 'navBotHealth' : 'navTasks')}`;
     $('exportBtn').setAttribute('aria-label', $('exportBtn').title);
-    $('exportBtn').disabled = tokens && (state.stale || !matchesSelection(state.snapshot));
+    $('exportBtn').disabled = !machines && (state.stale || state.snapshot?.loadingHistory || !matchesSelection(state.snapshot));
     syncMetricButtons();
     syncChartModeButtons();
     syncTrendStyleButtons();
@@ -4477,17 +4760,15 @@
     return state.sort;
   }
 
-  function switchToView(view) {
+  function switchToView(view, resetPosition = false) {
+    if (isPage) monitor.switchPosition(view, resetPosition);
     state.view = view;
     setFiltersOpen(false);
+    syncLanPairing();
     syncControls();
-    document.querySelector('.main-scroll').scrollTop = 0;
-    if (view === 'tokens') {
-      syncLanPairing();
-      renderHero();
-      renderChart();
-      renderBreakdown();
-    } else renderMachines();
+    if (!isPage) document.querySelector('.main-scroll').scrollTop = 0;
+    if (state.loading || !matchesSelection(state.snapshot)) return loadSnapshot();
+    renderAll();
   }
 
   $('filterToggle').addEventListener('click', () => setFiltersOpen(!$('tokenControls').classList.contains('is-open')));
@@ -4497,7 +4778,7 @@
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
       if ($('tokenControls').classList.contains('is-open')) setFiltersOpen(false);
-      else if (state.focusDate && ev.target.tagName !== 'INPUT') selectDay(null);
+      else if (state.view === 'tokens' && state.focusDate && ev.target.tagName !== 'INPUT') selectDay(null);
     }
   });
   $('clearFocus').addEventListener('click', () => selectDay(null));
@@ -4519,11 +4800,23 @@
   function filterChanged() {
     setFiltersOpen(false);
     clearDaySelection();
+    if (isPage) monitor.resetScope();
     syncControls();
     void loadSnapshot();
   }
 
   document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => switchToView(btn.dataset.view)));
+  document.querySelector('.main-switcher').addEventListener('keydown', ev => {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(ev.key)) return;
+    const tabs = [...document.querySelectorAll('[data-view]')].filter(el => el.offsetWidth);
+    const index = tabs.indexOf(ev.target);
+    if (index < 0) return;
+    ev.preventDefault();
+    const step = ev.key === 'ArrowLeft' ? -1 : 1;
+    const next = ev.key === 'Home' ? tabs[0] : ev.key === 'End' ? tabs.at(-1) : tabs[(index+step+tabs.length)%tabs.length];
+    next.focus();
+    next.click();
+  });
   document.querySelectorAll('[data-range]').forEach(btn => btn.addEventListener('click', () => {
     state.range = btn.dataset.range;
     filterChanged();
@@ -4603,6 +4896,7 @@
       state.expandedEntityKey = null;
       state.showAllRows = false;
       state.search = $('searchInput').value = '';
+      if (isPage && state.focusDate && state.snapshot) return renderAll();
       syncControls();
       renderBreakdown();
     });
@@ -4610,6 +4904,7 @@
 
   $('searchInput').addEventListener('input', (ev) => {
     state.search = ev.target.value || '';
+    if (isPage) writePref('search',state.search);
     renderBreakdown();
   });
 
@@ -4624,6 +4919,7 @@
   });
 
   $('wideBtn')?.addEventListener('click', async () => {
+    if (isSidebar) return monitor.openPage(state.view === 'overview' ? {} : { ...viewOptions(), search:state.search });
     try {
       const res = await bridge.request('monitor.openWideDashboard', {
         ...viewOptions(), locale: getLang()
@@ -4638,9 +4934,8 @@
     try {
       const res = await bridge.request('monitor.exportCsv', state.view === 'machines'
         ? { kind: 'machines' }
-        : { ...selection(), kind: state.tab, search: state.search.trim() });
-      await bridge.saveCsv(res.filename, res.csv);
-      showToast(t('toastExported')(res.filename));
+        : { ...selection(), kind: state.tab, search: state.search.trim(), ...(isPage ? monitor.exportOptions() : {}) });
+      if (await bridge.saveCsv(res.filename, res.csv)) showToast(t('toastExported')(res.filename));
     } catch (err) {
       showToast(String(err));
     }
@@ -4710,15 +5005,19 @@
       else expandedMachines.add(id);
       renderMachines();
     } else if (d.viewTokens) {
-      state.source = id;
+      state.source = m.kind === 'local' ? 'local' : id;
       state.agent = 'all';
       state.search = $('searchInput').value = '';
       $('agentSelect').value = 'all';
-      $('sourceSelect').value = id;
+      $('sourceSelect').value = state.source;
       syncSelectPillLabel('agentSelect', 'agentSelectLabel');
       syncSelectPillLabel('sourceSelect', 'sourceSelectLabel');
-      switchToView('tokens');
-      filterChanged();
+      clearDaySelection();
+      switchToView('tokens', true);
+    } else if (d.connectTunnel) {
+      if (lan.code) return $('lanPairing').scrollIntoView({ block: 'nearest' });
+      openMachineForm({ ...machineConfig(m), mode: 'tunnel', target: '29680' });
+      $('mfTarget').select();
     } else if (d.connectLan) {
       if (lan.code) return $('lanPairing').scrollIntoView({ block: 'nearest' });
       void requestLan({ action: 'find', linkedDeviceId: id });
@@ -4775,11 +5074,22 @@
   $('addMachineBtn').addEventListener('click', () => openMachineForm(null));
   $('closeMachineFormBtn').addEventListener('click', closeMachineForm);
   $('cancelMachineFormBtn').addEventListener('click', closeMachineForm);
-  $('mfMode').addEventListener('change', syncMachineFormMode);
+  $('mfMode').addEventListener('change', () => {
+    if ($('mfMode').value === 'tunnel') $('mfTarget').value = '29680';
+    else if ($('mfTarget').inputMode === 'numeric') $('mfTarget').value = '';
+    syncMachineFormMode();
+  });
   $('pairMachineBtn').addEventListener('click', () => {
     if (!$('mfTarget').reportValidity()) return;
-    const { target, linkedDeviceId } = machineFormValues();
-    void requestLan({ action: 'connect', target, linkedDeviceId: linkedDeviceId || undefined }, target);
+    if ($('mfMode').value === 'tunnel') {
+      const port = $('mfTarget').value.trim();
+      if (!/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535) {
+        showProbeFeedback($('machineFormFeedback'), { message: t('tunnelPort') });
+        return;
+      }
+    }
+    const { target, linkedDeviceId, name } = machineFormValues();
+    void requestLan({ action: 'connect', target, alias: name || undefined, linkedDeviceId: linkedDeviceId || undefined }, target);
   });
   $('machineForm').addEventListener('input', clearMachineTest);
   $('machineForm').addEventListener('keydown', (ev) => {
@@ -4801,6 +5111,7 @@
 
   $('machineForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    if ($('mfMode').value === 'tunnel') return $('pairMachineBtn').click();
     if (machineFormSaving) return;
     if (state.snapshot?.settings?.remoteProbeEnabled !== true) {
       showProbeFeedback($('machineFormFeedback'), { code: 'disabled' });
@@ -4844,15 +5155,89 @@
     }, 120);
   });
 
+  const monitor = window.createPulseMonitor({
+    $, state, bridge, t, getLang, fmtTokens, fmtInt, fmtPct, fmtMoney, fmtSpeed, fmtRelative, fmtBytesRate,
+    escHtml, renderBotAvatarHtml, renderProjectGlyphHtml, triggerLabel,
+    machineHealth, machineText, machineKindLabel, readPref, writePref, flushPrefs, copyToClipboard, showToast,
+    renderBreakdown, renderMachines, switchToView, bindBreakdownEvents, renderBudgets, selectDay
+  });
+
+  function initializeView(launch) {
+    if (isPage && launch?.view) {
+      // Only navigation options may override page preferences. In particular
+      // never copy URL credentials, settings or an arbitrary request into storage.
+      const changedSource = launch.source && launch.source !== readPref('source', 'local');
+      if (launch.view === 'tokens' || changedSource) {
+        monitor.resetDay();
+        preferences.focusDate = preferences.focusTimestamp = null;
+        preferences.search = '';
+      }
+      for (const key of [...Object.keys(viewOptions()), 'search']) {
+        if (typeof launch[key] === 'string' && launch[key].length < 1024) preferences[key] = launch[key];
+      }
+      if (launch.machineId) preferences.machineLayout = 'split';
+    }
+    Object.assign(state, initialSelection());
+    if (isPage) {
+      state.search = $('searchInput').value = String(readPref('search','')).slice(0,180);
+      state.focusTimestamp = state.focusDate ? readPref('focusTimestamp',null) : null;
+      monitor.init(launch);
+    }
+  }
+
+  $('sideToggle').addEventListener('click', () => {
+    if (state.view === 'overview') {
+      const restored = initialSelection();
+      Object.assign(state, restored);
+      switchToView(restored.view);
+    } else {
+      state.source = 'local';
+      state.agent = 'all';
+      state.range = 'today';
+      clearDaySelection();
+      state.search = $('searchInput').value = '';
+      switchToView('overview');
+    }
+  });
+
   async function start() {
     applyStaticI18n();
+    let launch = null;
+    if (!isWideMode && window.orca?.plugin) {
+      try {
+        const surface = await bridge.request('monitor.surface', {});
+        isPage = surface?.page === true;
+        isSidebar = surface?.page === false;
+        if (isPage) {
+          document.body.classList.add('is-page','is-wide');
+          prefKey = 'dashboardPrefs.page';
+          preferences = {};
+          launch = surface.launch;
+          try { preferences = JSON.parse(localStorage.getItem(prefKey) || '{}') || {}; } catch {}
+        }
+        if (isSidebar) document.body.classList.add('is-sidebar');
+      } catch { /* Older bridges fall back to the classic sidebar. */ }
+    }
     try {
       const stored = isWideMode ? await bridge.request('monitor.getPreferences', {})
         : await window.orca?.storage?.get(prefKey);
       if (stored && typeof stored === 'object') preferences = { ...preferences, ...stored };
-      Object.assign(state, initialSelection());
       if (isWideMode && !urlParams.has('theme') && readPref('theme', '')) applyTheme(readPref('theme', ''));
     } catch { /* Keep local preferences when the host is unavailable. */ }
+    initializeView(launch);
+    if (isSidebar) Object.assign(state, { view:'overview', range:'today', agent:'all', source:'local', focusDate:null });
+    if (isPage) {
+      window.addEventListener('pagehide', () => void monitor.persist());
+      window.orca.plugin.on('monitor.navigate', async () => {
+        try {
+          const {launch} = await bridge.request('monitor.surface',{});
+          if (!launch?.view) return;
+          initializeView(launch);
+          syncControls();
+          void loadSnapshot();
+        } catch { showToast(t('pageHelp')); }
+      });
+    }
     applyStaticI18n();
     syncControls();
     narrow.addEventListener('change', () => {
@@ -4863,10 +5248,14 @@
     window.addEventListener('focus', syncLocaleIfChanged);
     document.addEventListener('visibilitychange', () => {
       syncLanPairing();
+      if (isPage && document.hidden) void monitor.persist();
       if (!document.hidden) { syncLocaleIfChanged(); checkFreshness(); }
     });
     window.orca?.settings?.onDidChange?.(() => setTimeout(() => void loadSnapshot(false, true), 500));
     bridge.onTick(applyLiveTick);
+    window.orca?.plugin?.on('monitor.invalidate', ({full}) => {
+      if (!document.hidden) void (full ? loadSnapshot(false,true) : requestOwnTick());
+    });
     bridge.onSnapshot((snap) => {
       if (state.loading) return;
       if (matchesSelection(snap)) acceptSnapshot(snap);

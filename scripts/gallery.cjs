@@ -1,6 +1,5 @@
 // Optional documentation tooling. Runs the real panel against a synthetic Orca
 // bridge, without loading a plugin, reading user files or contacting a host.
-const { chromium } = require('playwright')
 const assert = require('node:assert/strict')
 const { mkdir, readFile, readdir } = require('node:fs/promises')
 const path = require('node:path')
@@ -10,8 +9,8 @@ const { name: pluginName, screenshots } = require('../orca-plugin.json')
 const listing = new Set(screenshots.map(item => path.basename(item.path)))
 const output = path.resolve(__dirname, '../assets/screenshots')
 const gallery = path.resolve(__dirname, '../node_modules/.cache/pulse-monitor/gallery')
-const screenshotPath = file => path.join(listing.has(file) ? output : gallery, file)
-const pinned = 'https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/'
+// Classic layout regression captures must never overwrite the native page listing.
+const screenshotPath = file => path.join(gallery, file)
 const entry = pathToFileURL(path.resolve(__dirname, '../src/panel.html'))
 
 async function panel(browser, lang, theme, width = 1400, height = 960) {
@@ -62,7 +61,7 @@ async function panel(browser, lang, theme, width = 1400, height = 960) {
   return {page, capture, theme, lang, errors}
 }
 
-// Build the plugin listing cover from the same two views as the README.
+// Render a reference cover for the classic layouts in the scratch gallery.
 async function cover(browser) {
   const page = await browser.newPage({viewport:{width:1600, height:1000}})
   const embed = async file => {
@@ -85,14 +84,16 @@ async function cover(browser) {
     <span>Token usage <b>·</b> Live speed <b>·</b> Machine health</span></header>
   <main><img src="${await embed('dashboard-dark-en.jpg')}"><img src="${await embed('sidebar-light-en.jpg')}"></main></html>`)
   await page.evaluate(() => Promise.all(Array.from(document.images, img => img.decode())))
-  await page.screenshot({type:'jpeg', quality:94, path:path.join(output,'../cover.jpg')})
+  await page.screenshot({type:'jpeg', quality:94, path:screenshotPath('classic-cover.jpg')})
   await page.close()
 }
 
 async function main() {
+  const mode = process.argv[2] || 'check'
+  if (mode === 'check') return checkLinks()
+  const { chromium } = require('playwright')
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
   try {
-    const mode = process.argv[2] || 'all'
     if (mode === 'cover') return await cover(browser)
     if (mode === 'test' || mode === 'all') await require('./panel-check.cjs')(browser, panel)
     if (mode === 'test') return
@@ -124,29 +125,19 @@ async function main() {
 async function checkLinks() {
   const packaged = (await readdir(output)).filter(file => file.endsWith('.jpg'))
   assert.deepEqual(new Set(packaged), listing, 'Only manifest screenshots belong in the install')
-  const images = new Set([...packaged, ...await readdir(gallery)])
-  const referenced = new Set()
   for (const file of ['README.md', 'README.zh-CN.md']) {
     const markdown = await readFile(path.resolve(__dirname, '..', file), 'utf8')
-    const lang = file === 'README.md' ? 'en' : 'zh-CN'
     const linked = [...markdown.matchAll(/<a href="([^"]+\.jpg)"><img src="([^"]+)"/g)]
       .map(([, href, src]) => {
         const name = path.basename(href)
-        assert.equal(href, (listing.has(name) ? './assets/screenshots/' : pinned) + name)
+        assert.equal(href, './assets/screenshots/' + name)
         assert.equal(src, href)
         return name
       })
-    assert.ok(linked.length, file)
-    for (const src of linked) {
-      assert.ok(images.has(src) && src.endsWith('-' + lang + '.jpg'), src)
-      assert.ok(!referenced.has(src), src)
-      referenced.add(src)
-      const paired = src.replace(/-(dark|light)-/, (_, value) => value === 'dark' ? '-light-' : '-dark-')
-      assert.ok(paired !== src && linked.includes(paired), paired)
-    }
+    assert.equal(linked.length, listing.size, file)
+    assert.deepEqual(new Set(linked), listing, file)
   }
-  for (const file of images) if (file.endsWith('.jpg')) assert.ok(referenced.has(file), file)
-  console.log('Checked both READMEs · ' + referenced.size + ' linked screenshots')
+  console.log('Checked both READMEs · ' + listing.size + ' native page screenshots')
 }
 
 if (require.main === module) main().catch(err => {console.error(err); process.exitCode = 1})

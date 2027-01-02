@@ -44,6 +44,7 @@ function machineFixture() {
         rxBytesPerSec: rx * MiB, txBytesPerSec: tx * MiB, totalRxBytes: rx * 18 * GiB, totalTxBytes: tx * 24 * GiB
       },
       history: {
+        timestamps: Array.from({ length: 48 }, (_, i) => lastSeenAt - (47-i)*2000),
         cpu: samples(cpu, 3, 26, Math.min(32, 100 - cpu)), mem: samples(mem, 9, 11, 8),
         netRx: samples(rx, 8, rx, rx * 1.5).map(n => n * MiB), netTx: samples(tx, 13, tx, tx * 2).map(n => n * MiB),
         diskIo: samples(io, 18, io, io * 1.8).map(n => n * MiB)

@@ -4,7 +4,7 @@
 
 # Pulse Monitor for Orca
 
-**Trace a spike in token usage to the sessions behind it. Track live output speed (`tok/s`), estimated costs, budgets and machine health in [Orca](https://orca.dev).**
+**See which Bots need you, which automations failed and which sessions drove spending. Open Pulse Monitor in [Orca](https://orca.dev) or follow local activity from the sidebar.**
 
 <p>
   <a href="./README.md"><strong>English</strong></a> ·
@@ -12,7 +12,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Orca_Plugin-v1.4.291+-38bdf8?style=for-the-badge" alt="Orca Plugin" />
+  <img src="https://img.shields.io/badge/Orca_Plugin-v1.4.330+-38bdf8?style=for-the-badge" alt="Orca Plugin" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178c6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Dependencies-Zero-10b981?style=for-the-badge" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/i18n-8_Languages-8b5cf6?style=for-the-badge" alt="8 Languages" />
@@ -36,165 +36,56 @@
 
 ## 📸 Screenshots
 
-Explore 21 views in light and dark themes. These screenshots use the real panel with fictional machines, bots and sessions. Expand a group and select any image to see it at full size.
+All screenshots use sample data. Select a screenshot to enlarge it or build the interactive offline preview below.
 
 <table>
-  <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
-  <tr><td colspan="2" align="center"><strong>Wide dashboard with period comparisons, trends and token share</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="./assets/screenshots/dashboard-light-en.jpg"><img src="./assets/screenshots/dashboard-light-en.jpg" alt="Wide dashboard with period comparisons, trends and token share · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/dashboard-dark-en.jpg"><img src="./assets/screenshots/dashboard-dark-en.jpg" alt="Wide dashboard with period comparisons, trends and token share · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Compact sidebar sorted by cost with token counts below each amount</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-light-en.jpg" alt="Compact sidebar sorted by cost with token counts below each amount · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sidebar-dark-en.jpg" alt="Compact sidebar sorted by cost with token counts below each amount · dark" width="100%" /></a></td>
-  </tr>
+  <tr><th width="50%">Bot status and live throughput</th><th width="50%">Run history and attributed cost</th></tr>
+  <tr><td valign="top"><a href="./assets/screenshots/bots-light-zh-CN.jpg"><img src="./assets/screenshots/bots-light-zh-CN.jpg" width="100%" alt="Bot status and live throughput" /></a></td><td valign="top"><a href="./assets/screenshots/automations-dark-en.jpg"><img src="./assets/screenshots/automations-dark-en.jpg" width="100%" alt="Run history and attributed cost" /></a></td></tr>
+  <tr><th width="50%">Daily session and task breakdown</th><th width="50%">Machine health and sample history</th></tr>
+  <tr><td valign="top"><a href="./assets/screenshots/sessions-light-zh-CN.jpg"><img src="./assets/screenshots/sessions-light-zh-CN.jpg" width="100%" alt="Daily session and task breakdown" /></a></td><td valign="top"><a href="./assets/screenshots/machines-dark-en.jpg"><img src="./assets/screenshots/machines-dark-en.jpg" width="100%" alt="Machine health and sample history" /></a></td></tr>
+  <tr><th width="50%">Trends and token breakdown</th><th width="50%">Cost changes by Bot</th></tr>
+  <tr><td valign="top"><a href="./assets/screenshots/dashboard-dark-en.jpg"><img src="./assets/screenshots/dashboard-dark-en.jpg" width="100%" alt="Trends and token breakdown" /></a></td><td valign="top"><a href="./assets/screenshots/dashboard-light-en.jpg"><img src="./assets/screenshots/dashboard-light-en.jpg" width="100%" alt="Cost changes by Bot" /></a></td></tr>
 </table>
 
-<details><summary><strong>Filters, metric details and budgets</strong></summary>
-
-<table>
-  <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
-  <tr><td colspan="2" align="center"><strong>Machine, agent and range filters with expanded breakdown and list controls</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-light-en.jpg" alt="Machine, agent and range filters with expanded breakdown and list controls · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/filters-dark-en.jpg" alt="Machine, agent and range filters with expanded breakdown and list controls · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Input, output, cache reads and writes, comparisons and estimated savings</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-light-en.jpg" alt="Input, output, cache reads and writes, comparisons and estimated savings · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/metrics-dark-en.jpg" alt="Input, output, cache reads and writes, comparisons and estimated savings · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Daily and monthly budgets, including warning and over-limit states</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-light-en.jpg" alt="Daily and monthly budgets, including warning and over-limit states · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/budget-dark-en.jpg" alt="Daily and monthly budgets, including warning and over-limit states · dark" width="100%" /></a></td>
-  </tr>
-</table>
-
-</details>
-
-<details><summary><strong>Charts and spike investigation</strong></summary>
-
-<table>
-  <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
-  <tr><td colspan="2" align="center"><strong>Trend tooltip with usage, speed and cost at a peak</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-light-en.jpg" alt="Trend tooltip with usage, speed and cost at a peak · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tooltip-dark-en.jpg" alt="Trend tooltip with usage, speed and cost at a peak · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Selected day with session details, tools, ID copying and workspace navigation</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sessions-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sessions-light-en.jpg" alt="Selected day with session details, tools, ID copying and workspace navigation · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sessions-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/sessions-dark-en.jpg" alt="Selected day with session details, tools, ID copying and workspace navigation · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Cost bars with token counts by billing category</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-light-en.jpg" alt="Cost bars with token counts by billing category · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/billing-dark-en.jpg" alt="Cost bars with token counts by billing category · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Live rate, moving average, active streams and top tools</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-light-en.jpg" alt="Live rate, moving average, active streams and top tools · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/tools-dark-en.jpg" alt="Live rate, moving average, active streams and top tools · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>53-week cache hit heatmap with hatching for dates outside known coverage</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-light-en.jpg" alt="53-week cache hit heatmap with hatching for dates outside known coverage · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/heatmap-dark-en.jpg" alt="53-week cache hit heatmap with hatching for dates outside known coverage · dark" width="100%" /></a></td>
-  </tr>
-</table>
-
-</details>
-
-<details><summary><strong>Bots, projects and models</strong></summary>
-
-<table>
-  <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
-  <tr><td colspan="2" align="center"><strong>Expanded bot metrics and its estimated token mix</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-light-en.jpg" alt="Expanded bot metrics and its estimated token mix · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/bot-detail-dark-en.jpg" alt="Expanded bot metrics and its estimated token mix · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Bot grid with live speeds</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-light-en.jpg" alt="Bot grid with live speeds · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/grid-dark-en.jpg" alt="Bot grid with live speeds · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Project rankings, workspace path and detail drawer</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-light-en.jpg" alt="Project rankings, workspace path and detail drawer · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/project-dark-en.jpg" alt="Project rankings, workspace path and detail drawer · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Model search results with the CSV row count</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-light-en.jpg" alt="Model search results with the CSV row count · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/models-dark-en.jpg" alt="Model search results with the CSV row count · dark" width="100%" /></a></td>
-  </tr>
-</table>
-
-</details>
-
-<details><summary><strong>Machine monitoring and recovery</strong></summary>
-
-<table>
-  <tr><th width="50%">Light</th><th width="50%">Dark</th></tr>
-  <tr><td colspan="2" align="center"><strong>Machine cards with resource charts, Orca processes and worktree memory</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machines-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machines-light-en.jpg" alt="Machine cards with resource charts, Orca processes and worktree memory · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="./assets/screenshots/machines-dark-en.jpg"><img src="./assets/screenshots/machines-dark-en.jpg" alt="Machine cards with resource charts, Orca processes and worktree memory · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Issue-first list, expanded metrics and removal confirmation</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-light-en.jpg" alt="Issue-first list, expanded metrics and removal confirmation · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/machine-list-dark-en.jpg" alt="Issue-first list, expanded metrics and removal confirmation · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Successful LAN connection test</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-light-en.jpg" alt="Successful LAN connection test · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/probe-dark-en.jpg" alt="Successful LAN connection test · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>SSH connection error beside the form</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-light-en.jpg" alt="SSH connection error beside the form · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/connection-dark-en.jpg" alt="SSH connection error beside the form · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>LAN sharing controls for copying the endpoint and token</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-light-en.jpg" alt="LAN sharing controls for copying the endpoint and token · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/lan-dark-en.jpg" alt="LAN sharing controls for copying the endpoint and token · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Remote dashboard source indicator</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-light-en.jpg" alt="Remote dashboard source indicator · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/remote-dark-en.jpg" alt="Remote dashboard source indicator · dark" width="100%" /></a></td>
-  </tr>
-  <tr><td colspan="2" align="center"><strong>Disconnected peer with retry and local fallback controls</strong></td></tr>
-  <tr>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-light-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-light-en.jpg" alt="Disconnected peer with retry and local fallback controls · light" width="100%" /></a></td>
-    <td width="50%" valign="top"><a href="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-dark-en.jpg"><img src="https://raw.githubusercontent.com/DeaglePC/orca-monitor/e5e68691f3030a2231825158cf9c95a8db2a9de6/assets/screenshots/offline-dark-en.jpg" alt="Disconnected peer with retry and local fallback controls · dark" width="100%" /></a></td>
-  </tr>
-</table>
-
-</details>
+[View the 1.7.1 gallery](https://github.com/DeaglePC/orca-monitor/blob/v1.7.1/README.md#-screenshots)
 
 ---
 
 ## ✨ Features
 
+### Find the Bot that needs you
+
+1. Open **Monitor** in Orca’s left navigation and select **Bot monitor**. Choose **This Machine** and **All Agents** for complete local status. When the status bar shows waiting Bots, select it to go to the longest wait.
+2. Filter by **Needs attention** for input or permission requests, a latest turn that failed in the last 24 hours, or a task whose latest run failed in the selected period. Search by Bot, model or task, pin a Bot, or use **Open in Orca** for its local workspace.
+3. Select a Bot to see open conversations, live speed, usage, cache metrics and linked tasks. Select a task to see its schedule, the latest six runs and completion rate in **Automations**.
+4. **Latest usage sessions** opens the most recent day with attributed usage, filtered to the Bot or task. The full page remembers its filters and scroll position independently of the sidebar.
+
+Hover over the throughput chart or focus it and use the left and right arrow keys to inspect up to 24 samples in order. **Time waiting** starts at the time reported by Orca, or at the first observed wait if Orca provides no start time. When one pane finishes, pending prompts in other panes stay visible.
+
+Status combines Orca events, workspaces, active chats and live output. Pulse flags missing run history. With a single agent or remote source selected, the page shows the available usage and marks uncertain states as unknown.
+
 ### Trace a spike to a session
 
-1. Choose a machine, agent and time range in the sidebar. **Wide** opens the same selection in a tab. The two views can then track different filters independently.
+1. In **Usage**, select the machine, agent and period. Expand **Cost changes** to compare Bots, projects or models. Bars to the left of center show savings. Bars to the right show increases. Model costs overlap the Bot and project totals, so avoid adding those views together.
 2. Choose **Total Tokens**, **Est. Cost** or **Cache Hit Rate** and hover for details. Select **Peak** to open sessions on the busiest day for that metric. Select any trend point, bar or heatmap day to see its breakdown and rankings. The top metrics retain the original range.
-3. Open **Sessions** and expand a row to see request counts, tool names and the session ID. **Open in Orca** focuses a matching live local terminal when possible, otherwise it opens the associated workspace. The button only appears for a known local workspace.
+3. In **Sessions**, switch days on the seven-day chart and compare cost or tokens. Select a row to inspect its share of the day, tasks, tools and session ID. **Open in Orca** focuses a matching live local terminal when possible, otherwise it opens the associated workspace.
 4. Use **Clear date** or `Esc` to return. Keyboard users can navigate charts with the arrow keys and confirm with Enter.
+
+### Track scheduled Bot usage
+
+**Last run failed** matches the red navigation count. It counts tasks whose most recent run in the selected period failed. **Failed in period** also includes tasks that later succeeded. Select a marker in **Recent runs** or use the left and right arrow keys to inspect the time, trigger and outcome.
+
+**Automations** separates execution records from billed usage. Completion rate is completed runs divided by completed plus failed runs. Skipped, cancelled, running, pending and unknown runs are excluded. A task can have a result without any attributed usage. Pulse distinguishes namesakes by Bot and task ID.
+
+Search **Bots** by task name and expand a Bot to see runs, tokens and estimated cost for each automation. Scheduled and manually triggered runs appear separately. Select a day and expand **Sessions** for that day's breakdown. Remote task details require support on both machines.
+
+Pulse uses each turn's run metadata. Multiple requests from one run count once. Regular chats and usage without a reliable task match stay in the total and appear under **Other usage** alongside matched tasks. Bot and session CSVs keep one row per entry and append scheduled tokens, all automation tokens and a JSON breakdown. Review task names before sharing a CSV.
 
 ### Reading the numbers
 
 | Metric | How it works |
 | --- | --- |
-| Usage | The collector combines read-only Orca databases and Host API data with Codex and Claude Code logs, deduplicating records by source and session. For logs that supply only a session total, usage belongs to the last active day. |
+| Usage | Pulse combines read-only Orca databases and Host API data with Codex and Claude Code logs. A provider charge supersedes a journal estimate when the provider, session or thread, and turn or message ID match. Missing IDs can limit deduplication. Session-only totals belong to the last active day. |
 | Comparisons | Today compares with yesterday up to the same local time. Other finite ranges compare with the preceding interval of equal length. All-time and zero baselines omit the change. Speed compares averages and cache hit rate uses percentage points. |
 | Live speed | Output tokens per second. The solid line shows current throughput and the dashed line averages the last five samples. Orca’s status bar always reports the local machine. |
 | Calendar | The heatmap covers 53 weeks independently of the overview range. Scroll horizontally on small screens. Dates use the source machine’s time zone, falling back to the viewer’s zone for older peers. Hatching marks days before known coverage. |
@@ -203,60 +94,41 @@ Explore 21 views in light and dark themes. These screenshots use the real panel 
 
 ### Sidebar and export
 
-In a narrow panel, expand **Token Share** for details or use the search icon to find rows and switch layouts. The right column follows cost, speed or recency sorting. The wide table highlights the sorted column. Live speed sorting marks inactive rows as idle. Search preserves shares of the full ranking. The dashboard remembers the machine, range, agent, sort, charts, layout and expansion preferences.
+The sidebar summarizes today’s local usage, Bots that need you, recent failures, budgets and machine issues. Select an item to open it on the full page. **Details** keeps the independent sidebar filters, chart controls, sorting and layouts.
 
-CSV export follows the current page. Bot, project, model and session exports include matching rows even when collapsed, respect search and filters, and report costs in USD. The Machines view exports device health and resource readings. Review session IDs before sharing a session CSV.
+CSV exports include every row matching the current filters and search, including collapsed rows. Session CSVs retain the Bot or task selection. A shared session appears once in the full list. Opening it from a Bot includes only that Bot's usage in the session. Costs use USD and execution times use UTC. Machines exports device health and resource readings. Review names and session IDs before sharing.
 
 ---
 
 ## 🏗 Architecture
 
-```mermaid
-flowchart LR
-    subgraph Sources["Local & Remote Telemetry Sources"]
-        DB["Orca SQLite DBs<br/>(profile-state &amp; sessions, read-only)"]
-        LOGS["Codex &amp; Claude<br/>JSONL Logs"]
-        LOCAL["Local OS Probes<br/>(macOS / Linux / Win)"]
-        REMOTE["SSH · WSL · Orca Envs<br/>&amp; LAN Telemetry Peers"]
-    end
+The native page (`monitor-page`) and sidebar (`monitor-dashboard`) share a worker. Both request snapshots and live samples through the Orca panel API and store separate view preferences. Neither requires a local web server. The separate dashboard tab and LAN sharing each start on demand.
 
-    subgraph Worker["Orca Trusted Worker (src/worker.ts)"]
-        TC["TokenCollector<br/>(Deduplicated + Live tok/s)"]
-        MC["MachineCollector<br/>(CPU · RAM · Net · Disk)"]
-        AV["BotAvatarLoader<br/>(Cached Thumbnails)"]
-        WS["WideDashboardServer<br/>(127.0.0.1 Loopback + SSE)"]
-    end
-
-    subgraph UI["Orca Surfaces"]
-        PANEL["Right Sidebar Panel<br/>(src/panel.html)"]
-        WIDE["Wide Dashboard Tab<br/>(Full-Width View)"]
-        BAR["Status Bar Item<br/>(Live tok/s · CPU · RAM)"]
-    end
-
-    DB --> TC
-    LOGS --> TC
-    LOCAL --> MC
-    REMOTE --> MC
-    TC --> PANEL
-    MC --> PANEL
-    AV --> PANEL
-    TC --> WS
-    MC --> WS
-    AV --> WS
-    WS --> WIDE
-    TC --> BAR
-    MC --> BAR
-```
+During the first history scan, Bot status and machine readings appear as they become available. Usage exports wait for complete totals. Later scans reuse statistics for unchanged sessions and read appended log records. Manual refresh checks usage sources again. If the database is temporarily unreadable, an open panel keeps its last successful totals and marks them stale. Large replies are split into parts from one snapshot and sent only to the panel that requested them.
 
 ---
 
 ## 🚀 Installation
 
-Since v1.6.1 the display name is **Pulse Monitor for Orca**. The compact sidebar shows **Pulse Monitor**. The repository, plugin ID (`DeaglePC.pulse-monitor`), settings and command IDs are unchanged. If you installed from GitHub, use the update command below.
+**2.0 requires Orca 1.4.330 or later** with plugins enabled in **Settings → Plugins**. Older hosts can keep using [1.7.1](https://github.com/DeaglePC/orca-monitor/tree/v1.7.1). Check the installed plugin key with `orca plugin list`.
 
-### Option 1: Install from GitHub (Recommended)
+### Use the local 2.0 build
 
-Requires **Orca v1.4.291+** with plugins enabled (*Settings → Plugins → Turn on plugins*):
+From the extracted directory or this checkout, run the read-only checks first.
+
+```bash
+orca plugin validate . --json
+orca plugin inspect . --json
+```
+
+- For a local install from this same directory, run `orca plugin update local.pulse-monitor --json`. Check the source path because updates read the original directory.
+- For a fresh install, run `orca plugin install . --json`. Review the capabilities. If you trust the plugin, use the returned fingerprint with `orca plugin install . --approve <fingerprint> --json`.
+
+Open **Monitor** from the left navigation or **Pulse Monitor for Orca** from the right sidebar. Alternatively run `orca plugin open local.pulse-monitor --panel monitor-page`. If navigation from a command fails, use the icon and check `orcaCliPath` in settings.
+
+### Install a published release from GitHub
+
+GitHub installs use published versions. Use the local directory above for unreleased changes.
 
 ```bash
 # 1. Inspect the plugin's requested permissions and get the approval fingerprint
@@ -266,31 +138,19 @@ orca plugin install DeaglePC/orca-monitor --json
 orca plugin install DeaglePC/orca-monitor --approve <fingerprint> --json
 ```
 
-To update to the latest tagged release later:
+Use the following command to update to the latest compatible release.
 
 ```bash
-orca plugin update DeaglePC.pulse-monitor --json
+orca plugin update deaglepc.pulse-monitor --json
 ```
-
-### Option 2: Install from Local Clone
-
-```bash
-git clone https://github.com/DeaglePC/orca-monitor.git
-cd orca-monitor
-
-orca plugin validate . --json
-orca plugin inspect . --json
-orca plugin install . --json
-orca plugin install . --approve <fingerprint> --json
-```
-
-Once installed, open the **Pulse Monitor for Orca** panel from Orca's right sidebar (or run `orca plugin open DeaglePC.pulse-monitor --panel monitor-dashboard`), or click the live metric in the status bar to launch the full-width Wide Dashboard tab.
 
 ---
 
 ## 🖥 Multi-Machine Monitoring
 
-Choose cards or a compact list. **Issues first** prioritizes devices that need attention. Process-only readings are labeled separately and excluded from whole-host resource totals. Test SSH or LAN before saving. If a peer disconnects, the dashboard keeps the loaded history and clears its live speed.
+The full page opens in split view with issues first. Select an online machine and drag the sample history control, click a graph or use the arrow keys to inspect CPU, memory, network and disk I/O together. The collector retains up to 60 samples. Use the reset button to return to the latest sample. Cards and compact list layouts are also available.
+
+**Issues first** prioritizes devices that need attention. Process-only readings are labeled separately and excluded from whole-host resource totals. Test SSH or LAN before saving. If a peer disconnects, the dashboard keeps the loaded history and clears its live speed.
 
 Choose **Hide** on an automatically discovered machine with no saved probe to stop probing it and exclude it from this viewer's list and totals. The choice survives refreshes and restarts. Orca pairings and host settings stay intact. To resume monitoring, expand **Hidden machines** above the list and choose **Restore** for that machine.
 
@@ -309,13 +169,28 @@ Choose **Hide** on an automatically discovered machine with no saved probe to st
 
 Discovery uses multicast on private IPv4 networks (UDP port 19681) and direct addresses already saved by Orca. If multicast is blocked, enter the sharing computer's address under **Add Machine → LAN Telemetry HTTP** and click **Pair**. For older builds, use **Copy URL** and **Copy Token** to connect manually.
 
+### System metrics and tokens over an SSH tunnel
+
+A paired card with no samples means Pulse found an Orca pairing record. Forwarding only the Orca port provides at most Orca process diagnostics. For system metrics alone, choose **Bind Probe → SSH** and enter an SSH alias or `user@host` that works non-interactively.
+
+1. On the remote machine, turn on **SSH Tunnel Only (127.0.0.1)** before enabling **Expose LAN Telemetry & Token Endpoint**. Pulse listens only on loopback and skips LAN discovery announcements.
+2. Keep the existing Orca tunnel open. In a second terminal on the viewer, replace `user@host` with the SSH login for the computer running Pulse. If you changed the remote port, replace `19680`. Leave this command running.
+
+   ```sh
+   ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:29680:127.0.0.1:19680 user@host
+   ```
+
+3. Choose **Allow pairing** on the remote machine. Within two minutes, choose **SSH tunnel** on the existing card, enter local port `29680` and click **Pair**. Compare both codes and click **Allow** on the remote machine if they match. Reuse the same local port when reconnecting.
+
+With a v1.7.1 viewer, choose **Bind Probe → LAN Telemetry HTTP** on the original card and save `http://127.0.0.1:29680` with the sharing machine's token. Older hosts listen on the LAN, so only enable sharing on a trusted network.
+
 **Windows connects to a Mac but the Mac is missing from Machines?** Run `orca environment list` on Windows. If the Mac is listed, check **Probe Remote Machines**, set **Custom Orca CLI Path** to `resources\bin\orca.exe` inside the Orca installation folder, then click **Probe Now**. The top-level `Orca.exe` launches the desktop app.
 
 ---
 
 ## 🌍 Languages
 
-The sidebar follows Orca’s locale and appearance. The wide tab inherits the language when opened and has its own theme switch.
+The native page and sidebar follow Orca’s locale and appearance. The separate dashboard tab inherits the language when opened and has its own theme switch.
 
 | Locale | Language |
 | --- | --- |
@@ -345,6 +220,7 @@ You can also override the language manually anytime in **Settings → Plugins �
 | `remoteProbeTimeoutSec` | `4` | Per-machine timeout (`2–15` seconds) for remote telemetry probes. |
 | `orcaCliPath` | `""` | Optional custom path to the `orca` CLI executable (leave empty for auto-detection). |
 | `enablePeerTelemetryServer` | `false` | Share machine metrics and the Token dashboard with approved viewers or devices using the Bearer token. |
+| `peerTelemetryLoopbackOnly` | `false` | Restrict sharing to `127.0.0.1` and skip LAN announcements for SSH forwarding. |
 | `peerTelemetryPort` | `19680` | TCP port used when `enablePeerTelemetryServer` is enabled. |
 
 ### Budgets and alerts
@@ -354,18 +230,22 @@ Open **Settings → Plugins → Pulse Monitor for Orca**. All alerts start disab
 | Key | Default | Behavior |
 | --- | --- | --- |
 | `dailyTokenLimit` / `monthlyTokenLimit` | `0` | Token limits per local calendar day and month. |
+| `botFailureAlerts` | `false` | Notify on new local Bot automation failures. Existing failures are skipped at startup. |
+| `botWaitingMinutes` | `0` | Remind once after this many minutes of uninterrupted waiting for input or permission. Zero disables it. |
 | `dailyCostLimitUsd` / `monthlyCostLimitUsd` | `0` | Daily and monthly estimated cost limits in whole USD, independent of the display currency. |
 | `botSpikePercent` | `0` | Growth in a bot’s tokens today over all of yesterday. Use `100` for a doubling. Bots without yesterday’s usage are skipped. |
 | `cpuAlertPercent` / `memoryAlertPercent` | `0` | CPU and memory thresholds for monitored hosts with full metrics. |
 | `resourceAlertDurationSec` | `60` | Seconds a resource must stay at or above the threshold. |
 | `machineStatusAlerts` | `false` | Notice when a machine goes offline or comes back. |
-| `alertCooldownMin` | `30` | Minutes between alerts of the same type per machine. Budget and bot growth alerts fire once per period during a plugin run. |
+| `alertCooldownMin` | `30` | Cooldown for each machine, Bot or task by alert type. Budget and growth alerts fire once per period during a plugin run. |
 
 ### Commands
 
 | Command ID | Title | Description |
 | --- | --- | --- |
-| `pulse-monitor.openWide` | **Pulse Monitor for Orca: Open Wide Dashboard** | Launches the full-width dashboard in an Orca tab (also triggered by clicking the status bar item). |
+| `pulse-monitor.openPage` | **Pulse Monitor: Open Monitor** | Open the native page from the status bar. Go to the longest waiting Bot when one needs input. |
+| `pulse-monitor.openBots` | **Pulse Monitor: Monitor Bots** | Open the local Bot monitor. |
+| `pulse-monitor.openWide` | **Pulse Monitor: Open Separate Dashboard Tab** | Open the classic dashboard in a separate Orca tab. |
 | `pulse-monitor.refresh` | **Pulse Monitor for Orca: Refresh Telemetry Now** | Forces an immediate refresh of all token logs, SQLite caches, and machine probes. |
 
 ---
@@ -374,13 +254,14 @@ Open **Settings → Plugins → Pulse Monitor for Orca**. All alerts start disab
 
 Pulse Monitor collects usage and resource metrics locally. It does not send analytics to third parties.
 
-- **Local data.** The worker reads `orca-profile-index.json`, `orca-codex-usage.json`, and the read-only SQLite databases `profile-state.db` and `agent-session-domain.db`. It reads local session logs under `~/.codex/sessions/` and `~/.claude/projects/`. It looks for `avatar.*` in bot workspaces and `~/.orca/bots/*/`. With remote discovery enabled it also reads `orca-devices.json`. If the environment command fails and the host list supplies no servers, it extracts only IDs and names from `orca-environments.json` for display. It never uses the pairing credentials in that file.
-- **System commands.** Depending on the platform, the worker may run `orca` for diagnostics and discovery, `sqlite3` as a read-only fallback, and `vm_stat`, `sysctl`, `netstat`, `df` and `iostat` for resource metrics. Linux also uses `/proc/meminfo` and `/proc/net/dev`. On macOS, `sips` may create a temporary avatar thumbnail that the worker removes after reading.
+- **Local data.** The worker reads `orca-profile-index.json`, `orca-codex-usage.json`, and the read-only SQLite databases `profile-state.db` and `agent-session-domain.db`. It reads local session logs under `~/.codex/sessions/` and `~/.claude/projects/`. It looks for `avatar.*` in bot workspaces and `~/.orca/bots/*/`. With remote discovery enabled it also reads `orca-devices.json`. If the environment command fails, it supplements the host list with IDs, names, platforms and a loopback indicator from `orca-environments.json`. It never uses the pairing credentials or connects to the addresses in that file.
+- **Bot status.** The worker reads local task definitions, run outcomes, timestamps and chat states. The page and CSV omit prompts, message text, tool arguments, raw errors and run output. The local run timeline and waiting status stay off the LAN usage endpoint. Optional desktop notifications can contain Bot or task names.
+- **System commands.** Depending on the platform, the worker may run `orca` for opening the native page, diagnostics and discovery, `sqlite3` as a read-only fallback, and `vm_stat`, `sysctl`, `netstat`, `df` and `iostat` for resource metrics. Linux also uses `/proc/meminfo` and `/proc/net/dev`. On macOS, `sips` may create a temporary avatar thumbnail that the worker removes after reading.
 - **Remote monitoring.** Only after opt-in can the worker run `ssh` or `wsl` for system metrics, query remote Orca environments, or contact configured HTTP peers. The peer client and panel accept only inline Base64 PNG, JPEG and WebP avatars. The panel never loads a peer-supplied image URL.
-- **Wide dashboard.** The server listens on a random port at `127.0.0.1`. The page, API and live event stream require a random session token.
+- **Separate tab.** The classic dashboard starts its server when invoked through `pulse-monitor.openWide`. It listens at a random port on `127.0.0.1`. A random session token protects the page, API and event stream.
 - **LAN sharing.** Sharing is off by default. The host answers discovery requests only during pairing, returning its name, port and the search nonce. Viewers sign requests with their own Ed25519 keys and need explicit approval on the host to read data. Manual connections still accept the original 128-bit Bearer token. Revoking a viewer does not invalidate that token.
 
-The LAN endpoint uses unencrypted HTTP. Share it only on a trusted network and keep its token private. An authorized viewer can read machine metrics, bots, avatars, project paths, models, session IDs and tool names for a selected day. Session details exclude message text, tool arguments and results. Budgets and alert thresholds stay local.
+The LAN endpoint uses unencrypted HTTP. Share it only on a trusted network and keep its token private. An authorized viewer can read machine metrics, bots, avatars, project paths, models, automation IDs, names and usage, plus session IDs and tool names for a selected day. Details exclude automation prompts, message text, tool arguments and results. Budgets and alert thresholds stay local.
 
 ### Requested Capabilities
 
@@ -390,10 +271,10 @@ The LAN endpoint uses unencrypted HTTP. Share it only on a trusted network and k
 | `workspace:write` | Support the **Open in Orca** button inside bot/project detail drawers. |
 | `agent:read` | Receive live `agent.status.changed` events for instant active-stream updates. |
 | `history:read` | Read local agent session metadata and token counts from Orca Host API. |
-| `storage:own` | Persist probe settings, approved viewer names and public keys, and the manual LAN token. |
+| `storage:own` | Persist view preferences, pinned Bots, probe settings, approved viewer names and public keys, and the manual LAN token. |
 | `secrets:own` | Keep the viewer's private signing key in Orca's encrypted store. |
 | `settings:own` | Read plugin settings (language, polling interval, currency, remote probe options). |
-| `notifications:show` | Display command feedback and enabled budget, resource and device alerts. |
+| `notifications:show` | Display command feedback and enabled Bot, budget, resource and device alerts. |
 
 ---
 
@@ -413,18 +294,16 @@ orca plugin inspect . --json
 orca plugin dev watch .
 ```
 
-### Reproducing screenshots and UI checks
+### Offline preview and UI checks
 
-The plugin has no npm runtime dependencies. The optional gallery uses Node.js, Playwright and Chromium with a synthetic Orca bridge and a fixed clock. It does not read real sessions or contact remote machines.
+The preview needs only Node.js. It bundles the actual panel, styles and scripts with a sample Orca bridge into a single HTML file. It never reads local usage, contacts a machine or opens a real workspace.
 
 ```bash
-npm install --no-save --package-lock=false playwright
-npx playwright install chromium
-node scripts/gallery.cjs test
-node scripts/gallery.cjs
+node scripts/preview.cjs /tmp/pulse-preview.html
+node scripts/gallery.cjs check
 ```
 
-The four screenshots in the plugin manifest are written to `assets/screenshots/`. The remaining 80 go to `node_modules/.cache/pulse-monitor/gallery/`. The README links to those images at a fixed Git revision, so viewing the full gallery requires a connection. The plugin itself never fetches them.
+Open the generated file in a browser. It starts on the Bot monitor. Append `?side&lang=en` to preview the sidebar or `?view=automations&theme=dark&lang=en` to inspect automations. Use `?test&view=bots&pending` and `?test&view=machines&empty` for loading and empty states.
 
 ---
 

@@ -15,6 +15,12 @@ interface NodeSqliteModule {
 
 let cachedNodeSqlite: NodeSqliteModule | null | undefined
 
+/** A failed read must not replace the last valid totals with an empty set.
+ * Keep platform-specific error text and local paths out of panel responses. */
+export class SqliteReadError extends Error {
+  constructor() { super('Local history is temporarily unavailable') }
+}
+
 async function loadNodeSqlite(): Promise<NodeSqliteModule | null> {
   if (cachedNodeSqlite !== undefined) return cachedNodeSqlite
   try {
@@ -34,11 +40,13 @@ async function loadNodeSqlite(): Promise<NodeSqliteModule | null> {
 
 export async function querySqliteReadonly<T extends Record<string, unknown> = Record<string, unknown>>(
   dbPath: string,
-  sql: string
+  sql: string,
+  mode: 'optional' | 'required' = 'optional'
 ): Promise<T[]> {
   try {
     await fs.access(dbPath)
-  } catch {
+  } catch (error) {
+    if (mode === 'required' && (error as {code?:string})?.code !== 'ENOENT') throw new SqliteReadError()
     return []
   }
 
@@ -49,7 +57,14 @@ export async function querySqliteReadonly<T extends Record<string, unknown> = Re
       db = new sqlite.DatabaseSync(dbPath, { readOnly: true })
       const stmt = db.prepare(sql)
       return stmt.all() as T[]
-    } catch {
+    } catch (error) {
+      const code = (error as {errcode?:number})?.errcode
+      // SQLITE_BUSY / SQLITE_LOCKED affect both readers. Do not start a
+      // second sqlite3 process per query when the database is locked.
+      if (code === 5 || code === 6) {
+        if (mode === 'required') throw new SqliteReadError()
+        return []
+      }
       // Fallback to CLI if node:sqlite encounters WAL/locking edge case
     } finally {
       try {
@@ -69,8 +84,11 @@ export async function querySqliteReadonly<T extends Record<string, unknown> = Re
     const trimmed = stdout.trim()
     if (!trimmed) return []
     const parsed = JSON.parse(trimmed)
-    return Array.isArray(parsed) ? (parsed as T[]) : []
+    if (Array.isArray(parsed)) return parsed as T[]
+    if (mode === 'required') throw new SqliteReadError()
+    return []
   } catch {
+    if (mode === 'required') throw new SqliteReadError()
     return []
   }
 }

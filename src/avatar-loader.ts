@@ -18,6 +18,25 @@ interface CachedAvatar {
 const MAX_RAW_INLINE_BYTES = 36 * 1024
 const AVATAR_CANDIDATES = ['avatar.png', 'avatar.jpg', 'avatar.jpeg', 'avatar.webp']
 
+// A panel reply has a 1 MiB limit. On systems without a thumbnail encoder a
+// single avatar may take 48 KiB. Use an ID cursor so concurrent additions do
+// not shift an offset and duplicate a page or skip an existing Bot.
+export function avatarPage(all: Record<string, string>, after = '') {
+  const avatars: Record<string, string> = Object.create(null)
+  let bytes = 0
+  let last = ''
+  for (const id of Object.keys(all).sort()) {
+    if (id <= after) continue
+    const size = Buffer.from(JSON.stringify(id)).length + all[id].length + 4
+    if (size > 768 * 1024) continue
+    if (bytes + size > 768 * 1024) return { avatars, nextAfter: last }
+    avatars[id] = all[id]
+    bytes += size
+    last = id
+  }
+  return { avatars }
+}
+
 function mimeFromExt(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase()
   if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg'
@@ -82,7 +101,7 @@ export class BotAvatarLoader {
       })
     )
 
-    const out: Record<string, string> = {}
+    const out: Record<string, string> = Object.create(null)
     for (const item of entries) {
       if (item) out[item[0]] = item[1]
     }

@@ -17,6 +17,7 @@ interface PairingOptions {
   identity: LanIdentity
   name(): string
   port(): number
+  loopbackOnly?(): boolean
   canProbe(): boolean
   candidates(): LanCandidate[]
   canSave(peer: LanCandidate): boolean
@@ -26,15 +27,17 @@ interface PairingOptions {
   request?: typeof fetchPeerJson
 }
 
-function lanOrigin(target: string): string | null {
-  try {
-    const url = new URL(target.includes('://') ? target : 'http://' + target)
-    if (url.protocol !== 'http:' || !isLanIPv4(url.hostname) || Number(url.port || 80) < 1024 ||
-        url.username || url.password || url.search || url.hash || !/^\/(telemetry\/?)?$/.test(url.pathname)) return null
-    return url.origin
-  } catch {
-    return null
-  }
+function pairingOrigin(target: string, allowLoopback = false): string | null {
+  // Only an explicit address may target a local SSH forward. Match the literal
+  // authority before URL normalization so alternate IP encodings cannot opt in.
+  if (typeof target !== 'string') return null
+  const parts = /^(?:http:\/\/)?([0-9.]+|localhost|\[::1\]):(\d{1,5})(?:\/(?:telemetry\/?)?)?$/i.exec(target)
+  if (!parts) return null
+  const host = parts[1].toLowerCase() === 'localhost' ? '127.0.0.1' : parts[1]
+  const port = Number(parts[2])
+  if (port < 1024 || port > 65535) return null
+  if (!isLanIPv4(host) && !(allowLoopback && (host === '127.0.0.1' || host === '[::1]'))) return null
+  return `http://${host}:${port}`
 }
 
 export class LanPairing {
@@ -44,7 +47,7 @@ export class LanPairing {
   private approved = new Map<string, LanViewer>()
   private openUntil = 0
   private timer?: ReturnType<typeof setTimeout>
-  private outgoing?: { peer: LanCandidate; expires: number; code: string }
+  private outgoing?: { peer: LanCandidate; alias: string; expires: number; code: string }
   private writing = false
 
   constructor(private opts: PairingOptions) {
@@ -115,6 +118,9 @@ export class LanPairing {
         this.close()
         this.openUntil = Date.now() + WINDOW
         this.timer = setTimeout(() => this.close(), WINDOW)
+        // SSH clients enter their forwarded port explicitly. The approval window
+        // still applies, but there is no LAN service to advertise.
+        if (this.opts.loopbackOnly?.()) return this.state()
         try {
           await this.discovery.open(this.opts.name(), port)
           return this.state()
@@ -163,7 +169,7 @@ export class LanPairing {
       const known = this.opts.candidates().filter(c => !input.linkedDeviceId || c.linkedDeviceId === input.linkedDeviceId)
       const candidates = new Map<string, LanCandidate>()
       for (const item of [...nearby, ...known]) {
-        const target = lanOrigin(item.target)
+        const target = pairingOrigin(item.target)
         if (!target || candidates.has(target)) continue
         const sameHost = (p: LanCandidate) => new URL(p.target).hostname === new URL(target).hostname
         const matches = known.filter(sameHost)
@@ -175,7 +181,7 @@ export class LanPairing {
       return this.state({ candidates: [...candidates.values()] })
     }
     if (input.action === 'connect') {
-      const target = lanOrigin(input.target || '')
+      const target = pairingOrigin(input.target || '', true)
       if (!target) return this.state({ error: 'unavailable' })
       const peer = { name: new URL(target).hostname, target, linkedDeviceId: input.linkedDeviceId }
       if (!this.opts.canSave(peer)) return this.state({ error: 'conflict' })
@@ -185,7 +191,9 @@ export class LanPairing {
       } catch {
         return this.state({ error: 'keychain' })
       }
-      this.outgoing = { peer, code, expires: Date.now() + WINDOW }
+      // Keep the viewer's label local across the confirmation round trip.
+      const alias = typeof input.alias === 'string' ? cleanName(input.alias) : ''
+      this.outgoing = { peer, alias, code, expires: Date.now() + WINDOW }
     } else if (input.action !== 'poll') return this.state({ error: 'unavailable' })
 
     const attempt = this.outgoing
@@ -202,7 +210,7 @@ export class LanPairing {
       this.cancel()
       if (reply?.status !== 'connected' || typeof reply.name !== 'string') return this.state({ status: 'denied' })
       if (!this.opts.canSave(attempt.peer)) return this.state({ error: 'conflict' })
-      await this.opts.save({ ...attempt.peer, name: cleanName(reply.name) || attempt.peer.name })
+      await this.opts.save({ ...attempt.peer, name: attempt.alias || cleanName(reply.name) || attempt.peer.name })
       return this.state({ status: 'connected' })
     } catch (error) {
       if (this.outgoing === attempt) this.cancel()

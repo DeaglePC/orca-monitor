@@ -54,7 +54,7 @@ const MIME_BY_EXT: Record<string, string> = {
   '.json': 'application/json; charset=utf-8'
 }
 
-const STATIC_FILES = new Set(['panel.html', 'panel.css', 'panel.js'])
+const STATIC_FILES = new Set(['panel.html', 'panel.css', 'panel.js', 'monitor.css', 'monitor.js'])
 
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -82,6 +82,7 @@ export class WideDashboardServer {
   private handlers: WideServerHandlers
 
   private peerServer: http.Server | null = null
+  private peerSync = Promise.resolve()
   private peerPort = 0
   private peerError: string | null = null
 
@@ -147,22 +148,25 @@ export class WideDashboardServer {
     }
   }
 
-  async syncPeerTelemetryServer(enabled: boolean, port: number, token: string): Promise<void> {
+  syncPeerTelemetryServer(enabled: boolean, port: number, token: string, loopbackOnly = false): Promise<void> {
+    const address = loopbackOnly ? '127.0.0.1' : this.peerAddress
+    // Serialize overlapping settings changes so a pending LAN bind cannot outlive
+    // a later request to restrict the listener to the SSH forward.
+    const next = this.peerSync.then(() => this.applyPeerServer(enabled, port, token, address))
+    this.peerSync = next.catch(() => {})
+    return next
+  }
+
+  private async applyPeerServer(enabled: boolean, port: number, token: string, address: string): Promise<void> {
     this.peerError = null
-    if (!enabled) {
-      if (this.peerServer) {
-        await new Promise<void>((resolve) => this.peerServer?.close(() => resolve()))
-        this.peerServer = null
-        this.peerPort = 0
-      }
-      return
-    }
-    if (this.peerServer && this.peerPort === port) return
+    if (enabled && this.peerPort === port && this.getPeerServerAddress() === address) return
     if (this.peerServer) {
-      await new Promise<void>((resolve) => this.peerServer?.close(() => resolve()))
+      const previous = this.peerServer
       this.peerServer = null
       this.peerPort = 0
+      await new Promise<void>((resolve) => previous.close(() => resolve()))
     }
+    if (!enabled) return
 
     const server = http.createServer((req, res) => {
       void this.handlePeerRequest(req, res, token)
@@ -171,7 +175,7 @@ export class WideDashboardServer {
     try {
       await new Promise<void>((resolve, reject) => {
         server.on('error', reject)
-        server.listen(port, this.peerAddress, () => resolve())
+        server.listen(port, address, () => resolve())
       })
       const addr = server.address()
       this.peerServer = server
@@ -187,6 +191,11 @@ export class WideDashboardServer {
 
   getPeerServerPort(): number {
     return this.peerPort
+  }
+
+  getPeerServerAddress(): string | null {
+    const addr = this.peerServer?.address()
+    return addr && typeof addr === 'object' ? addr.address : null
   }
 
   private async handlePeerRequest(
@@ -280,11 +289,7 @@ export class WideDashboardServer {
       this.server = null
       this.port = 0
     }
-    if (this.peerServer) {
-      await new Promise<void>((resolve) => this.peerServer?.close(() => resolve()))
-      this.peerServer = null
-      this.peerPort = 0
-    }
+    await this.syncPeerTelemetryServer(false, 0, '')
   }
 
   private async handleWideRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
